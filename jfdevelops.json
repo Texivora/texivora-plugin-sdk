@@ -15,6 +15,24 @@
       "kind": "library",
       "template": "typescript-library",
       "options": {}
+    },
+    {
+      "path": "packages/react",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
+    },
+    {
+      "path": "packages/devtools",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
+    },
+    {
+      "path": "packages/devtools-react",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
     }
   ],
   "addons": [],

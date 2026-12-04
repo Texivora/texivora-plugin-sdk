@@ -9,9 +9,13 @@
     "typecheck": "vp run -r typecheck",
     "test": "vp run -r test",
     "format": "prettier --write . && eslint --fix .",
-    "format:check": "prettier --check . && eslint ."
+    "format:check": "prettier --check . && eslint .",
+    "changeset": "changeset",
+    "version:packages": "changeset version",
+    "changeset:check": "changeset status --since=origin/main"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
     "@jfdevelops/cli": "0.11.0",
     "@jfdevelops/skills": "0.3.1",
     "@stylistic/eslint-plugin": "^5.10.0",

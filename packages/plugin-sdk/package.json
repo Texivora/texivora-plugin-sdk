@@ -1,7 +1,8 @@
 {
-  "name": "texivora-plugin-sdk",
+  "name": "@texivora/plugin-sdk",
   "version": "0.0.0",
   "type": "module",
+  "license": "MIT",
   "files": [
     "dist"
   ],
@@ -14,6 +15,9 @@
   },
   "scripts": {
     "prepack": "vp pack"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "devDependencies": {
     "typescript": "^6.0.3",

@@ -1,0 +1,34 @@
+{
+  "name": "@texivora/plugin-devtools-react",
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "prepack": "vp pack"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite-plus": "^1.5.0",
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0"
+  },
+  "dependencies": {
+    "@texivora/plugin-devtools": "workspace:^"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}
