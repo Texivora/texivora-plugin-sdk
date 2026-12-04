@@ -11,8 +11,9 @@
     "format": "prettier --write . && eslint --fix .",
     "format:check": "prettier --check . && eslint .",
     "changeset": "changeset",
-    "version:packages": "changeset version",
-    "changeset:check": "changeset status --since=origin/main"
+    "version:packages": "changeset version && pnpm install --lockfile-only --ignore-scripts",
+    "changeset:check": "changeset status --since=origin/main",
+    "test:consumer": "pnpm build && node scripts/test-consumer.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",

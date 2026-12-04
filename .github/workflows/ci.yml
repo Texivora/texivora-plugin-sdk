@@ -43,6 +43,11 @@ jobs:
           # A pull request compares with its base; a push to main compares with the commit before it.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/run-affected.mjs typecheck test build
+      - name: Check release changesets
+        if: github.event_name == 'pull_request'
+        run: pnpm exec changeset status --since=origin/${{ github.base_ref }}
+      - name: Verify packed external consumer
+        run: pnpm test:consumer
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@v6

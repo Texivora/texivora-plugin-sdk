@@ -35,6 +35,25 @@ const plugin = definePlugin({
 });
 
 describe('onboarding', () => {
+  it('locks submission before asynchronous work to prevent duplicate apply calls', async () => {
+    let finish: (() => void) | undefined;
+    const runtime = host();
+    runtime.submit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const controller = createOnboarding({ name: 'Empty' }, runtime);
+    const pending = controller.submit();
+    await Promise.resolve();
+    await expect(controller.submit()).rejects.toThrow('editable');
+    await Promise.resolve();
+    finish!();
+    await pending;
+    expect(runtime.submit).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves declaration order and applies partial orders with stable ties', () => {
     expect(ordered({ a: {}, b: {}, c: {} }).map((x) => x.id)).toEqual(['a', 'b', 'c']);
     expect(ordered({ a: { order: 1 }, b: {}, c: { order: -2 }, d: {} }).map((x) => x.id)).toEqual(['c', 'a', 'b', 'd']);

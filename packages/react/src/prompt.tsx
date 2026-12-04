@@ -1,5 +1,7 @@
 import { useId, type ComponentProps } from 'react';
+
 import type { OnboardingController } from '@texivora/plugin-sdk';
+
 import { useOnboarding } from './use-onboarding.js';
 
 export interface OnboardingPromptProps extends ComponentProps<'div'> {

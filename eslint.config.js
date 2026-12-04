@@ -4,8 +4,8 @@ import typescriptEslint from 'typescript-eslint';
 
 export default [
   {
-    files: ['**/*.{js,mjs,cjs,ts,mts,cts}'],
-    languageOptions: { parser: typescriptEslint.parser },
+    files: ['**/*.{js,mjs,cjs,ts,mts,cts,tsx}'],
+    languageOptions: { parser: typescriptEslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
     plugins: { '@stylistic': stylistic },
     rules: {
       curly: ['error', 'all'],

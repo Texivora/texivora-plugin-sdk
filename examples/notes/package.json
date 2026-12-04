@@ -1,0 +1,22 @@
+{
+  "name": "notes-onboarding-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev"
+  },
+  "dependencies": {
+    "@texivora/plugin-sdk": "workspace:*",
+    "@texivora/plugin-react": "workspace:*",
+    "@texivora/plugin-devtools": "workspace:*",
+    "@texivora/plugin-devtools-react": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "vite-plus": "^1.5.0",
+    "typescript": "^6.0.3",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}
