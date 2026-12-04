@@ -41,6 +41,8 @@ Boundary failures use `CapabilityError.code`: invalid_request, unknown_capabilit
 
 ## Custom errors
 
+SDK-owned error definition/context schemas use Zod. Plugin capability schemas still accept any Standard Schema v1 implementation; authors do not need to use Zod.
+
 Core uses `@jfdevelops/create-error` (the error-blueprint package) to define its error family. `CapabilityError`, `DefinitionError` and `OnboardingError` are native errors and instances of the exported `SdkError` family base. Catch a concrete class to inspect its typed `code`, or catch `SdkError` to recognize any core SDK failure. Existing capability codes and constructor usage remain unchanged.
 
 Definition failures identify invalid contracts or prompt definitions. Onboarding failures identify incomplete, disposed, uneditable or failed setup attempts. Constructors accept only known codes; messages are fixed. `toJSON()` exposes only name, code and message. Context contains only the safe code, and caught schema/provider errors are never retained as causes or payloads. These classes do not serialize or transport themselves automatically.

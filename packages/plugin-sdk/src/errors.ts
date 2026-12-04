@@ -1,6 +1,6 @@
 import { createError } from '@jfdevelops/create-error';
 
-import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { z } from 'zod';
 
 const messages = {
   invalid_request: 'invalid_request',
@@ -39,26 +39,17 @@ export type DefinitionErrorCode =
 export type OnboardingErrorCode =
   'not_editable' | 'source_cycle' | 'unknown_prompt' | 'resolution_failed' | 'disposed' | 'incomplete' | 'setup_failed';
 
-const familySchema: StandardSchemaV1<{ family: string }> = {
-  '~standard': {
-    version: 1,
-    vendor: 'texivora',
-    validate(value) {
-      if (typeof value === 'object' && value !== null && 'family' in value && typeof value.family === 'string') {
-        return { value: { family: value.family } };
-      }
-
-      return { issues: [{ message: 'Expected an error family' }] };
-    },
-  },
-};
+const familySchema = z.object({ family: z.enum(['capability', 'definition', 'onboarding']) });
+const contextSchema = z.object({ code: z.enum(Object.keys(messages) as SdkErrorCode[]) });
 
 function safeContext(input: object) {
-  if (!('code' in input) || typeof input.code !== 'string' || !Object.hasOwn(messages, input.code)) {
+  const result = contextSchema.safeParse(input);
+
+  if (!result.success) {
     throw new TypeError('Invalid SDK error code');
   }
 
-  return { code: input.code as SdkErrorCode };
+  return result.data;
 }
 
 const createSdkError = createError({
@@ -67,24 +58,6 @@ const createSdkError = createError({
   message: ({ data, implementation }) => implementation(data),
   properties: ({ definition }) => ({ family: definition.family }),
 });
-
-const contextSchema: StandardSchemaV1<{ code: SdkErrorCode }> = {
-  '~standard': {
-    version: 1,
-    vendor: 'texivora',
-    validate(value) {
-      if (typeof value === 'object' && value !== null) {
-        try {
-          return { value: safeContext(value) };
-        } catch {
-          return { issues: [{ message: 'Invalid SDK error code' }] };
-        }
-      }
-
-      return { issues: [{ message: 'Invalid SDK error context' }] };
-    },
-  },
-};
 
 export const SdkError: abstract new (...args: never[]) => Error = createSdkError.Error;
 

@@ -113,6 +113,9 @@ importers:
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       typescript:
         specifier: ^6.0.3
@@ -120,9 +123,6 @@ importers:
       vite-plus:
         specifier: ^1.5.0
         version: 1.9.0(@types/node@26.6.11)(@vitest/ui@5.1.2(vitest@5.1.2))(happy-dom@21.0.4)(typescript@6.0.3)(yaml@2.9.1)
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
 
   packages/react:
     dependencies:
