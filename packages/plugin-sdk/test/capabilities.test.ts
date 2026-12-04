@@ -2,11 +2,11 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  CapabilityError,
   createClient,
   definePlugin,
   defineServer,
   type ExecutionHost,
+  SdkError,
 } from '../src/index.js';
 
 const note = z.object({ id: z.string(), title: z.string() });
@@ -170,7 +170,7 @@ describe('capability execution', () => {
         await invalid.execute(request, host());
         expect.unreachable();
       } catch (error) {
-        expect(error).toBeInstanceOf(CapabilityError);
+        expect(error).toBeInstanceOf(SdkError);
         expect(String(error)).not.toContain('private');
         expect(Object.keys(error as object)).not.toContain('cause');
       }

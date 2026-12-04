@@ -4,7 +4,7 @@ import type {
   ClientArgs,
 } from './capability.js';
 import type { Plugin } from './definition.js';
-import { CapabilityError } from './errors/capability.js';
+import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { CapabilityRequest } from './server.js';
 
 /** A transport must return the validated result of defineServer.execute. */
@@ -23,7 +23,7 @@ export function createClient<const P extends Plugin>(
     ...args: ClientArgs<CapabilityMap<P, 'queries'>[K]>
   ): Promise<CapabilityOutput<CapabilityMap<P, 'queries'>[K]>> {
     if (!Object.hasOwn(plugin.queries ?? {}, name)) {
-      throw new CapabilityError('unknown_capability');
+      throw new UnknownCapabilityError();
     }
 
     // Runtime validation occurs once at the server boundary, including schema transforms.
@@ -41,7 +41,7 @@ export function createClient<const P extends Plugin>(
     ...args: ClientArgs<CapabilityMap<P, 'actions'>[K]>
   ): Promise<CapabilityOutput<CapabilityMap<P, 'actions'>[K]>> {
     if (!Object.hasOwn(plugin.actions ?? {}, name)) {
-      throw new CapabilityError('unknown_capability');
+      throw new UnknownCapabilityError();
     }
 
     return (await transport({

@@ -6,8 +6,12 @@ import type {
 } from './capability.js';
 import { assertContract, validateValue } from './capability.js';
 import type { Plugin } from './definition.js';
-import { CapabilityError } from './errors/capability.js';
-import { DefinitionError } from './errors/definition.js';
+import { ExecutionFailedError } from './errors/execution-failed.js';
+import { InvalidHandlersError } from './errors/invalid-handlers.js';
+import { InvalidInputError } from './errors/invalid-input.js';
+import { InvalidRequestError } from './errors/invalid-request.js';
+import { PermissionDeniedError } from './errors/permission-denied.js';
+import { UnknownCapabilityError } from './errors/unknown-capability.js';
 
 export interface ExecutionContext {
   readonly executionId: string;
@@ -109,21 +113,21 @@ export function defineServer<const P extends Plugin>(
           typeof dispatch[kind][name] !== 'function',
       )
     ) {
-      throw new DefinitionError('invalid_handlers');
+      throw new InvalidHandlersError();
     }
   }
 
   return {
     async execute(request: unknown, host: ExecutionHost): Promise<unknown> {
       if (!isRequest(request)) {
-        throw new CapabilityError('invalid_request');
+        throw new InvalidRequestError();
       }
 
       const kind = request.kind === 'query' ? 'queries' : 'actions';
       const capabilities = declarations[kind];
 
       if (!Object.hasOwn(capabilities, request.name)) {
-        throw new CapabilityError('unknown_capability');
+        throw new UnknownCapabilityError();
       }
 
       const capability = capabilities[request.name]!;
@@ -142,10 +146,10 @@ export function defineServer<const P extends Plugin>(
         );
 
         if (allowed !== true) {
-          throw new CapabilityError('permission_denied');
+          throw new PermissionDeniedError();
         }
       } catch {
-        throw new CapabilityError('permission_denied');
+        throw new PermissionDeniedError();
       }
 
       const input = capability.input
@@ -153,7 +157,7 @@ export function defineServer<const P extends Plugin>(
         : undefined;
 
       if (!capability.input && request.input !== undefined) {
-        throw new CapabilityError('invalid_input');
+        throw new InvalidInputError();
       }
 
       let output: unknown;
@@ -161,7 +165,7 @@ export function defineServer<const P extends Plugin>(
       try {
         output = await handler(context, input);
       } catch {
-        throw new CapabilityError('execution_failed');
+        throw new ExecutionFailedError();
       }
 
       return validateValue(capability.output, output, 'invalid_output');

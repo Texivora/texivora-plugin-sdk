@@ -37,15 +37,15 @@ The server's `execute(request, host)` accepts an unknown wire request. A trusted
 
 `createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
 
-Boundary failures use `CapabilityError.code`: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
+Boundary failures use concrete classes such as `InvalidInputError` and `PermissionDeniedError`, with codes: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
 
 ## Custom errors
 
 SDK-owned error definition/context schemas use Zod. Plugin capability schemas still accept any Standard Schema v1 implementation; authors do not need to use Zod.
 
-Core uses `@jfdevelops/create-error` (the error-blueprint package) to define its error family. `CapabilityError`, `DefinitionError` and `OnboardingError` are native errors and instances of the exported `SdkError` family base. Catch a concrete class to inspect its typed `code`, or catch `SdkError` to recognize any core SDK failure. Existing capability codes and constructor usage remain unchanged.
+Core uses `@jfdevelops/create-error` to define its shared blueprint. Each failure is a named class extending the configured factory directly, such as `InvalidInputError`, `InvalidOrderError` or `SetupFailedError`. Code and category are class-level definition metadata. Catch a concrete class for a specific failure, or catch `SdkError` to recognize any SDK failure.
 
-Definition failures identify invalid contracts or prompt definitions. Onboarding failures identify incomplete, disposed, uneditable or failed setup attempts. Constructors accept only known codes; messages are fixed. `toJSON()` exposes only name, code and message. Context contains only the safe code, and caught schema/provider errors are never retained as causes or payloads. These classes do not serialize or transport themselves automatically.
+Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. These errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
 
 ## Onboarding proof
 

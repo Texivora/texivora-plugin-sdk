@@ -7,8 +7,15 @@ import {
   type Prompt,
   type Step,
 } from './definition.js';
-import { DefinitionError } from './errors/definition.js';
-import { OnboardingError } from './errors/onboarding.js';
+import { DisposedError } from './errors/disposed.js';
+import { IncompleteError } from './errors/incomplete.js';
+import { InvalidPromptKeysError } from './errors/invalid-prompt-keys.js';
+import { MissingSourceError } from './errors/missing-source.js';
+import { NotEditableError } from './errors/not-editable.js';
+import { ResolutionFailedError } from './errors/resolution-failed.js';
+import { SetupFailedError } from './errors/setup-failed.js';
+import { SourceCycleError } from './errors/source-cycle.js';
+import { UnknownPromptError } from './errors/unknown-prompt.js';
 
 export interface Host {
   resolve(
@@ -104,11 +111,11 @@ export function createOnboarding(plugin: Plugin, host: Host) {
   for (const [step, value] of Object.entries(steps)) {
     for (const [id, prompt] of Object.entries(value.prompts)) {
       if (/^\d+$/.test(id) || fields.has(id)) {
-        throw new DefinitionError('invalid_prompt_keys');
+        throw new InvalidPromptKeysError();
       }
 
       if (prompt.type === 'resource' && !prompt.source) {
-        throw new DefinitionError('missing_source');
+        throw new MissingSourceError();
       }
 
       fields.set(id, {
@@ -247,7 +254,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
 
   function assertMutable() {
     if (disposed || status === 'submitting' || status === 'complete') {
-      throw new OnboardingError('not_editable');
+      throw new NotEditableError();
     }
   }
 
@@ -257,7 +264,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
     }
 
     if (depth > fields.size + 1) {
-      throw new OnboardingError('source_cycle');
+      throw new SourceCycleError();
     }
 
     const values = answers();
@@ -330,7 +337,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
       const field = fields.get(id);
 
       if (!field) {
-        throw new OnboardingError('unknown_prompt');
+        throw new UnknownPromptError();
       }
 
       field.answer.set(value);
@@ -372,11 +379,11 @@ export function createOnboarding(plugin: Plugin, host: Host) {
       } catch {
         status = 'error';
         publish();
-        throw new OnboardingError('resolution_failed');
+        throw new ResolutionFailedError();
       }
 
       if (disposed) {
-        throw new OnboardingError('disposed');
+        throw new DisposedError();
       }
 
       if (
@@ -386,7 +393,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
       ) {
         status = 'idle';
         publish();
-        throw new OnboardingError('incomplete');
+        throw new IncompleteError();
       }
 
       const input = Object.fromEntries(
@@ -402,7 +409,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
         status = 'complete';
       } catch {
         status = 'error';
-        throw new OnboardingError('setup_failed');
+        throw new SetupFailedError();
       } finally {
         publish();
       }

@@ -5,18 +5,26 @@ export type {
 } from './capability.js';
 export * from './client.js';
 export * from './definition.js';
+export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
-export {
-  CapabilityError,
-  type CapabilityErrorCode,
-} from './errors/capability.js';
-export {
-  DefinitionError,
-  type DefinitionErrorCode,
-} from './errors/definition.js';
-export {
-  OnboardingError,
-  type OnboardingErrorCode,
-} from './errors/onboarding.js';
+export { DisposedError } from './errors/disposed.js';
+export { ExecutionFailedError } from './errors/execution-failed.js';
+export { IncompleteError } from './errors/incomplete.js';
+export { InvalidHandlersError } from './errors/invalid-handlers.js';
+export { InvalidInputError } from './errors/invalid-input.js';
+export { InvalidOrderError } from './errors/invalid-order.js';
+export { InvalidOutputError } from './errors/invalid-output.js';
+export { InvalidPromptKeysError } from './errors/invalid-prompt-keys.js';
+export { InvalidRequestError } from './errors/invalid-request.js';
+export { InvalidSchemaError } from './errors/invalid-schema.js';
+export { MissingSourceError } from './errors/missing-source.js';
+export { NotEditableError } from './errors/not-editable.js';
+export { PermissionDeniedError } from './errors/permission-denied.js';
+export { ResolutionFailedError } from './errors/resolution-failed.js';
+export { SetupFailedError } from './errors/setup-failed.js';
+export { SourceCycleError } from './errors/source-cycle.js';
+export { UndeclaredPermissionError } from './errors/undeclared-permission.js';
+export { UnknownCapabilityError } from './errors/unknown-capability.js';
+export { UnknownPromptError } from './errors/unknown-prompt.js';
 export * from './onboarding.js';
 export * from './server.js';

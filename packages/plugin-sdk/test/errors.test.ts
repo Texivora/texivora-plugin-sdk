@@ -1,22 +1,23 @@
 import { expect, it } from 'vite-plus/test';
 import {
-  CapabilityError,
+  AuthoredIdentityError,
   createOnboarding,
-  DefinitionError,
   definePlugin,
-  OnboardingError,
+  InvalidInputError,
+  InvalidOrderError,
   SdkError,
+  SetupFailedError,
 } from '../src/index.js';
 
-it('creates native errors in one SDK family with safe serialization', () => {
+it('creates concrete native error classes with fixed definitions and safe serialization', () => {
   for (const error of [
-    new CapabilityError('invalid_input'),
-    new DefinitionError('invalid_order'),
-    new OnboardingError('setup_failed'),
+    new InvalidInputError(),
+    new InvalidOrderError(),
+    new SetupFailedError(),
   ]) {
     expect(error).toBeInstanceOf(Error);
     expect(error).toBeInstanceOf(SdkError);
-    expect(error.context).toEqual({ code: error.code });
+    expect(error.context).toBeUndefined();
     expect(JSON.parse(JSON.stringify(error))).toEqual({
       name: error.name,
       code: error.code,
@@ -24,18 +25,28 @@ it('creates native errors in one SDK family with safe serialization', () => {
     });
     expect(Object.hasOwn(error, 'cause')).toBe(false);
   }
+
+  expect(new InvalidInputError()).toMatchObject({
+    name: 'InvalidInputError',
+    code: 'invalid_input',
+    family: 'capability',
+  });
 });
 
-it('rejects unsafe constructor codes rather than retaining arbitrary data', () => {
-  expect(() => new CapabilityError('private credential' as never)).toThrow(
-    'Invalid SDK error code',
+it('rejects constructor payloads and omits caller-supplied causes from JSON', () => {
+  expect(() => new InvalidInputError('private credential' as never)).toThrow(
+    TypeError,
   );
+  const cause = new Error('secret');
+  const error = new SetupFailedError(undefined, { cause });
+  expect(error.cause).toBe(cause);
+  expect(JSON.stringify(error)).not.toContain('secret');
 });
 
-it('raises typed definition and onboarding failures at their boundaries', async () => {
+it('raises specific definition and onboarding failures at their boundaries', async () => {
   expect(() =>
     definePlugin({ name: 'Invalid', id: 'authored' } as never),
-  ).toThrow(DefinitionError);
+  ).toThrow(AuthoredIdentityError);
   const controller = createOnboarding(
     { name: 'Empty' },
     {
@@ -50,17 +61,19 @@ it('raises typed definition and onboarding failures at their boundaries', async 
     await controller.submit();
     expect.unreachable();
   } catch (error) {
-    expect(error).toBeInstanceOf(OnboardingError);
+    expect(error).toBeInstanceOf(SetupFailedError);
     expect(error).toMatchObject({ code: 'setup_failed' });
     expect(JSON.stringify(error)).not.toContain('secret');
   }
+
+  controller.dispose();
 });
 
 function typeContracts() {
-  // @ts-expect-error onboarding codes are not capability codes
-  new CapabilityError('setup_failed');
-  // @ts-expect-error error causes and raw payloads are not constructor arguments
-  new OnboardingError('setup_failed', { cause: 'secret' });
+  // @ts-expect-error error identity belongs to the class definition
+  new InvalidInputError('setup_failed');
+  // @ts-expect-error this error has no instance context
+  new SetupFailedError({ token: 'secret' });
 }
 
 void typeContracts;

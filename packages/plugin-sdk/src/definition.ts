@@ -1,6 +1,7 @@
 import type { CapabilityContract, ValidPermissions } from './capability.js';
 import { assertContract } from './capability.js';
-import { DefinitionError } from './errors/definition.js';
+import { AuthoredIdentityError } from './errors/authored-identity.js';
+import { InvalidOrderError } from './errors/invalid-order.js';
 
 export interface Ordered {
   order?: number;
@@ -53,7 +54,7 @@ export function definePlugin<const T extends Plugin>(
   plugin: T & { id?: never } & ValidPermissions<T>,
 ): T {
   if ('id' in plugin) {
-    throw new DefinitionError('authored_identity');
+    throw new AuthoredIdentityError();
   }
 
   assertContract(plugin);
@@ -66,7 +67,7 @@ export function ordered<T extends Ordered>(items: Readonly<Record<string, T>>) {
   return Object.entries(items)
     .map(([id, value], index) => {
       if (value.order !== undefined && !Number.isFinite(value.order)) {
-        throw new DefinitionError('invalid_order');
+        throw new InvalidOrderError();
       }
 
       return { id, value, index, order: value.order ?? index };

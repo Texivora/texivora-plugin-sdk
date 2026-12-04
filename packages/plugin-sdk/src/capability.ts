@@ -1,6 +1,8 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { CapabilityError } from './errors/capability.js';
-import { DefinitionError } from './errors/definition.js';
+import { InvalidInputError } from './errors/invalid-input.js';
+import { InvalidOutputError } from './errors/invalid-output.js';
+import { InvalidSchemaError } from './errors/invalid-schema.js';
+import { UndeclaredPermissionError } from './errors/undeclared-permission.js';
 
 export interface Capability {
   description?: string;
@@ -23,7 +25,7 @@ export function assertContract(contract: CapabilityContract) {
   for (const capabilities of [contract.queries, contract.actions]) {
     for (const capability of Object.values(capabilities ?? {})) {
       if (!Object.hasOwn(contract.permissions ?? {}, capability.permission)) {
-        throw new DefinitionError('undeclared_permission');
+        throw new UndeclaredPermissionError();
       }
 
       for (const schema of [
@@ -34,7 +36,7 @@ export function assertContract(contract: CapabilityContract) {
           schema?.['~standard']?.version !== 1 ||
           typeof schema['~standard'].validate !== 'function'
         ) {
-          throw new DefinitionError('invalid_schema');
+          throw new InvalidSchemaError();
         }
       }
     }
@@ -89,11 +91,15 @@ export async function validateValue(
     const result = await schema['~standard'].validate(value);
 
     if (result.issues) {
-      throw new CapabilityError(code);
+      throw new (
+        code === 'invalid_input' ? InvalidInputError : InvalidOutputError
+      )();
     }
 
     return result.value;
   } catch {
-    throw new CapabilityError(code);
+    throw new (
+      code === 'invalid_input' ? InvalidInputError : InvalidOutputError
+    )();
   }
 }
