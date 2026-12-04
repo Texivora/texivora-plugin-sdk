@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import { createOnboarding, definePlugin, ordered, type Host, type Option } from '../src/index.js';
 
