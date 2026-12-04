@@ -35,6 +35,22 @@ const plugin = definePlugin({
 });
 
 describe('onboarding', () => {
+  it('does not apply setup when disposed during resource resolution', async () => {
+    let finish: ((options: Record<string, Option>) => void) | undefined;
+    const runtime = host();
+    runtime.resolve = () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      });
+    const controller = createOnboarding(plugin, runtime);
+    const pending = controller.submit();
+    await Promise.resolve();
+    controller.dispose();
+    finish!({ page: { label: 'Page' } });
+    await expect(pending).rejects.toThrow('disposed');
+    expect(runtime.submit).not.toHaveBeenCalled();
+  });
+
   it('locks submission before asynchronous work to prevent duplicate apply calls', async () => {
     let finish: (() => void) | undefined;
     const runtime = host();

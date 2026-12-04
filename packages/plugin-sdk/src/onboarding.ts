@@ -308,6 +308,10 @@ export function createOnboarding(plugin: Plugin, host: Host) {
         throw new Error('Unable to resolve setup');
       }
 
+      if (disposed) {
+        throw new Error('Onboarding was disposed before setup could be applied');
+      }
+
       if (snapshot.steps.some((step) => step.prompts.some((prompt) => !prompt.valid))) {
         status = 'idle';
         publish();
