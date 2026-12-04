@@ -1,5 +1,46 @@
 # @texivora/plugin-sdk
 
+## Headless capabilities
+
+Declare permissions, queries and actions in `definePlugin`. Every capability requires an output Standard Schema v1 validator and a declared permission; an input validator is optional. Core has no runtime dependency on a particular schema library. This example uses Zod as an author dependency.
+
+```ts
+import { createClient, definePlugin, defineServer } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const notes = definePlugin({
+  name: 'Notes',
+  permissions: { create: { description: 'Create notes' } },
+  actions: {
+    create: {
+      permission: 'create',
+      input: z.object({ title: z.string().min(1) }),
+      output: z.object({ id: z.string(), title: z.string() }),
+    },
+  },
+});
+
+const server = defineServer(notes, {
+  queries: {},
+  actions: {
+    create: (context, input) => ({
+      id: `${context.executionId}-note`,
+      title: input.title,
+    }),
+  },
+});
+```
+
+Handlers infer validated input types and the output schema's input type. Both query and action handler maps must be supplied, including empty maps. Missing or extra handlers are rejected at binding time; undeclared permissions and invalid validators are rejected when defining/binding a plugin. Output validation produces the final result type. Input and output schema validation may be asynchronous; keep schema transformations free of side effects.
+
+The server's `execute(request, host)` accepts an unknown wire request. A trusted host provides execution ID, actor and application/installation scope, plus an authorization callback that must return exactly true. Every invocation calls it before validating input or running the handler. That callback must enforce authenticated identity, enabled installation state, current scope, revocation and the requested permission. Context is never taken from request properties. This library supplies a boundary, not the platform's authorization policy or persistence implementation.
+
+`createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
+
+Boundary failures use `CapabilityError.code`: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
+
+## Onboarding proof
+
 Experimental headless onboarding proof. Define a plugin with `definePlugin({ name, onboarding })`, then create an isolated controller with `createOnboarding(plugin, host)`. Definitions contain no registry identity. Form mode supplies `prompts`; steps mode supplies keyed `steps`, each containing prompts.
 
 The initial API supports string-valued text, single-choice and resource prompts. Prompt keys must be globally unique and non-numeric. Conditions use `{ answer, equals }`, `{ all: [...] }` or `{ any: [...] }`. Ordering uses explicit order or declaration index, with stable ties; the first available option marked default wins. Required validation is built in. General schema validation, multiple selection, action prompts and persistent setup sessions remain future work.

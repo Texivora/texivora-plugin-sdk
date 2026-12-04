@@ -1,3 +1,7 @@
+import type { CapabilityContract, ValidPermissions } from './capability.js';
+
+import { assertContract } from './capability.js';
+
 export interface Ordered {
   order?: number;
 }
@@ -35,13 +39,19 @@ export interface Step extends Ordered {
 export type Onboarding =
   { mode: 'form'; prompts: Readonly<Record<string, Prompt>> } | { mode: 'steps'; steps: Readonly<Record<string, Step>> };
 
-export interface Plugin {
+export interface Plugin extends CapabilityContract {
   name: string;
   onboarding?: Onboarding;
 }
 
 /** Preserve inference without assigning a registry identity. */
-export function definePlugin<const T extends Plugin>(plugin: T & { id?: never }): T {
+export function definePlugin<const T extends Plugin>(plugin: T & { id?: never } & ValidPermissions<T>): T {
+  if ('id' in plugin) {
+    throw new Error('Registry identity is not part of plugin definitions');
+  }
+
+  assertContract(plugin);
+
   return plugin;
 }
 

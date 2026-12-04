@@ -39,7 +39,7 @@ writeFileSync(
     pnpm: { overrides: Object.fromEntries(artifacts) },
     private: true,
     type: 'module',
-    dependencies: { ...Object.fromEntries(artifacts), react: '^19.0.0', 'react-dom': '^19.0.0', '@types/react': '^19.0.0' },
+    dependencies: { ...Object.fromEntries(artifacts), react: '^19.0.0', 'react-dom': '^19.0.0', '@types/react': '^19.0.0', zod: '^4.0.0' },
   }),
 );
 writeFileSync(
@@ -59,7 +59,8 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { definePlugin, createOnboarding } from '@texivora/plugin-sdk';
+  `import { definePlugin, createOnboarding, defineServer, createClient } from '@texivora/plugin-sdk';
+import {z} from 'zod';
 import { useOnboarding, OnboardingForm } from '@texivora/plugin-react';
 import { createInspector } from '@texivora/plugin-devtools';
 import { OnboardingInspector } from '@texivora/plugin-devtools-react';
@@ -70,11 +71,26 @@ definePlugin({name: 'Invalid', id: 'manual'});
 // @ts-expect-error unsupported prompt kind
 definePlugin({name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
 void [name, createOnboarding, useOnboarding, OnboardingForm, createInspector, OnboardingInspector];
+const notes = definePlugin({name:'Notes',permissions:{read:{description:'Read'},create:{description:'Create'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
+const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
+const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
+const result:Promise<string> = client.action('create',{title:'Hello'});
+const list:Promise<string[]> = client.query('list');
+// @ts-expect-error capability name must be declared
+client.query('missing');
+// @ts-expect-error wrong input type
+client.action('create',{title:123});
+// @ts-expect-error unknown permission
+definePlugin({name:'Bad',queries:{list:{permission:'undeclared',output:z.string()}}});
+// @ts-expect-error all declared handlers must be implemented
+defineServer(notes,{queries:{},actions:{}});
+void [result,list];
 `,
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {createOnboarding} from '@texivora/plugin-sdk';
+  `import {createOnboarding,definePlugin,defineServer,createClient} from '@texivora/plugin-sdk';
+import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-devtools';
 import {OnboardingForm} from '@texivora/plugin-react';
 import {OnboardingInspector} from '@texivora/plugin-devtools-react';
@@ -85,6 +101,14 @@ const inspector = createInspector(controller);
 const html = renderToStaticMarkup(createElement(OnboardingForm,{controller},createElement(OnboardingInspector,{inspector})));
 if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
 inspector.dispose();controller.dispose();
+const contract=definePlugin({name:'Notes',permissions:{create:{description:'Create'}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
+const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
+const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};
+const client=createClient(contract,request=>server.execute(request,host));
+if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Packed capability invocation failed');
+let rejected=false;
+try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input';}
+if(!rejected) throw new Error('Packed schema validation failed');
 `,
 );
 run(['install', '--ignore-scripts'], directory);
