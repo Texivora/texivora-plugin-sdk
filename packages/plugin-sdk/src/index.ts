@@ -15,6 +15,7 @@ export { InvalidInputError } from './errors/invalid-input.js';
 export { InvalidOrderError } from './errors/invalid-order.js';
 export { InvalidOutputError } from './errors/invalid-output.js';
 export { InvalidPromptKeysError } from './errors/invalid-prompt-keys.js';
+export { InvalidPropertyError } from './errors/invalid-property.js';
 export { InvalidRequestError } from './errors/invalid-request.js';
 export { InvalidSchemaError } from './errors/invalid-schema.js';
 export { MissingSourceError } from './errors/missing-source.js';

@@ -1,8 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { z } from 'zod';
 import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidOutputError } from './errors/invalid-output.js';
+import { InvalidPropertyError } from './errors/invalid-property.js';
 import { InvalidSchemaError } from './errors/invalid-schema.js';
-import { UndeclaredPermissionError } from './errors/undeclared-permission.js';
 
 export interface Capability {
   description?: string;
@@ -22,10 +23,14 @@ export interface CapabilityContract {
 }
 
 export function assertContract(contract: CapabilityContract) {
+  const permission = z
+    .string()
+    .refine((value) => Object.hasOwn(contract.permissions ?? {}, value));
+
   for (const capabilities of [contract.queries, contract.actions]) {
     for (const capability of Object.values(capabilities ?? {})) {
-      if (!Object.hasOwn(contract.permissions ?? {}, capability.permission)) {
-        throw new UndeclaredPermissionError();
+      if (!permission.safeParse(capability.permission).success) {
+        throw new InvalidPropertyError({ property: 'permission' });
       }
 
       for (const schema of [
