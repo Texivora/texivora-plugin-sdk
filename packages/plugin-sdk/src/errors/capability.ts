@@ -1,11 +1,14 @@
 import { createSdkError } from './blueprint.js';
-
+import { messages } from './messages.js';
 import { contextSchema } from './schema.js';
 
-import { messages } from './messages.js';
-
 export type CapabilityErrorCode =
-  'invalid_request' | 'unknown_capability' | 'permission_denied' | 'invalid_input' | 'invalid_output' | 'execution_failed';
+  | 'invalid_request'
+  | 'unknown_capability'
+  | 'permission_denied'
+  | 'invalid_input'
+  | 'invalid_output'
+  | 'execution_failed';
 
 const CapabilityBase = createSdkError({ family: 'capability' })
   .defineContext(contextSchema)

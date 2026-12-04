@@ -1,10 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-
-import { tmpdir } from 'node:os';
-
-import { join, resolve } from 'node:path';
-
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 const root = process.cwd();
 const directory = mkdtempSync(join(tmpdir(), 'texivora-sdk-consumer-'));
@@ -15,7 +12,10 @@ if (!pnpm) {
 }
 
 function run(args, cwd) {
-  const result = spawnSync(process.execPath, [pnpm, ...args], { cwd, stdio: 'inherit' });
+  const result = spawnSync(process.execPath, [pnpm, ...args], {
+    cwd,
+    stdio: 'inherit',
+  });
 
   if (result.status !== 0) {
     throw new Error(`Consumer command failed: ${args[0]}`);
@@ -39,7 +39,13 @@ writeFileSync(
     pnpm: { overrides: Object.fromEntries(artifacts) },
     private: true,
     type: 'module',
-    dependencies: { ...Object.fromEntries(artifacts), react: '^19.0.0', 'react-dom': '^19.0.0', '@types/react': '^19.0.0', zod: '^4.0.0' },
+    dependencies: {
+      ...Object.fromEntries(artifacts),
+      react: '^19.0.0',
+      'react-dom': '^19.0.0',
+      '@types/react': '^19.0.0',
+      zod: '^4.0.0',
+    },
   }),
 );
 writeFileSync(
@@ -125,15 +131,26 @@ if(JSON.stringify(error)!==JSON.stringify({name:'CapabilityError',code:'invalid_
 `,
 );
 run(['install', '--ignore-scripts'], directory);
-const compiler = spawnSync(process.execPath, [resolve(root, 'node_modules/typescript/bin/tsc'), '-p', join(directory, 'tsconfig.json')], {
-  stdio: 'inherit',
-});
+const compiler = spawnSync(
+  process.execPath,
+  [
+    resolve(root, 'node_modules/typescript/bin/tsc'),
+    '-p',
+    join(directory, 'tsconfig.json'),
+  ],
+  {
+    stdio: 'inherit',
+  },
+);
 
 if (compiler.status !== 0) {
   throw new Error('Packed declaration consumer failed');
 }
 
-const smoke = spawnSync(process.execPath, [join(directory, 'smoke.mjs')], { cwd: directory, stdio: 'inherit' });
+const smoke = spawnSync(process.execPath, [join(directory, 'smoke.mjs')], {
+  cwd: directory,
+  stdio: 'inherit',
+});
 
 if (smoke.status !== 0) {
   throw new Error('Packed runtime consumer failed');

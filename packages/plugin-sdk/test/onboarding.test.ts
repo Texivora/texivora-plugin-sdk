@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-
-import { createOnboarding, definePlugin, ordered, type Host, type Option } from '../src/index.js';
+import {
+  createOnboarding,
+  definePlugin,
+  type Host,
+  type Option,
+  ordered,
+} from '../src/index.js';
 
 function host(): Host {
-  return { resolve: vi.fn(async () => ({ page: { label: 'Page' } })), submit: vi.fn(async () => {}) };
+  return {
+    resolve: vi.fn(async () => ({ page: { label: 'Page' } })),
+    submit: vi.fn(async () => {}),
+  };
 }
 
 const plugin = definePlugin({
@@ -28,7 +36,14 @@ const plugin = definePlugin({
       target: {
         title: 'Target',
         when: { answer: 'placement', equals: 'existing' },
-        prompts: { page: { type: 'resource', label: 'Page', required: true, source: { name: 'pages', dependsOn: ['placement'] } } },
+        prompts: {
+          page: {
+            type: 'resource',
+            label: 'Page',
+            required: true,
+            source: { name: 'pages', dependsOn: ['placement'] },
+          },
+        },
       },
     },
   },
@@ -71,14 +86,24 @@ describe('onboarding', () => {
   });
 
   it('preserves declaration order and applies partial orders with stable ties', () => {
-    expect(ordered({ a: {}, b: {}, c: {} }).map((x) => x.id)).toEqual(['a', 'b', 'c']);
-    expect(ordered({ a: { order: 1 }, b: {}, c: { order: -2 }, d: {} }).map((x) => x.id)).toEqual(['c', 'a', 'b', 'd']);
+    expect(ordered({ a: {}, b: {}, c: {} }).map((x) => x.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(
+      ordered({ a: { order: 1 }, b: {}, c: { order: -2 }, d: {} }).map(
+        (x) => x.id,
+      ),
+    ).toEqual(['c', 'a', 'b', 'd']);
     expect(() => ordered({ a: { order: Infinity } })).toThrow();
   });
 
   it('initializes only the first available default and preserves choices across hidden steps', async () => {
     const controller = createOnboarding(plugin, host());
-    expect(controller.getSnapshot().steps[0]?.prompts[0]?.value).toBe('existing');
+    expect(controller.getSnapshot().steps[0]?.prompts[0]?.value).toBe(
+      'existing',
+    );
     await controller.refresh();
     await controller.setAnswer('page', 'page');
     controller.next();
@@ -139,13 +164,17 @@ describe('onboarding', () => {
     await second;
     pending[0]!({ stale: { label: 'Stale', default: true } });
     await first;
-    expect(controller.getSnapshot().steps[1]?.prompts[0]?.value).toBe('current');
+    expect(controller.getSnapshot().steps[1]?.prompts[0]?.value).toBe(
+      'current',
+    );
     const third = controller.retry('page');
     await Promise.resolve();
     pending[2]!({ other: { label: 'Other', default: true } });
     await third;
     expect(controller.getSnapshot().steps[1]?.prompts[0]?.value).toBe('');
-    expect(controller.getSnapshot().steps[1]?.prompts[0]?.error).toContain('no longer');
+    expect(controller.getSnapshot().steps[1]?.prompts[0]?.error).toContain(
+      'no longer',
+    );
   });
 
   it('uses a cached snapshot and unsubscribes listeners', async () => {
@@ -157,6 +186,8 @@ describe('onboarding', () => {
     await controller.setAnswer('placement', 'newPage');
     expect(listener).not.toHaveBeenCalled();
     controller.dispose();
-    await expect(controller.setAnswer('placement', 'existing')).rejects.toThrow('editable');
+    await expect(controller.setAnswer('placement', 'existing')).rejects.toThrow(
+      'editable',
+    );
   });
 });

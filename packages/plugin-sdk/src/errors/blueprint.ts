@@ -1,5 +1,4 @@
 import { createError } from '@jfdevelops/create-error';
-
 import { familySchema, safeContext } from './schema.js';
 
 export const createSdkError = createError({

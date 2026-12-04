@@ -1,18 +1,28 @@
-import { describe, expect, it, vi } from 'vite-plus/test';
-
-import { z } from 'zod';
-
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-
-import { CapabilityError, createClient, definePlugin, defineServer, type ExecutionHost } from '../src/index.js';
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { z } from 'zod';
+import {
+  CapabilityError,
+  createClient,
+  definePlugin,
+  defineServer,
+  type ExecutionHost,
+} from '../src/index.js';
 
 const note = z.object({ id: z.string(), title: z.string() });
 const notes = definePlugin({
   name: 'Notes',
-  permissions: { read: { description: 'Read notes' }, create: { description: 'Create notes' } },
+  permissions: {
+    read: { description: 'Read notes' },
+    create: { description: 'Create notes' },
+  },
   queries: {
     list: { permission: 'read', output: z.array(note) },
-    get: { permission: 'read', input: z.object({ id: z.string() }), output: note },
+    get: {
+      permission: 'read',
+      input: z.object({ id: z.string() }),
+      output: note,
+    },
   },
   actions: {
     create: {
@@ -30,7 +40,11 @@ const notes = definePlugin({
 
 function host(): ExecutionHost {
   return {
-    context: { executionId: 'execution-1', actor: { id: 'user-1' }, scope: { applicationId: 'app-1', installationId: 'installation-1' } },
+    context: {
+      executionId: 'execution-1',
+      actor: { id: 'user-1' },
+      scope: { applicationId: 'app-1', installationId: 'installation-1' },
+    },
     authorize: vi.fn(async () => true),
   };
 }
@@ -40,11 +54,15 @@ function createNotes() {
   const server = defineServer(notes, {
     queries: {
       list: () => [...records.values()],
-      get: (_ctx, input) => records.get(input.id) ?? { id: input.id, title: 'Missing' },
+      get: (_ctx, input) =>
+        records.get(input.id) ?? { id: input.id, title: 'Missing' },
     },
     actions: {
       create: (ctx, input) => {
-        const value = { id: `${ctx.scope.installationId}-${records.size}`, title: input.title };
+        const value = {
+          id: `${ctx.scope.installationId}-${records.size}`,
+          title: input.title,
+        };
         records.set(value.id, value);
 
         return value;
@@ -59,12 +77,17 @@ describe('capability execution', () => {
   it('uses one contract for typed queries/actions, schemas and trusted context', async () => {
     const runtime = host();
     const server = createNotes();
-    const client = createClient(notes, (request) => server.execute(request, runtime));
+    const client = createClient(notes, (request) =>
+      server.execute(request, runtime),
+    );
     const created = await client.action('create', { title: '  Hello  ' });
     expect(created).toEqual({ id: 'installation-1-0', title: 'Hello' });
     expect(await client.query('get', { id: created.id })).toEqual(created);
     expect(await client.query('list')).toEqual([created]);
-    expect(runtime.authorize).toHaveBeenCalledWith({ kind: 'action', name: 'create', permission: 'create' }, runtime.context);
+    expect(runtime.authorize).toHaveBeenCalledWith(
+      { kind: 'action', name: 'create', permission: 'create' },
+      runtime.context,
+    );
   });
 
   it('checks permission on every call and fails closed on denial or authorization failure', async () => {
@@ -72,41 +95,66 @@ describe('capability execution', () => {
     const server = createNotes();
     await server.execute({ kind: 'query', name: 'list' }, runtime);
     runtime.authorize = vi.fn(async () => false);
-    await expect(server.execute({ kind: 'query', name: 'list' }, runtime)).rejects.toMatchObject({ code: 'permission_denied' });
+    await expect(
+      server.execute({ kind: 'query', name: 'list' }, runtime),
+    ).rejects.toMatchObject({ code: 'permission_denied' });
 
     runtime.authorize = async () => {
       throw new Error('private session details');
     };
 
-    await expect(server.execute({ kind: 'query', name: 'list' }, runtime)).rejects.toMatchObject({ code: 'permission_denied' });
+    await expect(
+      server.execute({ kind: 'query', name: 'list' }, runtime),
+    ).rejects.toMatchObject({ code: 'permission_denied' });
   });
 
   it('rejects unknown/prototype capabilities and malformed wire requests', async () => {
     const server = createNotes();
 
     for (const request of [null, {}, { kind: 'delete', name: 'list' }]) {
-      await expect(server.execute(request, host())).rejects.toMatchObject({ code: 'invalid_request' });
+      await expect(server.execute(request, host())).rejects.toMatchObject({
+        code: 'invalid_request',
+      });
     }
 
     for (const name of ['toString', '__proto__', 'create']) {
-      await expect(server.execute({ kind: 'query', name }, host())).rejects.toMatchObject({ code: 'unknown_capability' });
+      await expect(
+        server.execute({ kind: 'query', name }, host()),
+      ).rejects.toMatchObject({ code: 'unknown_capability' });
     }
   });
 
   it('rejects invalid inputs and unexpected input for no-input queries without mutating', async () => {
     const server = createNotes();
-    await expect(server.execute({ kind: 'action', name: 'create', input: { title: 123 } }, host())).rejects.toMatchObject({
+    await expect(
+      server.execute(
+        { kind: 'action', name: 'create', input: { title: 123 } },
+        host(),
+      ),
+    ).rejects.toMatchObject({
       code: 'invalid_input',
     });
-    await expect(server.execute({ kind: 'query', name: 'list', input: { id: 'injected' } }, host())).rejects.toMatchObject({
+    await expect(
+      server.execute(
+        { kind: 'query', name: 'list', input: { id: 'injected' } },
+        host(),
+      ),
+    ).rejects.toMatchObject({
       code: 'invalid_input',
     });
-    expect(await server.execute({ kind: 'query', name: 'list' }, host())).toEqual([]);
+    expect(
+      await server.execute({ kind: 'query', name: 'list' }, host()),
+    ).toEqual([]);
   });
 
   it('rejects invalid handler outputs and never exposes schema issues or provider messages', async () => {
     const invalid = defineServer(notes, {
-      queries: { list: () => [{ id: 'bad', title: 123 } as unknown as z.infer<typeof note>], get: () => ({ id: '', title: '' }) },
+      queries: {
+        list: () => [
+          { id: 'bad', title: 123 } as unknown as z.infer<typeof note>,
+        ],
+        get: () => ({ id: '', title: '' }),
+      },
       actions: {
         create: () => {
           throw new Error('private credential');
@@ -137,16 +185,29 @@ describe('capability execution', () => {
         version: 1,
         vendor: 'fixture',
         validate: async (value) =>
-          typeof value === 'string' ? { value: await inputTransform(value) } : { issues: [{ message: 'Expected string' }] },
+          typeof value === 'string'
+            ? { value: await inputTransform(value) }
+            : { issues: [{ message: 'Expected string' }] },
       },
     };
     const contract = definePlugin({
       name: 'Transforms',
       permissions: { run: { description: 'Run' } },
-      actions: { run: { permission: 'run', input: asyncInput, output: z.string().transform(outputTransform) } },
+      actions: {
+        run: {
+          permission: 'run',
+          input: asyncInput,
+          output: z.string().transform(outputTransform),
+        },
+      },
     });
-    const server = defineServer(contract, { queries: {}, actions: { run: (_ctx, value) => value } });
-    const client = createClient(contract, (request) => server.execute(request, host()));
+    const server = defineServer(contract, {
+      queries: {},
+      actions: { run: (_ctx, value) => value },
+    });
+    const client = createClient(contract, (request) =>
+      server.execute(request, host()),
+    );
     expect(await client.action('run', 'hello')).toBe('hello!?');
     expect(inputTransform).toHaveBeenCalledTimes(1);
     expect(outputTransform).toHaveBeenCalledTimes(1);
@@ -154,15 +215,27 @@ describe('capability execution', () => {
 
   it('rejects incomplete or extra handlers at runtime', () => {
     const server = createNotes();
-    expect(() => defineServer(notes, { queries: {}, actions: {} } as never)).toThrow('exactly');
-    expect(() => defineServer({ name: 'Empty' }, { queries: { unexpected: () => '' }, actions: {} } as never)).toThrow('exactly');
+    expect(() =>
+      defineServer(notes, { queries: {}, actions: {} } as never),
+    ).toThrow('exactly');
+    expect(() =>
+      defineServer({ name: 'Empty' }, {
+        queries: { unexpected: () => '' },
+        actions: {},
+      } as never),
+    ).toThrow('exactly');
     expect(server).toBeDefined();
   });
 
   it('never derives actor or scope from request properties', async () => {
     const server = createNotes();
     const output = await server.execute(
-      { kind: 'action', name: 'create', input: { title: 'Hello' }, context: { scope: { installationId: 'sibling' } } },
+      {
+        kind: 'action',
+        name: 'create',
+        input: { title: 'Hello' },
+        context: { scope: { installationId: 'sibling' } },
+      },
       host(),
     );
     expect(output).toMatchObject({ id: 'installation-1-0' });
@@ -172,8 +245,13 @@ describe('capability execution', () => {
 // This function is compiled but never executed: inference and invalid author usage are part of the contract.
 function typeContracts() {
   const server = createNotes();
-  const client = createClient(notes, (request) => server.execute(request, host()));
-  const result: Promise<{ id: string; title: string }> = client.action('create', { title: 'Hello' });
+  const client = createClient(notes, (request) =>
+    server.execute(request, host()),
+  );
+  const result: Promise<{ id: string; title: string }> = client.action(
+    'create',
+    { title: 'Hello' },
+  );
   // @ts-expect-error unknown capability
   client.query('missing');
   // @ts-expect-error actions are not queries
@@ -192,14 +270,26 @@ function typeContracts() {
   });
   // @ts-expect-error missing handlers
   defineServer(notes, { queries: {}, actions: {} });
-  // @ts-expect-error no queries were declared
-  defineServer({ name: 'Empty' }, { queries: { extra: () => '' }, actions: {} });
+  defineServer(
+    { name: 'Empty' },
+    // @ts-expect-error no queries were declared
+    { queries: { extra: () => '' }, actions: {} },
+  );
   const transformed = definePlugin({
     name: 'Lengths',
     permissions: { read: { description: 'Read' } },
-    queries: { length: { permission: 'read', input: z.string().transform((value) => value.length), output: z.string() } },
+    queries: {
+      length: {
+        permission: 'read',
+        input: z.string().transform((value) => value.length),
+        output: z.string(),
+      },
+    },
   });
-  defineServer(transformed, { queries: { length: (_context, length) => length.toFixed(0) }, actions: {} });
+  defineServer(transformed, {
+    queries: { length: (_context, length) => length.toFixed(0) },
+    actions: {},
+  });
   defineServer(notes, {
     queries: { list: () => [], get: () => ({ id: '', title: '' }) },
     actions: {

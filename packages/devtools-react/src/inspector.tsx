@@ -1,21 +1,29 @@
-import { useSyncExternalStore, type ComponentProps } from 'react';
-
 import type { Inspector } from '@texivora/plugin-devtools';
+import { type ComponentProps, useSyncExternalStore } from 'react';
 
 export interface OnboardingInspectorProps extends ComponentProps<'details'> {
   inspector: Inspector;
 }
 
 /** Mount explicitly in development; snapshots have already been redacted. */
-export function OnboardingInspector({ inspector, children, ...props }: OnboardingInspectorProps) {
-  const history = useSyncExternalStore(inspector.subscribe, inspector.getSnapshot, inspector.getSnapshot);
+export function OnboardingInspector({
+  inspector,
+  children,
+  ...props
+}: OnboardingInspectorProps) {
+  const history = useSyncExternalStore(
+    inspector.subscribe,
+    inspector.getSnapshot,
+    inspector.getSnapshot,
+  );
   const snapshot = history.at(-1);
 
   return (
     <details {...props}>
       <summary>Onboarding inspector ({history.length} snapshots)</summary>
       <p>
-        Active step: {snapshot?.activeStep ?? 'none'} · Status: {snapshot?.status}
+        Active step: {snapshot?.activeStep ?? 'none'} · Status:{' '}
+        {snapshot?.status}
       </p>
       {snapshot?.steps.map((step) => (
         <section key={step.id}>
@@ -25,9 +33,11 @@ export function OnboardingInspector({ inspector, children, ...props }: Onboardin
           <ol>
             {step.prompts.map((prompt) => (
               <li key={prompt.id}>
-                <strong>{prompt.label}</strong>: {prompt.reason} · Source: {prompt.status} · Valid: {String(prompt.valid)}
+                <strong>{prompt.label}</strong>: {prompt.reason} · Source:{' '}
+                {prompt.status} · Valid: {String(prompt.valid)}
                 <div>
-                  Value: {prompt.value || '(unanswered)'} · First available default: {prompt.defaultWinner ?? 'none'}
+                  Value: {prompt.value || '(unanswered)'} · First available
+                  default: {prompt.defaultWinner ?? 'none'}
                 </div>
                 <ol>
                   {prompt.options.map((option) => (

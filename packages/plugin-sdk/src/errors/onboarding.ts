@@ -1,11 +1,15 @@
 import { createSdkError } from './blueprint.js';
-
+import { messages } from './messages.js';
 import { contextSchema } from './schema.js';
 
-import { messages } from './messages.js';
-
 export type OnboardingErrorCode =
-  'not_editable' | 'source_cycle' | 'unknown_prompt' | 'resolution_failed' | 'disposed' | 'incomplete' | 'setup_failed';
+  | 'not_editable'
+  | 'source_cycle'
+  | 'unknown_prompt'
+  | 'resolution_failed'
+  | 'disposed'
+  | 'incomplete'
+  | 'setup_failed';
 
 const OnboardingBase = createSdkError({ family: 'onboarding' })
   .defineContext(contextSchema)

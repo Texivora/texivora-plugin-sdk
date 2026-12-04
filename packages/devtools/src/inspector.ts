@@ -13,7 +13,10 @@ export function redactSnapshot(snapshot: Snapshot): Snapshot {
               options: [],
               defaultWinner: undefined,
             }
-          : { ...prompt, options: prompt.options.map((option) => ({ ...option })) },
+          : {
+              ...prompt,
+              options: prompt.options.map((option) => ({ ...option })),
+            },
       ),
     })),
   };
@@ -28,7 +31,9 @@ export function createInspector(controller: OnboardingController, limit = 50) {
   const listeners = new Set<() => void>();
   let history: readonly Snapshot[] = [redactSnapshot(controller.getSnapshot())];
   const unsubscribe = controller.subscribe(() => {
-    history = [...history, redactSnapshot(controller.getSnapshot())].slice(-limit);
+    history = [...history, redactSnapshot(controller.getSnapshot())].slice(
+      -limit,
+    );
 
     for (const listener of listeners) {
       listener();

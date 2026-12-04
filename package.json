@@ -8,20 +8,22 @@
     "build": "vp run -r build",
     "typecheck": "vp run -r typecheck",
     "test": "vp run -r test",
-    "format": "prettier --write . && eslint --fix .",
-    "format:check": "prettier --check . && eslint .",
+    "format": "biome check --write --linter-enabled=false . && eslint --fix .",
+    "format:check": "biome check --linter-enabled=false . && eslint .",
     "changeset": "changeset",
     "version:packages": "changeset version && pnpm install --lockfile-only --ignore-scripts",
     "changeset:check": "changeset status --since=origin/main",
-    "test:consumer": "pnpm build && node scripts/test-consumer.mjs"
+    "test:consumer": "pnpm build && node scripts/test-consumer.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint --fix ."
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.4",
     "@changesets/cli": "^3.1.0",
     "@jfdevelops/cli": "0.11.0",
     "@jfdevelops/skills": "0.3.1",
     "@stylistic/eslint-plugin": "^5.10.0",
     "eslint": "^10.14.0",
-    "prettier": "^3.9.10",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite-plus": "^1.5.0"

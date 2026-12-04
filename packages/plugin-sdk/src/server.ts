@@ -1,17 +1,21 @@
-import type { Capability, CapabilityMap, HandlerInput, HandlerOutput } from './capability.js';
-
+import type {
+  Capability,
+  CapabilityMap,
+  HandlerInput,
+  HandlerOutput,
+} from './capability.js';
 import { assertContract, validateValue } from './capability.js';
-
-import { CapabilityError } from './errors/capability.js';
-
-import { DefinitionError } from './errors/definition.js';
-
 import type { Plugin } from './definition.js';
+import { CapabilityError } from './errors/capability.js';
+import { DefinitionError } from './errors/definition.js';
 
 export interface ExecutionContext {
   readonly executionId: string;
   readonly actor: { readonly id: string };
-  readonly scope: { readonly applicationId: string; readonly installationId: string };
+  readonly scope: {
+    readonly applicationId: string;
+    readonly installationId: string;
+  };
 }
 
 export interface CapabilityRequest {
@@ -30,11 +34,15 @@ export interface ExecutionHost {
   ): boolean | Promise<boolean>;
 }
 
-type Handlers<C extends Readonly<Record<string, Capability>>> = keyof C extends never
-  ? Readonly<Record<string, never>>
-  : {
-      [K in keyof C]: (context: ExecutionContext, input: HandlerInput<C[K]>) => HandlerOutput<C[K]> | Promise<HandlerOutput<C[K]>>;
-    };
+type Handlers<C extends Readonly<Record<string, Capability>>> =
+  keyof C extends never
+    ? Readonly<Record<string, never>>
+    : {
+        [K in keyof C]: (
+          context: ExecutionContext,
+          input: HandlerInput<C[K]>,
+        ) => HandlerOutput<C[K]> | Promise<HandlerOutput<C[K]>>;
+      };
 
 export type ServerHandlers<P extends Plugin> = {
   queries: Handlers<CapabilityMap<P, 'queries'>>;
@@ -46,20 +54,47 @@ function isRequest(value: unknown): value is CapabilityRequest {
     return false;
   }
 
-  return 'kind' in value && (value.kind === 'query' || value.kind === 'action') && 'name' in value && typeof value.name === 'string';
+  return (
+    'kind' in value &&
+    (value.kind === 'query' || value.kind === 'action') &&
+    'name' in value &&
+    typeof value.name === 'string'
+  );
 }
 
 /** Binds handlers to the contract without exposing a transport or choosing a database. */
-export function defineServer<const P extends Plugin>(plugin: P, handlers: ServerHandlers<P>) {
+export function defineServer<const P extends Plugin>(
+  plugin: P,
+  handlers: ServerHandlers<P>,
+) {
   assertContract(plugin);
   const declarations = {
-    queries: Object.fromEntries(Object.entries(plugin.queries ?? {}).map(([name, capability]) => [name, { ...capability }])),
-    actions: Object.fromEntries(Object.entries(plugin.actions ?? {}).map(([name, capability]) => [name, { ...capability }])),
+    queries: Object.fromEntries(
+      Object.entries(plugin.queries ?? {}).map(([name, capability]) => [
+        name,
+        { ...capability },
+      ]),
+    ),
+    actions: Object.fromEntries(
+      Object.entries(plugin.actions ?? {}).map(([name, capability]) => [
+        name,
+        { ...capability },
+      ]),
+    ),
   };
   // Erasure is confined to dispatch; mapped handler types above preserve author inference.
-  const dispatch = { queries: { ...handlers.queries }, actions: { ...handlers.actions } } as {
-    queries: Record<string, (context: ExecutionContext, input: unknown) => unknown>;
-    actions: Record<string, (context: ExecutionContext, input: unknown) => unknown>;
+  const dispatch = {
+    queries: { ...handlers.queries },
+    actions: { ...handlers.actions },
+  } as {
+    queries: Record<
+      string,
+      (context: ExecutionContext, input: unknown) => unknown
+    >;
+    actions: Record<
+      string,
+      (context: ExecutionContext, input: unknown) => unknown
+    >;
   };
 
   for (const kind of ['queries', 'actions'] as const) {
@@ -68,7 +103,11 @@ export function defineServer<const P extends Plugin>(plugin: P, handlers: Server
 
     if (
       declared.length !== implemented.length ||
-      declared.some((name) => !Object.hasOwn(dispatch[kind], name) || typeof dispatch[kind][name] !== 'function')
+      declared.some(
+        (name) =>
+          !Object.hasOwn(dispatch[kind], name) ||
+          typeof dispatch[kind][name] !== 'function',
+      )
     ) {
       throw new DefinitionError('invalid_handlers');
     }
@@ -93,7 +132,14 @@ export function defineServer<const P extends Plugin>(plugin: P, handlers: Server
 
       try {
         context = structuredClone(host.context);
-        const allowed = await host.authorize({ kind: request.kind, name: request.name, permission: capability.permission }, context);
+        const allowed = await host.authorize(
+          {
+            kind: request.kind,
+            name: request.name,
+            permission: capability.permission,
+          },
+          context,
+        );
 
         if (allowed !== true) {
           throw new CapabilityError('permission_denied');
@@ -102,7 +148,9 @@ export function defineServer<const P extends Plugin>(plugin: P, handlers: Server
         throw new CapabilityError('permission_denied');
       }
 
-      const input = capability.input ? await validateValue(capability.input, request.input, 'invalid_input') : undefined;
+      const input = capability.input
+        ? await validateValue(capability.input, request.input, 'invalid_input')
+        : undefined;
 
       if (!capability.input && request.input !== undefined) {
         throw new CapabilityError('invalid_input');

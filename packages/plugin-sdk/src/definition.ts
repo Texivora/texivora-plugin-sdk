@@ -1,14 +1,15 @@
 import type { CapabilityContract, ValidPermissions } from './capability.js';
-
 import { assertContract } from './capability.js';
-
 import { DefinitionError } from './errors/definition.js';
 
 export interface Ordered {
   order?: number;
 }
 
-export type Condition = { answer: string; equals: string } | { all: readonly Condition[] } | { any: readonly Condition[] };
+export type Condition =
+  | { answer: string; equals: string }
+  | { all: readonly Condition[] }
+  | { any: readonly Condition[] };
 
 export interface Option extends Ordered {
   label: string;
@@ -39,7 +40,8 @@ export interface Step extends Ordered {
 }
 
 export type Onboarding =
-  { mode: 'form'; prompts: Readonly<Record<string, Prompt>> } | { mode: 'steps'; steps: Readonly<Record<string, Step>> };
+  | { mode: 'form'; prompts: Readonly<Record<string, Prompt>> }
+  | { mode: 'steps'; steps: Readonly<Record<string, Step>> };
 
 export interface Plugin extends CapabilityContract {
   name: string;
@@ -47,7 +49,9 @@ export interface Plugin extends CapabilityContract {
 }
 
 /** Preserve inference without assigning a registry identity. */
-export function definePlugin<const T extends Plugin>(plugin: T & { id?: never } & ValidPermissions<T>): T {
+export function definePlugin<const T extends Plugin>(
+  plugin: T & { id?: never } & ValidPermissions<T>,
+): T {
   if ('id' in plugin) {
     throw new DefinitionError('authored_identity');
   }
@@ -70,7 +74,10 @@ export function ordered<T extends Ordered>(items: Readonly<Record<string, T>>) {
     .sort((a, b) => a.order - b.order || a.index - b.index);
 }
 
-export function matches(condition: Condition | undefined, answers: Readonly<Record<string, string>>): boolean {
+export function matches(
+  condition: Condition | undefined,
+  answers: Readonly<Record<string, string>>,
+): boolean {
   if (!condition) {
     return true;
   }

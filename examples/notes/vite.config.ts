@@ -3,8 +3,14 @@ import { defineConfig } from 'vite-plus';
 export default defineConfig({
   run: {
     tasks: {
-      build: { command: 'vp build', dependsOn: [{ task: 'build', from: ['dependencies'] }] },
-      typecheck: { command: 'tsc --noEmit', dependsOn: [{ task: 'build', from: ['dependencies'] }] },
+      build: {
+        command: 'vp build',
+        dependsOn: [{ task: 'build', from: ['dependencies'] }],
+      },
+      typecheck: {
+        command: 'tsc --noEmit',
+        dependsOn: [{ task: 'build', from: ['dependencies'] }],
+      },
     },
   },
 });

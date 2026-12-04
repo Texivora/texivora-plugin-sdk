@@ -16,9 +16,24 @@ export default defineConfig({
   },
   run: {
     tasks: {
-      build: { command: 'vp pack', dependsOn: [{ task: 'build', from: ['dependencies', 'devDependencies'] }] },
-      typecheck: { command: 'tsc', dependsOn: [{ task: 'build', from: ['dependencies', 'devDependencies'] }] },
-      test: { command: 'vp test run', dependsOn: [{ task: 'build', from: ['dependencies', 'devDependencies'] }] },
+      build: {
+        command: 'vp pack',
+        dependsOn: [
+          { task: 'build', from: ['dependencies', 'devDependencies'] },
+        ],
+      },
+      typecheck: {
+        command: 'tsc',
+        dependsOn: [
+          { task: 'build', from: ['dependencies', 'devDependencies'] },
+        ],
+      },
+      test: {
+        command: 'vp test run',
+        dependsOn: [
+          { task: 'build', from: ['dependencies', 'devDependencies'] },
+        ],
+      },
     },
   },
 });

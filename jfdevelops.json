@@ -8,7 +8,7 @@
     "name": "plugin-sdk",
     "packageManager": "pnpm"
   },
-  "formatter": "prettier",
+  "formatter": "biome",
   "targets": [
     {
       "path": "packages/plugin-sdk",

@@ -25,7 +25,7 @@ jobs:
       # Installs Vite+, Node.js, and the package manager in packageManager, then installs dependencies.
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: '24'
+          node-version: "24"
           cache: true
       # Task results from earlier runs; a task whose inputs are unchanged replays instead of running again.
       - name: Restore Vite Task cache

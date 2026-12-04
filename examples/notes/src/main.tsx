@@ -1,18 +1,17 @@
-import { useEffect, useState } from 'react';
-
-import { createRoot } from 'react-dom/client';
-
-import { createOnboarding, definePlugin, type Onboarding, type Option, type Step } from '@texivora/plugin-sdk';
-
-import { useOnboarding } from '@texivora/plugin-react';
-
-import { OnboardingForm } from './form.js';
-
-import { OnboardingPrompt } from './prompt.js';
-
 import { createInspector } from '@texivora/plugin-devtools';
-
 import { OnboardingInspector } from '@texivora/plugin-devtools-react';
+import { useOnboarding } from '@texivora/plugin-react';
+import {
+  createOnboarding,
+  definePlugin,
+  type Onboarding,
+  type Option,
+  type Step,
+} from '@texivora/plugin-sdk';
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { OnboardingForm } from './form.js';
+import { OnboardingPrompt } from './prompt.js';
 
 const steps: Record<string, Step> = {
   placement: {
@@ -24,7 +23,11 @@ const steps: Record<string, Step> = {
         required: true,
         options: {
           newPage: { label: 'Create a Notes page', default: true },
-          existing: { label: 'Add a panel to an existing page', order: -1, default: true },
+          existing: {
+            label: 'Add a panel to an existing page',
+            order: -1,
+            default: true,
+          },
         },
       },
     },
@@ -32,7 +35,14 @@ const steps: Record<string, Step> = {
   target: {
     title: 'Choose a page',
     when: { answer: 'placement', equals: 'existing' },
-    prompts: { page: { type: 'resource', label: 'Page', required: true, source: { name: 'application.pages' } } },
+    prompts: {
+      page: {
+        type: 'resource',
+        label: 'Page',
+        required: true,
+        source: { name: 'application.pages' },
+      },
+    },
   },
   title: {
     title: 'Name the page',
@@ -43,7 +53,10 @@ const steps: Record<string, Step> = {
 
 function createExample(mode: 'form' | 'steps') {
   let fail = false;
-  let pages: Record<string, Option> = { overview: { label: 'Project overview' }, dashboard: { label: 'Dashboard' } };
+  let pages: Record<string, Option> = {
+    overview: { label: 'Project overview' },
+    dashboard: { label: 'Dashboard' },
+  };
   const onboarding: Onboarding =
     mode === 'steps'
       ? { mode, steps }
@@ -51,26 +64,35 @@ function createExample(mode: 'form' | 'steps') {
           mode,
           prompts: Object.fromEntries(
             Object.values(steps).flatMap((step) =>
-              Object.entries(step.prompts).map(([id, prompt]) => [id, { ...prompt, ...(step.when ? { when: step.when } : {}) }]),
+              Object.entries(step.prompts).map(([id, prompt]) => [
+                id,
+                { ...prompt, ...(step.when ? { when: step.when } : {}) },
+              ]),
             ),
           ),
         };
-  const controller = createOnboarding(definePlugin({ name: 'Notes', onboarding }), {
-    async resolve() {
-      await new Promise((resolve) => setTimeout(resolve, 250));
+  const controller = createOnboarding(
+    definePlugin({ name: 'Notes', onboarding }),
+    {
+      async resolve() {
+        await new Promise((resolve) => setTimeout(resolve, 250));
 
-      if (fail) {
-        throw new Error('Simulated source failure');
-      }
+        if (fail) {
+          throw new Error('Simulated source failure');
+        }
 
-      return pages;
+        return pages;
+      },
+      async submit(answers) {
+        if (
+          answers.placement === 'existing' &&
+          (!answers.page || !pages[answers.page])
+        ) {
+          throw new Error('Page no longer exists');
+        }
+      },
     },
-    async submit(answers) {
-      if (answers.placement === 'existing' && (!answers.page || !pages[answers.page])) {
-        throw new Error('Page no longer exists');
-      }
-    },
-  });
+  );
 
   return {
     controller,
@@ -105,29 +127,37 @@ function Example({ mode }: { mode: 'form' | 'steps' }) {
       <p>Fixture pages only. No real application is modified.</p>
       <OnboardingForm controller={example.controller}>
         {snapshot.steps
-          .filter((step) => step.visible && (mode === 'form' || step.id === snapshot.activeStep))
+          .filter(
+            (step) =>
+              step.visible &&
+              (mode === 'form' || step.id === snapshot.activeStep),
+          )
           .map((step) => (
             <section key={step.id}>
               <h2>{step.title}</h2>
               {step.prompts.map((prompt) => (
-                <OnboardingPrompt key={prompt.id} controller={example.controller} promptId={prompt.id} />
+                <OnboardingPrompt
+                  key={prompt.id}
+                  controller={example.controller}
+                  promptId={prompt.id}
+                />
               ))}
             </section>
           ))}
         {mode === 'steps' && (
-          <button type="button" onClick={() => example.controller.back()}>
+          <button type='button' onClick={() => example.controller.back()}>
             Back
           </button>
         )}
         {mode === 'steps' && !last ? (
-          <button type="button" onClick={() => example.controller.next()}>
+          <button type='button' onClick={() => example.controller.next()}>
             Next
           </button>
         ) : (
-          <button type="submit">Install</button>
+          <button type='submit'>Install</button>
         )}
       </OnboardingForm>
-      <p role="status">Setup: {snapshot.status}</p>
+      <p role='status'>Setup: {snapshot.status}</p>
       <button
         onClick={() => {
           example.toggleFailure();
@@ -156,9 +186,14 @@ function App() {
     <>
       <label>
         Example mode{' '}
-        <select value={mode} onChange={(event) => setMode(event.target.value === 'form' ? 'form' : 'steps')}>
-          <option value="steps">Multistep</option>
-          <option value="form">Single form</option>
+        <select
+          value={mode}
+          onChange={(event) =>
+            setMode(event.target.value === 'form' ? 'form' : 'steps')
+          }
+        >
+          <option value='steps'>Multistep</option>
+          <option value='form'>Single form</option>
         </select>
       </label>
       <Example key={mode} mode={mode} />

@@ -1,8 +1,6 @@
 import { createSdkError } from './blueprint.js';
-
-import { contextSchema } from './schema.js';
-
 import { messages } from './messages.js';
+import { contextSchema } from './schema.js';
 
 export type DefinitionErrorCode =
   | 'undeclared_permission'

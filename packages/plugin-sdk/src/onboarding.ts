@@ -1,13 +1,21 @@
 import { defineMultiStepForm } from '@jfdevelops/multi-step-form-core';
-
+import {
+  matches,
+  type Option,
+  ordered,
+  type Plugin,
+  type Prompt,
+  type Step,
+} from './definition.js';
 import { DefinitionError } from './errors/definition.js';
-
 import { OnboardingError } from './errors/onboarding.js';
 
-import { matches, ordered, type Option, type Plugin, type Prompt, type Step } from './definition.js';
-
 export interface Host {
-  resolve(source: string, answers: Readonly<Record<string, string>>, signal: AbortSignal): Promise<Readonly<Record<string, Option>>>;
+  resolve(
+    source: string,
+    answers: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<Readonly<Record<string, Option>>>;
   /** The host must revalidate permissions, resources and all inputs before applying setup. */
   submit(answers: Readonly<Record<string, string>>): Promise<void>;
 }
@@ -23,7 +31,12 @@ export interface ResolvedPrompt {
   required: boolean;
   status: 'ready' | 'loading' | 'error';
   error: string | undefined;
-  options: readonly { id: string; label: string; disabled: string | undefined; default: boolean }[];
+  options: readonly {
+    id: string;
+    label: string;
+    disabled: string | undefined;
+    default: boolean;
+  }[];
   defaultWinner: string | undefined;
   valid: boolean;
 }
@@ -31,19 +44,33 @@ export interface ResolvedPrompt {
 export interface Snapshot {
   mode: 'form' | 'steps';
   activeStep: string | undefined;
-  steps: readonly { id: string; title: string; visible: boolean; prompts: readonly ResolvedPrompt[] }[];
+  steps: readonly {
+    id: string;
+    title: string;
+    visible: boolean;
+    prompts: readonly ResolvedPrompt[];
+  }[];
   status: 'idle' | 'submitting' | 'complete' | 'error';
 }
 
 /** One stable form-core instance per prompt; SDK step identity never depends on position. */
 function createAnswer() {
   const form = defineMultiStepForm({
-    steps: { step1: { title: 'Answer', fields: { answer: { defaultValue: '' as string } } } },
+    steps: {
+      step1: {
+        title: 'Answer',
+        fields: { answer: { defaultValue: '' as string } },
+      },
+    },
   }).configure()();
 
   return {
     get: () => form.stepSchema.getValue('step1', 'answer'),
-    set: (value: string) => form.stepSchema.value.step1.update({ fields: ['fields.answer.defaultValue'], updater: value }),
+    set: (value: string) =>
+      form.stepSchema.value.step1.update({
+        fields: ['fields.answer.defaultValue'],
+        updater: value,
+      }),
   };
 }
 
@@ -84,12 +111,21 @@ export function createOnboarding(plugin: Plugin, host: Host) {
         throw new DefinitionError('missing_source');
       }
 
-      fields.set(id, { definition: prompt, step, answer: createAnswer(), touched: false, invalidated: false, status: 'ready' });
+      fields.set(id, {
+        definition: prompt,
+        step,
+        answer: createAnswer(),
+        touched: false,
+        invalidated: false,
+        status: 'ready',
+      });
     }
   }
 
   function answers() {
-    return Object.fromEntries([...fields].map(([id, field]) => [id, field.answer.get()]));
+    return Object.fromEntries(
+      [...fields].map(([id, field]) => [id, field.answer.get()]),
+    );
   }
 
   function publish() {
@@ -104,14 +140,17 @@ export function createOnboarding(plugin: Plugin, host: Host) {
 
       for (const field of fields.values()) {
         const prompt = field.definition;
-        const visible = matches(steps[field.step]?.when, values) && matches(prompt.when, values);
+        const visible =
+          matches(steps[field.step]?.when, values) &&
+          matches(prompt.when, values);
 
         if (!visible || field.status !== 'ready' || prompt.type === 'text') {
           continue;
         }
 
         const options = ordered(field.options ?? prompt.options ?? {}).filter(
-          (option) => matches(option.value.when, values) && !option.value.disabled,
+          (option) =>
+            matches(option.value.when, values) && !option.value.disabled,
         );
         const current = field.answer.get();
 
@@ -140,48 +179,66 @@ export function createOnboarding(plugin: Plugin, host: Host) {
       id,
       title: step.title,
       visible: matches(step.when, values),
-      prompts: ordered(step.prompts).map(({ id: promptId, value: prompt }): ResolvedPrompt => {
-        const field = fields.get(promptId)!;
-        const visible = matches(step.when, values) && matches(prompt.when, values);
-        const options = ordered(field.options ?? prompt.options ?? {}).filter((option) => matches(option.value.when, values));
-        const value = field.answer.get();
-        const selected = options.find((option) => option.id === value && !option.value.disabled);
+      prompts: ordered(step.prompts).map(
+        ({ id: promptId, value: prompt }): ResolvedPrompt => {
+          const field = fields.get(promptId)!;
+          const visible =
+            matches(step.when, values) && matches(prompt.when, values);
+          const options = ordered(field.options ?? prompt.options ?? {}).filter(
+            (option) => matches(option.value.when, values),
+          );
+          const value = field.answer.get();
+          const selected = options.find(
+            (option) => option.id === value && !option.value.disabled,
+          );
 
-        return {
-          id: promptId,
-          label: prompt.label,
-          type: prompt.type,
-          visible,
-          reason: visible ? 'Conditions satisfied' : 'Step or prompt condition not satisfied',
-          value,
-          sensitive: prompt.sensitive ?? false,
-          required: prompt.required ?? false,
-          status: field.status,
-          error:
-            field.status === 'error'
-              ? 'Unable to load choices. Retry.'
-              : field.invalidated
-                ? 'The selected option is no longer available.'
-                : undefined,
-          options: options.map((option) => ({
-            id: option.id,
-            label: option.value.label,
-            disabled: option.value.disabled,
-            default: option.value.default ?? false,
-          })),
-          defaultWinner: options.find((option) => option.value.default && !option.value.disabled)?.id,
-          valid:
-            !visible ||
-            (field.status === 'ready' && (!prompt.required || value.trim().length > 0) && (prompt.type === 'text' || !value || !!selected)),
-        };
-      }),
+          return {
+            id: promptId,
+            label: prompt.label,
+            type: prompt.type,
+            visible,
+            reason: visible
+              ? 'Conditions satisfied'
+              : 'Step or prompt condition not satisfied',
+            value,
+            sensitive: prompt.sensitive ?? false,
+            required: prompt.required ?? false,
+            status: field.status,
+            error:
+              field.status === 'error'
+                ? 'Unable to load choices. Retry.'
+                : field.invalidated
+                  ? 'The selected option is no longer available.'
+                  : undefined,
+            options: options.map((option) => ({
+              id: option.id,
+              label: option.value.label,
+              disabled: option.value.disabled,
+              default: option.value.default ?? false,
+            })),
+            defaultWinner: options.find(
+              (option) => option.value.default && !option.value.disabled,
+            )?.id,
+            valid:
+              !visible ||
+              (field.status === 'ready' &&
+                (!prompt.required || value.trim().length > 0) &&
+                (prompt.type === 'text' || !value || !!selected)),
+          };
+        },
+      ),
     }));
 
     if (!resolvedSteps.some((step) => step.id === activeStep && step.visible)) {
       activeStep = resolvedSteps.find((step) => step.visible)?.id;
     }
 
-    snapshot = { mode: definition?.mode ?? 'form', activeStep, steps: resolvedSteps, status };
+    snapshot = {
+      mode: definition?.mode ?? 'form',
+      activeStep,
+      steps: resolvedSteps,
+      status,
+    };
 
     for (const listener of listeners) {
       listener();
@@ -209,11 +266,17 @@ export function createOnboarding(plugin: Plugin, host: Host) {
     for (const [id, field] of fields) {
       const source = field.definition.source;
 
-      if (!source || !matches(steps[field.step]?.when, values) || !matches(field.definition.when, values)) {
+      if (
+        !source ||
+        !matches(steps[field.step]?.when, values) ||
+        !matches(field.definition.when, values)
+      ) {
         continue;
       }
 
-      const inputs = Object.fromEntries((source.dependsOn ?? []).map((key) => [key, values[key] ?? '']));
+      const inputs = Object.fromEntries(
+        (source.dependsOn ?? []).map((key) => [key, values[key] ?? '']),
+      );
       const key = JSON.stringify(inputs);
 
       if (field.sourceKey === key && force !== id && force !== '*') {
@@ -316,14 +379,22 @@ export function createOnboarding(plugin: Plugin, host: Host) {
         throw new OnboardingError('disposed');
       }
 
-      if (snapshot.steps.some((step) => step.prompts.some((prompt) => !prompt.valid))) {
+      if (
+        snapshot.steps.some((step) =>
+          step.prompts.some((prompt) => !prompt.valid),
+        )
+      ) {
         status = 'idle';
         publish();
         throw new OnboardingError('incomplete');
       }
 
       const input = Object.fromEntries(
-        snapshot.steps.flatMap((step) => step.prompts.filter((prompt) => prompt.visible).map((prompt) => [prompt.id, prompt.value])),
+        snapshot.steps.flatMap((step) =>
+          step.prompts
+            .filter((prompt) => prompt.visible)
+            .map((prompt) => [prompt.id, prompt.value]),
+        ),
       );
 
       try {
