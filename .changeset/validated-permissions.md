@@ -2,4 +2,4 @@
 "@texivora/plugin-sdk": minor
 ---
 
-Validate capability permission references with Zod and raise InvalidPropertyError for invalid permission properties. Permission references must name declared plugin permissions.
+Restrict capability permissions to the fixed read/write Zod enum. Infer Permission from that schema, remove plugin-derived permission generics, and throw InvalidPropertyError for invalid permission values. Permission metadata now uses PermissionDefinition.

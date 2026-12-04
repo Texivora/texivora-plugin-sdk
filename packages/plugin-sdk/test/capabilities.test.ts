@@ -26,7 +26,7 @@ const notes = definePlugin({
   },
   actions: {
     create: {
-      permission: 'create',
+      permission: 'write',
       input: z.object({
         title: z
           .string()
@@ -85,7 +85,7 @@ describe('capability execution', () => {
     expect(await client.query('get', { id: created.id })).toEqual(created);
     expect(await client.query('list')).toEqual([created]);
     expect(runtime.authorize).toHaveBeenCalledWith(
-      { kind: 'action', name: 'create', permission: 'create' },
+      { kind: 'action', name: 'create', permission: 'write' },
       runtime.context,
     );
   });
@@ -192,10 +192,10 @@ describe('capability execution', () => {
     };
     const contract = definePlugin({
       name: 'Transforms',
-      permissions: { run: { description: 'Run' } },
+      permissions: { write: { description: 'Run' } },
       actions: {
         run: {
-          permission: 'run',
+          permission: 'write',
           input: asyncInput,
           output: z.string().transform(outputTransform),
         },
@@ -262,11 +262,16 @@ function typeContracts() {
   client.action('create', { title: 123 });
   // @ts-expect-error no-input query does not accept arguments
   client.query('list', {});
-  // @ts-expect-error undeclared permission
   definePlugin({
     name: 'Bad',
     permissions: { read: { description: 'Read' } },
-    queries: { list: { permission: 'write', output: z.string() } },
+    queries: {
+      list: {
+        // @ts-expect-error unsupported permission
+        permission: 'invalid',
+        output: z.string(),
+      },
+    },
   });
   // @ts-expect-error missing handlers
   defineServer(notes, { queries: {}, actions: {} });

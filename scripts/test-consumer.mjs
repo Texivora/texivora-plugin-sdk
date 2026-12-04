@@ -77,7 +77,7 @@ definePlugin({name: 'Invalid', id: 'manual'});
 // @ts-expect-error unsupported prompt kind
 definePlugin({name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
 void [name, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
-const notes = definePlugin({name:'Notes',permissions:{read:{description:'Read'},create:{description:'Create'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
+const notes = definePlugin({name:'Notes',permissions:{read:{description:'Read'},write:{description:'Write'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
 const result:Promise<string> = client.action('create',{title:'Hello'});
@@ -117,7 +117,7 @@ function Consumer() {
 const html = renderToStaticMarkup(createElement(Consumer));
 if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
 inspector.dispose();controller.dispose();
-const contract=definePlugin({name:'Notes',permissions:{create:{description:'Create'}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
+const contract=definePlugin({name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
 const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};
 const client=createClient(contract,request=>server.execute(request,host));

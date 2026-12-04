@@ -1,25 +1,52 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
-import { definePlugin, InvalidPropertyError } from '../src/index.js';
+import {
+  type Capability,
+  definePlugin,
+  InvalidPropertyError,
+  type Permission,
+  permissionSchema,
+} from '../src/index.js';
 
-it('rejects invalid permission properties through the public definition boundary', () => {
-  for (const permission of ['missing', 'toString', '', 1, undefined, null]) {
+it('accepts only the fixed read and write permissions', () => {
+  expect(permissionSchema.options).toEqual(['read', 'write']);
+
+  for (const permission of ['read', 'write']) {
+    expect(permissionSchema.parse(permission)).toBe(permission);
+    expect(() =>
+      definePlugin({
+        name: 'Valid',
+        queries: { list: { permission, output: z.string() } },
+      } as never),
+    ).not.toThrow();
+  }
+
+  for (const permission of [
+    'create',
+    'admin',
+    'toString',
+    '',
+    1,
+    undefined,
+    null,
+  ]) {
+    expect(permissionSchema.safeParse(permission).success).toBe(false);
     expect(() =>
       definePlugin({
         name: 'Invalid',
-        permissions: { read: { description: 'Read' } },
         queries: { list: { permission, output: z.string() } },
       } as never),
     ).toThrow(InvalidPropertyError);
   }
 });
 
-it('accepts declared permissions and preserves their inferred literal types', () => {
-  const plugin = definePlugin({
-    name: 'Valid',
-    permissions: { read: { description: 'Read' } },
-    queries: { list: { permission: 'read', output: z.string() } },
-  });
-  const permission: 'read' = plugin.queries.list.permission;
-  expect(permission).toBe('read');
-});
+function typeContracts() {
+  const read: Permission = 'read';
+  const write: Capability = { permission: 'write', output: z.string() };
+  // @ts-expect-error unsupported SDK permission
+  const invalid: Capability = { permission: 'admin', output: z.string() };
+
+  return [read, write, invalid];
+}
+
+void typeContracts;

@@ -2,7 +2,9 @@ export type {
   Capability,
   CapabilityContract,
   Permission,
+  PermissionDefinition,
 } from './capability.js';
+export { permissionSchema } from './capability.js';
 export * from './client.js';
 export * from './definition.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';

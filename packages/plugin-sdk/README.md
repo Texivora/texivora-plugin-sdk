@@ -2,7 +2,7 @@
 
 ## Headless capabilities
 
-Declare permissions, queries and actions in `definePlugin`. Every capability requires an output Standard Schema v1 validator and a declared permission; an input validator is optional. Core has no runtime dependency on a particular schema library. This example uses Zod as an author dependency.
+Declare permissions, queries and actions in `definePlugin`. Every capability requires an output Standard Schema v1 validator and a read or write permission; an input validator is optional. Core validates permission properties with its exported Zod permissionSchema enum. This example uses Zod as an author dependency.
 
 ```ts
 import { createClient, definePlugin, defineServer } from '@texivora/plugin-sdk';
@@ -10,10 +10,10 @@ import { z } from 'zod';
 
 const notes = definePlugin({
   name: 'Notes',
-  permissions: { create: { description: 'Create notes' } },
+  permissions: { write: { description: 'Write notes' } },
   actions: {
     create: {
-      permission: 'create',
+      permission: 'write',
       input: z.object({ title: z.string().min(1) }),
       output: z.object({ id: z.string(), title: z.string() }),
     },
