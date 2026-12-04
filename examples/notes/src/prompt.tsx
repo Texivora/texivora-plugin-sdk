@@ -2,14 +2,14 @@ import { useId, type ComponentProps } from 'react';
 
 import type { OnboardingController } from '@texivora/plugin-sdk';
 
-import { useOnboarding } from './use-onboarding.js';
+import { useOnboarding } from '@texivora/plugin-react';
 
 export interface OnboardingPromptProps extends ComponentProps<'div'> {
   controller: OnboardingController;
   promptId: string;
 }
 
-/** A minimal accessible renderer; custom controls can consume useOnboarding instead. */
+/** Application-owned prompt rendering for this example. */
 export function OnboardingPrompt({ controller, promptId, children, ...props }: OnboardingPromptProps) {
   const snapshot = useOnboarding(controller);
   const id = useId();

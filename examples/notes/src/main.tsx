@@ -4,7 +4,11 @@ import { createRoot } from 'react-dom/client';
 
 import { createOnboarding, definePlugin, type Onboarding, type Option, type Step } from '@texivora/plugin-sdk';
 
-import { OnboardingForm, OnboardingPrompt, useOnboarding } from '@texivora/plugin-react';
+import { useOnboarding } from '@texivora/plugin-react';
+
+import { OnboardingForm } from './form.js';
+
+import { OnboardingPrompt } from './prompt.js';
 
 import { createInspector } from '@texivora/plugin-devtools';
 

@@ -2,7 +2,7 @@ import { useState, type ComponentProps } from 'react';
 
 import type { OnboardingController } from '@texivora/plugin-sdk';
 
-import { useOnboarding } from './use-onboarding.js';
+import { useOnboarding } from '@texivora/plugin-react';
 
 export interface OnboardingFormProps extends Omit<ComponentProps<'form'>, 'onSubmit'> {
   controller: OnboardingController;

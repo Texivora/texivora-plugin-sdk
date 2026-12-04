@@ -61,7 +61,7 @@ writeFileSync(
   join(directory, 'consumer.ts'),
   `import { definePlugin, createOnboarding, defineServer, createClient, CapabilityError, OnboardingError, SdkError } from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import { useOnboarding, OnboardingForm } from '@texivora/plugin-react';
+import { useOnboarding } from '@texivora/plugin-react';
 import { createInspector } from '@texivora/plugin-devtools';
 import { OnboardingInspector } from '@texivora/plugin-devtools-react';
 const plugin = definePlugin({name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
@@ -70,7 +70,7 @@ const name: 'External' = plugin.name;
 definePlugin({name: 'Invalid', id: 'manual'});
 // @ts-expect-error unsupported prompt kind
 definePlugin({name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
-void [name, createOnboarding, useOnboarding, OnboardingForm, createInspector, OnboardingInspector];
+void [name, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
 const notes = definePlugin({name:'Notes',permissions:{read:{description:'Read'},create:{description:'Create'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
@@ -98,13 +98,17 @@ writeFileSync(
   `import {createOnboarding,definePlugin,defineServer,createClient,CapabilityError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-devtools';
-import {OnboardingForm} from '@texivora/plugin-react';
+import {useOnboarding} from '@texivora/plugin-react';
 import {OnboardingInspector} from '@texivora/plugin-devtools-react';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const controller = createOnboarding({name:'External'}, {resolve:async()=>({}),submit:async()=>{}});
 const inspector = createInspector(controller);
-const html = renderToStaticMarkup(createElement(OnboardingForm,{controller},createElement(OnboardingInspector,{inspector})));
+function Consumer() {
+ const snapshot=useOnboarding(controller);
+ return createElement('section',null,snapshot.status,createElement(OnboardingInspector,{inspector}));
+}
+const html = renderToStaticMarkup(createElement(Consumer));
 if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
 inspector.dispose();controller.dispose();
 const contract=definePlugin({name:'Notes',permissions:{create:{description:'Create'}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
