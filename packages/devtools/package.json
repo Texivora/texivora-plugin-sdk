@@ -25,5 +25,10 @@
   },
   "dependencies": {
     "@texivora/plugin-sdk": "workspace:^"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Texivora/texivora-plugin-sdk.git",
+    "directory": "packages/devtools"
   }
 }

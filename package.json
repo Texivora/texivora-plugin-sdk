@@ -15,7 +15,8 @@
     "changeset:check": "changeset status --since=origin/main",
     "test:consumer": "pnpm build && node scripts/test-consumer.mjs",
     "lint": "eslint .",
-    "lint:fix": "eslint --fix ."
+    "lint:fix": "eslint --fix .",
+    "release": "changeset publish"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",

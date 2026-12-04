@@ -24,9 +24,14 @@
     "vite-plus": "^1.5.0"
   },
   "dependencies": {
-    "@jfdevelops/create-error": "^0.2.2",
+    "@jfdevelops/create-error": "^0.2.3",
     "@jfdevelops/multi-step-form-core": "1.0.0",
     "@standard-schema/spec": "^1.1.0",
     "zod": "^4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Texivora/texivora-plugin-sdk.git",
+    "directory": "packages/plugin-sdk"
   }
 }

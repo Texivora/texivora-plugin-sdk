@@ -26,6 +26,8 @@ The consumer check packs all four libraries, installs their tarballs outside the
 
 ## Releases and limits
 
-Add a Changeset for every public package change, or an empty Changeset for tooling/examples. Packages version independently; `pnpm version:packages` prepares versions and changelogs. Initial versions remain 0.0.0 until the pending minor Changesets are applied. Before 1.0, breaking API changes require a minor entry and compatible fixes a patch. No publication or automatic release PR workflow is enabled.
+Add a Changeset for every public package change, or an empty Changeset for tooling/examples. Packages version independently; `pnpm version:packages` prepares versions and changelogs. Initial versions remain 0.0.0 until the pending minor Changesets are applied. Before 1.0, breaking API changes require a minor entry and compatible fixes a patch.
+
+On pushes to `main`, `.github/workflows/release.yml` runs CI, builds the packages and uses Changesets to create or update a version PR. Merging that PR triggers automatic npm publication and GitHub releases. Configure npm Trusted Publishers for all four packages with repository `Texivora/texivora-plugin-sdk` and workflow filename `release.yml`; publishing uses GitHub OIDC without an npm token. GitHub Actions must be allowed to create pull requests in the repository settings. Version PRs still require merging; the workflow does not merge them automatically.
 
 The proof supports string-valued text, single-choice and resource prompts. General schema validation, action prompts, multiple selection, persistent sessions and detailed execution traces are follow-up work. Setup hosts must revalidate schemas, resources, scope, authorization and idempotency on the server. Devtools are explicitly attached, and sensitive prompt values are redacted before history retention.

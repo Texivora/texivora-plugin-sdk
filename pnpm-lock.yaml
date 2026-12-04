@@ -105,8 +105,8 @@ importers:
   packages/plugin-sdk:
     dependencies:
       '@jfdevelops/create-error':
-        specifier: ^0.2.2
-        version: 0.2.2
+        specifier: ^0.2.3
+        version: 0.2.3
       '@jfdevelops/multi-step-form-core':
         specifier: 1.0.0
         version: 1.0.0
@@ -376,8 +376,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@jfdevelops/create-error@0.2.2':
-    resolution: {integrity: sha512-DDFeHXS6fiinNRoaMy2ulrEcSg7JONw90Br53zagT5fldjpPlvGvKQ2y/0TU/EjGXnE07JT0R1hntIqZk8UE0A==}
+  '@jfdevelops/create-error@0.2.3':
+    resolution: {integrity: sha512-kL8wsmaSo+86ShCfqtp1NfFXSfavygucsMHOpzyTWLxzGYdLMLAR82fJWhiCqMylPlSo7cAlJ/51Dd0jNaO4kQ==}
     engines: {node: '>=20.19.0'}
 
   '@jfdevelops/multi-step-form-core@1.0.0':
@@ -1975,13 +1975,13 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.7
 
-  '@jfdevelops/create-error@0.2.2':
+  '@jfdevelops/create-error@0.2.3':
     dependencies:
       '@standard-schema/spec': 1.1.0
 
   '@jfdevelops/multi-step-form-core@1.0.0':
     dependencies:
-      '@jfdevelops/create-error': 0.2.2
+      '@jfdevelops/create-error': 0.2.3
       '@standard-schema/spec': 1.1.0
       arktype: 2.2.10
 

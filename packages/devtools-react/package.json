@@ -30,5 +30,10 @@
   },
   "peerDependencies": {
     "react": "^19.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Texivora/texivora-plugin-sdk.git",
+    "directory": "packages/devtools-react"
   }
 }
