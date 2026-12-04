@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.2.0
+
+### Minor Changes
+
+- f439328: Restrict capability permissions to the fixed read/write Zod enum. Infer Permission from that schema, remove plugin-derived permission generics, and throw InvalidPropertyError for invalid permission values. Permission metadata now uses PermissionDefinition.
+
 ## 0.1.0
 
 ### Minor Changes
