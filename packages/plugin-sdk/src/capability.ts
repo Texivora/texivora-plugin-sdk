@@ -29,20 +29,20 @@ export interface CapabilityContract {
 export function assertContract(contract: CapabilityContract) {
   for (const capabilities of [contract.queries, contract.actions]) {
     for (const capability of Object.values(capabilities ?? {})) {
-      if (!permissionSchema.safeParse(capability.permission).success) {
-        throw new InvalidPropertyError({ property: 'permission' });
-      }
+      InvalidPropertyError.invariant(
+        permissionSchema.safeParse(capability.permission).success,
+        { property: 'permission' },
+      );
 
       for (const schema of [
         capability.output,
         ...(capability.input ? [capability.input] : []),
       ]) {
-        if (
-          schema?.['~standard']?.version !== 1 ||
-          typeof schema['~standard'].validate !== 'function'
-        ) {
-          throw new InvalidSchemaError();
-        }
+        InvalidSchemaError.invariant(
+          schema?.['~standard']?.version === 1 &&
+            typeof schema['~standard'].validate === 'function',
+          () => {},
+        );
       }
     }
   }
