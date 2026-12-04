@@ -2,7 +2,7 @@ import type { CapabilityContract, ValidPermissions } from './capability.js';
 
 import { assertContract } from './capability.js';
 
-import { DefinitionError } from './errors.js';
+import { DefinitionError } from './errors/definition.js';
 
 export interface Ordered {
   order?: number;

@@ -2,7 +2,9 @@ import type { Capability, CapabilityMap, HandlerInput, HandlerOutput } from './c
 
 import { assertContract, validateValue } from './capability.js';
 
-import { CapabilityError, DefinitionError } from './errors.js';
+import { CapabilityError } from './errors/capability.js';
+
+import { DefinitionError } from './errors/definition.js';
 
 import type { Plugin } from './definition.js';
 

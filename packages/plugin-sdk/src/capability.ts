@@ -1,6 +1,8 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
-import { CapabilityError, DefinitionError } from './errors.js';
+import { CapabilityError } from './errors/capability.js';
+
+import { DefinitionError } from './errors/definition.js';
 
 export interface Capability {
   description?: string;

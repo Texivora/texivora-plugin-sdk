@@ -1,6 +1,8 @@
 import { defineMultiStepForm } from '@jfdevelops/multi-step-form-core';
 
-import { DefinitionError, OnboardingError } from './errors.js';
+import { DefinitionError } from './errors/definition.js';
+
+import { OnboardingError } from './errors/onboarding.js';
 
 import { matches, ordered, type Option, type Plugin, type Prompt, type Step } from './definition.js';
 

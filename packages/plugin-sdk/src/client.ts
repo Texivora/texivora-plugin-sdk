@@ -1,6 +1,6 @@
 import type { CapabilityMap, CapabilityOutput, ClientArgs } from './capability.js';
 
-import { CapabilityError } from './errors.js';
+import { CapabilityError } from './errors/capability.js';
 
 import type { Plugin } from './definition.js';
 
