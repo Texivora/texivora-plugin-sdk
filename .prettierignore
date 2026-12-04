@@ -1,0 +1,8 @@
+.agents
+.claude/skills
+jfdevelops.json
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+bun.lock
+dist

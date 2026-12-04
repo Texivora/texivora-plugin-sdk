@@ -1,0 +1,24 @@
+{
+  "name": "plugin-sdk",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "build": "vp run -r build",
+    "typecheck": "vp run -r typecheck",
+    "test": "vp run -r test",
+    "format": "prettier --write . && eslint --fix .",
+    "format:check": "prettier --check . && eslint ."
+  },
+  "devDependencies": {
+    "@jfdevelops/cli": "0.11.0",
+    "@jfdevelops/skills": "0.3.1",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "eslint": "^10.14.0",
+    "prettier": "^3.9.10",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vite-plus": "^1.5.0"
+  }
+}
