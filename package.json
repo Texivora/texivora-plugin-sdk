@@ -11,16 +11,17 @@
     "format": "biome check --write --linter-enabled=false . && eslint --fix .",
     "format:check": "biome check --linter-enabled=false . && eslint .",
     "changeset": "changeset",
-    "version:packages": "changeset version && pnpm install --lockfile-only --ignore-scripts",
+    "version:packages": "changeset version && pnpm install --lockfile-only --ignore-scripts && pnpm format",
     "changeset:check": "changeset status --since=origin/main",
     "test:consumer": "pnpm build && node scripts/test-consumer.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
-    "release": "changeset publish"
+    "release": "node scripts/publish.mjs",
+    "test:release": "node --test scripts/publish.test.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
-    "@changesets/cli": "^3.1.0",
+    "@changesets/cli": "2.31.0",
     "@jfdevelops/cli": "0.11.0",
     "@jfdevelops/skills": "0.3.1",
     "@stylistic/eslint-plugin": "^5.10.0",
