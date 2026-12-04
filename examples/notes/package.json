@@ -7,9 +7,9 @@
   },
   "dependencies": {
     "@texivora/plugin-sdk": "workspace:*",
-    "@texivora/plugin-react": "workspace:*",
-    "@texivora/plugin-devtools": "workspace:*",
-    "@texivora/plugin-devtools-react": "workspace:*",
+    "@texivora/plugin-sdk-react": "workspace:*",
+    "@texivora/plugin-sdk-devtools": "workspace:*",
+    "@texivora/plugin-sdk-devtools-react": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

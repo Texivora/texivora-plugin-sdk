@@ -1,5 +1,5 @@
 {
-  "name": "@texivora/plugin-devtools",
+  "name": "@texivora/plugin-sdk-devtools",
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",

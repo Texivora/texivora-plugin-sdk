@@ -1,4 +1,4 @@
-# @texivora/plugin-react
+# @texivora/plugin-sdk-react
 
 Use `useOnboarding(controller)` to subscribe to the core controller's cached snapshot through React's external-store API. The adapter exports hooks only. Your application owns markup, inputs, navigation, loading states and submission feedback, and calls controller methods to update answers, navigate, retry and submit.
 

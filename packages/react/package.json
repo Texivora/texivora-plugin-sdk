@@ -1,5 +1,5 @@
 {
-  "name": "@texivora/plugin-react",
+  "name": "@texivora/plugin-sdk-react",
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",

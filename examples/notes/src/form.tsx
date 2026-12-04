@@ -1,5 +1,5 @@
-import { useOnboarding } from '@texivora/plugin-react';
 import type { OnboardingController } from '@texivora/plugin-sdk';
+import { useOnboarding } from '@texivora/plugin-sdk-react';
 import { type ComponentProps, useState } from 'react';
 
 export interface OnboardingFormProps

@@ -67,9 +67,9 @@ writeFileSync(
   join(directory, 'consumer.ts'),
   `import { definePlugin, createOnboarding, defineServer, createClient, CapabilityError, OnboardingError, SdkError } from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import { useOnboarding } from '@texivora/plugin-react';
-import { createInspector } from '@texivora/plugin-devtools';
-import { OnboardingInspector } from '@texivora/plugin-devtools-react';
+import { useOnboarding } from '@texivora/plugin-sdk-react';
+import { createInspector } from '@texivora/plugin-sdk-devtools';
+import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
 const plugin = definePlugin({name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
 const name: 'External' = plugin.name;
 // @ts-expect-error registry identity is not author-provided
@@ -103,9 +103,9 @@ writeFileSync(
   join(directory, 'smoke.mjs'),
   `import {createOnboarding,definePlugin,defineServer,createClient,CapabilityError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import {createInspector} from '@texivora/plugin-devtools';
-import {useOnboarding} from '@texivora/plugin-react';
-import {OnboardingInspector} from '@texivora/plugin-devtools-react';
+import {createInspector} from '@texivora/plugin-sdk-devtools';
+import {useOnboarding} from '@texivora/plugin-sdk-react';
+import {OnboardingInspector} from '@texivora/plugin-sdk-devtools-react';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const controller = createOnboarding({name:'External'}, {resolve:async()=>({}),submit:async()=>{}});

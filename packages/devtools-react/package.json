@@ -1,5 +1,5 @@
 {
-  "name": "@texivora/plugin-devtools-react",
+  "name": "@texivora/plugin-sdk-devtools-react",
   "version": "0.0.0",
   "type": "module",
   "license": "MIT",
@@ -26,7 +26,7 @@
     "react": "^19.0.0"
   },
   "dependencies": {
-    "@texivora/plugin-devtools": "workspace:^"
+    "@texivora/plugin-sdk-devtools": "workspace:^"
   },
   "peerDependencies": {
     "react": "^19.0.0"

@@ -1,6 +1,6 @@
 # Texivora Plugin SDK
 
-Experimental headless plugin capability and onboarding proof with four independently versioned packages: core (`@texivora/plugin-sdk`), React (`@texivora/plugin-react`), devtools (`@texivora/plugin-devtools`) and React devtools (`@texivora/plugin-devtools-react`). Core defines behavior; framework bindings render it. This is not yet a registry, authorization service or application builder.
+Experimental headless plugin capability and onboarding proof with four independently versioned packages: core (`@texivora/plugin-sdk`), React (`@texivora/plugin-sdk-react`), devtools (`@texivora/plugin-sdk-devtools`) and React devtools (`@texivora/plugin-sdk-devtools-react`). Core defines behavior; framework bindings render it. This is not yet a registry, authorization service or application builder.
 
 ## Run the Notes fixture
 

@@ -1,8 +1,8 @@
 ---
 "@texivora/plugin-sdk": minor
-"@texivora/plugin-react": minor
-"@texivora/plugin-devtools": minor
-"@texivora/plugin-devtools-react": minor
+"@texivora/plugin-sdk-react": minor
+"@texivora/plugin-sdk-devtools": minor
+"@texivora/plugin-sdk-devtools-react": minor
 ---
 
 Establish independently versioned SDK package boundaries.

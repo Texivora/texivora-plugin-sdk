@@ -1,6 +1,3 @@
-import { createInspector } from '@texivora/plugin-devtools';
-import { OnboardingInspector } from '@texivora/plugin-devtools-react';
-import { useOnboarding } from '@texivora/plugin-react';
 import {
   createOnboarding,
   definePlugin,
@@ -8,6 +5,9 @@ import {
   type Option,
   type Step,
 } from '@texivora/plugin-sdk';
+import { createInspector } from '@texivora/plugin-sdk-devtools';
+import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
+import { useOnboarding } from '@texivora/plugin-sdk-react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { OnboardingForm } from './form.js';

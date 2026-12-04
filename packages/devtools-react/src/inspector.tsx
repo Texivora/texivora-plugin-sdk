@@ -1,4 +1,4 @@
-import type { Inspector } from '@texivora/plugin-devtools';
+import type { Inspector } from '@texivora/plugin-sdk-devtools';
 import { type ComponentProps, useSyncExternalStore } from 'react';
 
 export interface OnboardingInspectorProps extends ComponentProps<'details'> {

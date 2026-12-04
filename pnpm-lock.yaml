@@ -38,18 +38,18 @@ importers:
 
   examples/notes:
     dependencies:
-      '@texivora/plugin-devtools':
-        specifier: workspace:*
-        version: link:../../packages/devtools
-      '@texivora/plugin-devtools-react':
-        specifier: workspace:*
-        version: link:../../packages/devtools-react
-      '@texivora/plugin-react':
-        specifier: workspace:*
-        version: link:../../packages/react
       '@texivora/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@texivora/plugin-sdk-devtools':
+        specifier: workspace:*
+        version: link:../../packages/devtools
+      '@texivora/plugin-sdk-devtools-react':
+        specifier: workspace:*
+        version: link:../../packages/devtools-react
+      '@texivora/plugin-sdk-react':
+        specifier: workspace:*
+        version: link:../../packages/react
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -85,7 +85,7 @@ importers:
 
   packages/devtools-react:
     dependencies:
-      '@texivora/plugin-devtools':
+      '@texivora/plugin-sdk-devtools':
         specifier: workspace:^
         version: link:../devtools
     devDependencies:
