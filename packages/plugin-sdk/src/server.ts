@@ -33,7 +33,11 @@ export interface ExecutionHost {
   context: ExecutionContext;
   /** Must check current installation, scope, actor access and permission on every call. */
   authorize(
-    capability: { kind: 'query' | 'action'; name: string; permission: string },
+    capability: {
+      kind: 'query' | 'action';
+      name: string;
+      permission: Capability['permission'];
+    },
     context: ExecutionContext,
   ): boolean | Promise<boolean>;
 }

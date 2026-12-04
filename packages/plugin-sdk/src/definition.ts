@@ -1,4 +1,4 @@
-import type { CapabilityContract, ValidPermissions } from './capability.js';
+import type { CapabilityContract } from './capability.js';
 import { assertContract } from './capability.js';
 import { AuthoredIdentityError } from './errors/authored-identity.js';
 import { InvalidOrderError } from './errors/invalid-order.js';
@@ -51,8 +51,8 @@ export interface Plugin extends CapabilityContract {
 
 /** Preserve inference without assigning a registry identity. */
 export function definePlugin<const T extends Plugin>(
-  plugin: T & { id?: never } & ValidPermissions<T>,
-): T {
+  plugin: T & { id?: never },
+) {
   if ('id' in plugin) {
     throw new AuthoredIdentityError();
   }

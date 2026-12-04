@@ -1,22 +1,27 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { z } from 'zod';
 import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidOutputError } from './errors/invalid-output.js';
+import { InvalidPropertyError } from './errors/invalid-property.js';
 import { InvalidSchemaError } from './errors/invalid-schema.js';
-import { UndeclaredPermissionError } from './errors/undeclared-permission.js';
+
+export const permissionSchema = z.enum(['read', 'write']);
+
+export type Permission = z.infer<typeof permissionSchema>;
+
+export interface PermissionDefinition {
+  description: string;
+}
 
 export interface Capability {
   description?: string;
-  permission: string;
+  permission: Permission;
   input?: StandardSchemaV1;
   output: StandardSchemaV1;
 }
 
-export interface Permission {
-  description: string;
-}
-
 export interface CapabilityContract {
-  permissions?: Readonly<Record<string, Permission>>;
+  permissions?: Readonly<Partial<Record<Permission, PermissionDefinition>>>;
   queries?: Readonly<Record<string, Capability>>;
   actions?: Readonly<Record<string, Capability>>;
 }
@@ -24,20 +29,20 @@ export interface CapabilityContract {
 export function assertContract(contract: CapabilityContract) {
   for (const capabilities of [contract.queries, contract.actions]) {
     for (const capability of Object.values(capabilities ?? {})) {
-      if (!Object.hasOwn(contract.permissions ?? {}, capability.permission)) {
-        throw new UndeclaredPermissionError();
-      }
+      InvalidPropertyError.invariant(
+        permissionSchema.safeParse(capability.permission).success,
+        { property: 'permission' },
+      );
 
       for (const schema of [
         capability.output,
         ...(capability.input ? [capability.input] : []),
       ]) {
-        if (
-          schema?.['~standard']?.version !== 1 ||
-          typeof schema['~standard'].validate !== 'function'
-        ) {
-          throw new InvalidSchemaError();
-        }
+        InvalidSchemaError.invariant(
+          schema?.['~standard']?.version === 1 &&
+            typeof schema['~standard'].validate === 'function',
+          () => {},
+        );
       }
     }
   }
@@ -47,21 +52,6 @@ export type CapabilityMap<P, K extends 'queries' | 'actions'> =
   P extends Record<K, infer C extends Readonly<Record<string, Capability>>>
     ? C
     : Record<never, never>;
-type PermissionOf<C> = C extends { permission: infer Name extends string }
-  ? Name
-  : never;
-type PermissionNames<P> = PermissionOf<
-  | CapabilityMap<P, 'queries'>[keyof CapabilityMap<P, 'queries'>]
-  | CapabilityMap<P, 'actions'>[keyof CapabilityMap<P, 'actions'>]
->;
-type DeclaredPermissions<P> = P extends { permissions: infer Permissions }
-  ? keyof Permissions
-  : never;
-
-export type ValidPermissions<P> =
-  Exclude<PermissionNames<P>, DeclaredPermissions<P>> extends never
-    ? unknown
-    : { readonly undeclaredPermission: never };
 
 export type HandlerInput<C extends Capability> = C extends {
   input: infer S extends StandardSchemaV1;
@@ -87,19 +77,18 @@ export async function validateValue(
   value: unknown,
   code: 'invalid_input' | 'invalid_output',
 ): Promise<unknown> {
+  const error =
+    code === 'invalid_input' ? InvalidInputError : InvalidOutputError;
+
   try {
     const result = await schema['~standard'].validate(value);
 
     if (result.issues) {
-      throw new (
-        code === 'invalid_input' ? InvalidInputError : InvalidOutputError
-      )();
+      throw new error();
     }
 
     return result.value;
   } catch {
-    throw new (
-      code === 'invalid_input' ? InvalidInputError : InvalidOutputError
-    )();
+    throw new error();
   }
 }
