@@ -2,6 +2,8 @@ import type { CapabilityContract, ValidPermissions } from './capability.js';
 
 import { assertContract } from './capability.js';
 
+import { DefinitionError } from './errors.js';
+
 export interface Ordered {
   order?: number;
 }
@@ -47,7 +49,7 @@ export interface Plugin extends CapabilityContract {
 /** Preserve inference without assigning a registry identity. */
 export function definePlugin<const T extends Plugin>(plugin: T & { id?: never } & ValidPermissions<T>): T {
   if ('id' in plugin) {
-    throw new Error('Registry identity is not part of plugin definitions');
+    throw new DefinitionError('authored_identity');
   }
 
   assertContract(plugin);
@@ -60,7 +62,7 @@ export function ordered<T extends Ordered>(items: Readonly<Record<string, T>>) {
   return Object.entries(items)
     .map(([id, value], index) => {
       if (value.order !== undefined && !Number.isFinite(value.order)) {
-        throw new Error('Order must be finite');
+        throw new DefinitionError('invalid_order');
       }
 
       return { id, value, index, order: value.order ?? index };

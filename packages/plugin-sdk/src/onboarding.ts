@@ -1,5 +1,7 @@
 import { defineMultiStepForm } from '@jfdevelops/multi-step-form-core';
 
+import { DefinitionError, OnboardingError } from './errors.js';
+
 import { matches, ordered, type Option, type Plugin, type Prompt, type Step } from './definition.js';
 
 export interface Host {
@@ -73,11 +75,11 @@ export function createOnboarding(plugin: Plugin, host: Host) {
   for (const [step, value] of Object.entries(steps)) {
     for (const [id, prompt] of Object.entries(value.prompts)) {
       if (/^\d+$/.test(id) || fields.has(id)) {
-        throw new Error('Prompt keys must be unique non-numeric identifiers');
+        throw new DefinitionError('invalid_prompt_keys');
       }
 
       if (prompt.type === 'resource' && !prompt.source) {
-        throw new Error('Resource prompts require a source');
+        throw new DefinitionError('missing_source');
       }
 
       fields.set(id, { definition: prompt, step, answer: createAnswer(), touched: false, invalidated: false, status: 'ready' });
@@ -186,7 +188,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
 
   function assertMutable() {
     if (disposed || status === 'submitting' || status === 'complete') {
-      throw new Error('Onboarding is not editable');
+      throw new OnboardingError('not_editable');
     }
   }
 
@@ -196,7 +198,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
     }
 
     if (depth > fields.size + 1) {
-      throw new Error('Source dependencies did not converge');
+      throw new OnboardingError('source_cycle');
     }
 
     const values = answers();
@@ -263,7 +265,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
       const field = fields.get(id);
 
       if (!field) {
-        throw new Error('Unknown prompt');
+        throw new OnboardingError('unknown_prompt');
       }
 
       field.answer.set(value);
@@ -305,17 +307,17 @@ export function createOnboarding(plugin: Plugin, host: Host) {
       } catch {
         status = 'error';
         publish();
-        throw new Error('Unable to resolve setup');
+        throw new OnboardingError('resolution_failed');
       }
 
       if (disposed) {
-        throw new Error('Onboarding was disposed before setup could be applied');
+        throw new OnboardingError('disposed');
       }
 
       if (snapshot.steps.some((step) => step.prompts.some((prompt) => !prompt.valid))) {
         status = 'idle';
         publish();
-        throw new Error('Complete the available prompts before submitting');
+        throw new OnboardingError('incomplete');
       }
 
       const input = Object.fromEntries(
@@ -327,7 +329,7 @@ export function createOnboarding(plugin: Plugin, host: Host) {
         status = 'complete';
       } catch {
         status = 'error';
-        throw new Error('Setup failed. Review and retry.');
+        throw new OnboardingError('setup_failed');
       } finally {
         publish();
       }

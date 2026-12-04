@@ -1,6 +1,8 @@
 import type { Capability, CapabilityMap, HandlerInput, HandlerOutput } from './capability.js';
 
-import { assertContract, CapabilityError, validateValue } from './capability.js';
+import { assertContract, validateValue } from './capability.js';
+
+import { CapabilityError, DefinitionError } from './errors.js';
 
 import type { Plugin } from './definition.js';
 
@@ -66,7 +68,7 @@ export function defineServer<const P extends Plugin>(plugin: P, handlers: Server
       declared.length !== implemented.length ||
       declared.some((name) => !Object.hasOwn(dispatch[kind], name) || typeof dispatch[kind][name] !== 'function')
     ) {
-      throw new Error('Handlers must exactly match declared capabilities');
+      throw new DefinitionError('invalid_handlers');
     }
   }
 
@@ -92,7 +94,7 @@ export function defineServer<const P extends Plugin>(plugin: P, handlers: Server
         const allowed = await host.authorize({ kind: request.kind, name: request.name, permission: capability.permission }, context);
 
         if (allowed !== true) {
-          throw new Error('Denied');
+          throw new CapabilityError('permission_denied');
         }
       } catch {
         throw new CapabilityError('permission_denied');

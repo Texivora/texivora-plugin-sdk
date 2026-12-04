@@ -59,7 +59,7 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { definePlugin, createOnboarding, defineServer, createClient } from '@texivora/plugin-sdk';
+  `import { definePlugin, createOnboarding, defineServer, createClient, CapabilityError, OnboardingError, SdkError } from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import { useOnboarding, OnboardingForm } from '@texivora/plugin-react';
 import { createInspector } from '@texivora/plugin-devtools';
@@ -85,11 +85,17 @@ definePlugin({name:'Bad',queries:{list:{permission:'undeclared',output:z.string(
 // @ts-expect-error all declared handlers must be implemented
 defineServer(notes,{queries:{},actions:{}});
 void [result,list];
+const failure = new CapabilityError('invalid_input');
+const code: 'invalid_request'|'unknown_capability'|'permission_denied'|'invalid_input'|'invalid_output'|'execution_failed' = failure.code;
+const familyMatch: boolean = failure instanceof SdkError;
+// @ts-expect-error onboarding codes cannot be used as capability codes
+new CapabilityError('setup_failed');
+void [code,familyMatch,OnboardingError];
 `,
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {createOnboarding,definePlugin,defineServer,createClient} from '@texivora/plugin-sdk';
+  `import {createOnboarding,definePlugin,defineServer,createClient,CapabilityError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-devtools';
 import {OnboardingForm} from '@texivora/plugin-react';
@@ -109,6 +115,9 @@ if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Pac
 let rejected=false;
 try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input';}
 if(!rejected) throw new Error('Packed schema validation failed');
+const error=new CapabilityError('invalid_input');
+if(!(error instanceof Error)||!(error instanceof SdkError)) throw new Error('Packed error family failed');
+if(JSON.stringify(error)!==JSON.stringify({name:'CapabilityError',code:'invalid_input',message:'invalid_input'})) throw new Error('Packed error serialization failed');
 `,
 );
 run(['install', '--ignore-scripts'], directory);

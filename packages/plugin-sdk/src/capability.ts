@@ -1,5 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
+import { CapabilityError, DefinitionError } from './errors.js';
+
 export interface Capability {
   description?: string;
   permission: string;
@@ -21,12 +23,12 @@ export function assertContract(contract: CapabilityContract) {
   for (const capabilities of [contract.queries, contract.actions]) {
     for (const capability of Object.values(capabilities ?? {})) {
       if (!Object.hasOwn(contract.permissions ?? {}, capability.permission)) {
-        throw new Error('Capability references an undeclared permission');
+        throw new DefinitionError('undeclared_permission');
       }
 
       for (const schema of [capability.output, ...(capability.input ? [capability.input] : [])]) {
         if (schema?.['~standard']?.version !== 1 || typeof schema['~standard'].validate !== 'function') {
-          throw new Error('Capabilities require Standard Schema v1 validators');
+          throw new DefinitionError('invalid_schema');
         }
       }
     }
@@ -50,17 +52,6 @@ export type HandlerInput<C extends Capability> = C extends { input: infer S exte
 export type ClientArgs<C> = C extends { input: infer S extends StandardSchemaV1 } ? [input: StandardSchemaV1.InferInput<S>] : [];
 export type CapabilityOutput<C> = C extends { output: infer S extends StandardSchemaV1 } ? StandardSchemaV1.InferOutput<S> : never;
 export type HandlerOutput<C extends Capability> = StandardSchemaV1.InferInput<C['output']>;
-
-export type CapabilityErrorCode =
-  'invalid_request' | 'unknown_capability' | 'permission_denied' | 'invalid_input' | 'invalid_output' | 'execution_failed';
-
-/** Safe boundary error: schema issues, payloads and original errors are not retained. */
-export class CapabilityError extends Error {
-  constructor(readonly code: CapabilityErrorCode) {
-    super(code);
-    this.name = 'CapabilityError';
-  }
-}
 
 export async function validateValue(schema: StandardSchemaV1, value: unknown, code: 'invalid_input' | 'invalid_output'): Promise<unknown> {
   try {

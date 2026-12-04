@@ -39,6 +39,12 @@ The server's `execute(request, host)` accepts an unknown wire request. A trusted
 
 Boundary failures use `CapabilityError.code`: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
 
+## Custom errors
+
+Core uses `@jfdevelops/create-error` (the error-blueprint package) to define its error family. `CapabilityError`, `DefinitionError` and `OnboardingError` are native errors and instances of the exported `SdkError` family base. Catch a concrete class to inspect its typed `code`, or catch `SdkError` to recognize any core SDK failure. Existing capability codes and constructor usage remain unchanged.
+
+Definition failures identify invalid contracts or prompt definitions. Onboarding failures identify incomplete, disposed, uneditable or failed setup attempts. Constructors accept only known codes; messages are fixed. `toJSON()` exposes only name, code and message. Context contains only the safe code, and caught schema/provider errors are never retained as causes or payloads. These classes do not serialize or transport themselves automatically.
+
 ## Onboarding proof
 
 Experimental headless onboarding proof. Define a plugin with `definePlugin({ name, onboarding })`, then create an isolated controller with `createOnboarding(plugin, host)`. Definitions contain no registry identity. Form mode supplies `prompts`; steps mode supplies keyed `steps`, each containing prompts.
