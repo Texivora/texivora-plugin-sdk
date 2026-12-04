@@ -11,7 +11,7 @@ export default defineConfig({
     tsconfig: 'tsconfig.build.json',
   },
   test: {
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.{ts,tsx}'],
     passWithNoTests: true,
   },
   run: {
