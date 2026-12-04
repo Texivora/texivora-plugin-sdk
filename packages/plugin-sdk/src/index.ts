@@ -1,3 +1,2 @@
-export function greet(name: string) {
-  return `Hello, ${name}.`;
-}
+export * from './definition.js';
+export * from './onboarding.js';
