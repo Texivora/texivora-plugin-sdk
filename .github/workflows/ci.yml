@@ -7,49 +7,100 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the run it replaces.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  check:
-    name: Check affected packages
+  test-packages:
+    name: Discover test packages
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      packages: ${{ steps.matrix.outputs.packages }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Discover packages
+        id: matrix
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, existsSync, readdirSync } from 'node:fs';
+          import { join } from 'node:path';
+          const packages = readdirSync('packages', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && existsSync(join('packages', entry.name, 'package.json')))
+            .map((entry) => entry.name)
+            .sort();
+          appendFileSync(process.env.GITHUB_OUTPUT, `packages=${JSON.stringify(packages)}\n`);
+          NODE
+
+  packages:
+    name: Packages Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # Installs Vite+, Node.js, and the package manager in packageManager, then installs dependencies.
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: "24"
-          cache: true
-      # Task results from earlier runs; a task whose inputs are unchanged replays instead of running again.
-      - name: Restore Vite Task cache
-        id: vite-task-cache
-        uses: actions/cache/restore@v6
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
         with:
-          path: node_modules/.vite/task-cache
-          key: vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            vite-task-${{ runner.os }}-${{ runner.arch }}-
+          version: 10.12.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint workspace
+        run: pnpm lint
       - name: Check formatting
-        run: vp run format:check
-      - name: Typecheck, test, and build affected packages
-        env:
-          # A pull request compares with its base; a push to main compares with the commit before it.
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: node scripts/run-affected.mjs typecheck test build
-      - name: Check release changesets
-        if: github.event_name == 'pull_request'
-        run: pnpm exec changeset status --since=origin/${{ github.base_ref }}
+        run: pnpm format:check
+      - name: Test release retries
+        run: pnpm test:release
+      - name: Typecheck libraries and example
+        run: pnpm typecheck
+      - name: Build libraries and example
+        run: pnpm build
       - name: Verify packed external consumer
         run: pnpm test:consumer
-      - name: Save Vite Task cache
-        if: success()
-        uses: actions/cache/save@v6
+      - name: Verify changeset
+        if: >-
+          github.event_name == 'pull_request' &&
+          (github.head_ref != 'changeset-release/main' ||
+           github.event.pull_request.head.repo.full_name != github.repository)
+        run: pnpm exec changeset status --since=origin/${{ github.base_ref }}
+
+  tests:
+    name: Tests (${{ matrix.package }})
+    needs: test-packages
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.test-packages.outputs.packages) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          path: node_modules/.vite/task-cache
-          key: ${{ steps.vite-task-cache.outputs.cache-primary-key }}
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 10.12.1
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run tests
+        env:
+          TEST_PACKAGE: ${{ matrix.package }}
+        run: pnpm exec vp run --filter "./packages/$TEST_PACKAGE" --fail-if-no-match test
