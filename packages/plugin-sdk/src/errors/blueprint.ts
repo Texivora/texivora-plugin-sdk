@@ -1,0 +1,43 @@
+import { createError } from '@jfdevelops/create-error';
+import { z } from 'zod';
+
+export const createSdkError = createError({
+  definition: z.object({
+    code: z.enum([
+      'invalid_request',
+      'unknown_capability',
+      'permission_denied',
+      'invalid_input',
+      'invalid_output',
+      'execution_failed',
+      'undeclared_permission',
+      'invalid_schema',
+      'invalid_handlers',
+      'authored_identity',
+      'invalid_order',
+      'invalid_prompt_keys',
+      'missing_source',
+      'not_editable',
+      'source_cycle',
+      'unknown_prompt',
+      'resolution_failed',
+      'disposed',
+      'incomplete',
+      'setup_failed',
+    ]),
+    family: z.enum(['capability', 'definition', 'onboarding']),
+  }),
+  data: { property: 'context', resolve: ({ input }) => input },
+  message: ({ data, implementation }) => implementation(data),
+  properties: ({ definition }) => ({
+    code: definition.code,
+    family: definition.family,
+  }),
+  toJSON: (error) => ({
+    name: error.name,
+    code: error.code,
+    message: error.message,
+  }),
+});
+
+export const SdkError = createSdkError.Error;

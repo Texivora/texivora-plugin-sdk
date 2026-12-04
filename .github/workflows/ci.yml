@@ -1,8 +1,7 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
 
 permissions:
@@ -25,7 +24,7 @@ jobs:
       # Installs Vite+, Node.js, and the package manager in packageManager, then installs dependencies.
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
-          node-version: '24'
+          node-version: "24"
           cache: true
       # Task results from earlier runs; a task whose inputs are unchanged replays instead of running again.
       - name: Restore Vite Task cache
@@ -43,6 +42,11 @@ jobs:
           # A pull request compares with its base; a push to main compares with the commit before it.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node scripts/run-affected.mjs typecheck test build
+      - name: Check release changesets
+        if: github.event_name == 'pull_request'
+        run: pnpm exec changeset status --since=origin/${{ github.base_ref }}
+      - name: Verify packed external consumer
+        run: pnpm test:consumer
       - name: Save Vite Task cache
         if: success()
         uses: actions/cache/save@v6

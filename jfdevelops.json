@@ -8,10 +8,28 @@
     "name": "plugin-sdk",
     "packageManager": "pnpm"
   },
-  "formatter": "prettier",
+  "formatter": "biome",
   "targets": [
     {
       "path": "packages/plugin-sdk",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
+    },
+    {
+      "path": "packages/react",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
+    },
+    {
+      "path": "packages/devtools",
+      "kind": "library",
+      "template": "typescript-library",
+      "options": {}
+    },
+    {
+      "path": "packages/devtools-react",
       "kind": "library",
       "template": "typescript-library",
       "options": {}

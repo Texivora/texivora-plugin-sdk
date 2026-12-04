@@ -1,0 +1,159 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const root = process.cwd();
+const directory = mkdtempSync(join(tmpdir(), 'texivora-sdk-consumer-'));
+const pnpm = process.env.npm_execpath;
+
+if (!pnpm) {
+  throw new Error('Run through pnpm test:consumer');
+}
+
+function run(args, cwd) {
+  const result = spawnSync(process.execPath, [pnpm, ...args], {
+    cwd,
+    stdio: 'inherit',
+  });
+
+  if (result.status !== 0) {
+    throw new Error(`Consumer command failed: ${args[0]}`);
+  }
+}
+
+const artifacts = [];
+
+for (const folder of ['plugin-sdk', 'react', 'devtools', 'devtools-react']) {
+  const cwd = join(root, 'packages', folder);
+  const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
+  const tarball = join(directory, `${folder}.tgz`);
+  run(['pack', '--out', tarball], cwd);
+  artifacts.push([pkg.name, `file:${tarball.replaceAll('\\', '/')}`]);
+}
+
+writeFileSync(
+  join(directory, 'package.json'),
+  JSON.stringify({
+    name: 'external-sdk-consumer',
+    pnpm: { overrides: Object.fromEntries(artifacts) },
+    private: true,
+    type: 'module',
+    dependencies: {
+      ...Object.fromEntries(artifacts),
+      react: '^19.0.0',
+      'react-dom': '^19.0.0',
+      '@types/react': '^19.0.0',
+      zod: '^4.0.0',
+    },
+  }),
+);
+writeFileSync(
+  join(directory, 'tsconfig.json'),
+  JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      noEmit: true,
+      module: 'NodeNext',
+      moduleResolution: 'NodeNext',
+      target: 'ES2024',
+      jsx: 'react-jsx',
+      skipLibCheck: true,
+    },
+    include: ['consumer.ts'],
+  }),
+);
+writeFileSync(
+  join(directory, 'consumer.ts'),
+  `import { definePlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError } from '@texivora/plugin-sdk';
+import {z} from 'zod';
+import { useOnboarding } from '@texivora/plugin-sdk-react';
+import { createInspector } from '@texivora/plugin-sdk-devtools';
+import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
+const plugin = definePlugin({name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
+const name: 'External' = plugin.name;
+// @ts-expect-error registry identity is not author-provided
+definePlugin({name: 'Invalid', id: 'manual'});
+// @ts-expect-error unsupported prompt kind
+definePlugin({name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
+void [name, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
+const notes = definePlugin({name:'Notes',permissions:{read:{description:'Read'},create:{description:'Create'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
+const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
+const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
+const result:Promise<string> = client.action('create',{title:'Hello'});
+const list:Promise<string[]> = client.query('list');
+// @ts-expect-error capability name must be declared
+client.query('missing');
+// @ts-expect-error wrong input type
+client.action('create',{title:123});
+// @ts-expect-error unknown permission
+definePlugin({name:'Bad',queries:{list:{permission:'undeclared',output:z.string()}}});
+// @ts-expect-error all declared handlers must be implemented
+defineServer(notes,{queries:{},actions:{}});
+void [result,list];
+const failure = new InvalidInputError();
+const code: string = failure.code;
+const familyMatch: boolean = failure instanceof SdkError;
+// @ts-expect-error onboarding codes cannot be used as capability codes
+new InvalidInputError('setup_failed');
+void [code,familyMatch,SetupFailedError];
+`,
+);
+writeFileSync(
+  join(directory, 'smoke.mjs'),
+  `import {createOnboarding,definePlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
+import {z} from 'zod';
+import {createInspector} from '@texivora/plugin-sdk-devtools';
+import {useOnboarding} from '@texivora/plugin-sdk-react';
+import {OnboardingInspector} from '@texivora/plugin-sdk-devtools-react';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+const controller = createOnboarding({name:'External'}, {resolve:async()=>({}),submit:async()=>{}});
+const inspector = createInspector(controller);
+function Consumer() {
+ const snapshot=useOnboarding(controller);
+ return createElement('section',null,snapshot.status,createElement(OnboardingInspector,{inspector}));
+}
+const html = renderToStaticMarkup(createElement(Consumer));
+if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
+inspector.dispose();controller.dispose();
+const contract=definePlugin({name:'Notes',permissions:{create:{description:'Create'}},actions:{create:{permission:'create',input:z.object({title:z.string()}),output:z.string()}}});
+const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
+const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};
+const client=createClient(contract,request=>server.execute(request,host));
+if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Packed capability invocation failed');
+let rejected=false;
+try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input';}
+if(!rejected) throw new Error('Packed schema validation failed');
+const error=new InvalidInputError();
+if(!(error instanceof Error)||!(error instanceof SdkError)) throw new Error('Packed error family failed');
+if(JSON.stringify(error)!==JSON.stringify({name:'InvalidInputError',code:'invalid_input',message:'invalid_input'})) throw new Error('Packed error serialization failed');
+`,
+);
+run(['install', '--ignore-scripts'], directory);
+const compiler = spawnSync(
+  process.execPath,
+  [
+    resolve(root, 'node_modules/typescript/bin/tsc'),
+    '-p',
+    join(directory, 'tsconfig.json'),
+  ],
+  {
+    stdio: 'inherit',
+  },
+);
+
+if (compiler.status !== 0) {
+  throw new Error('Packed declaration consumer failed');
+}
+
+const smoke = spawnSync(process.execPath, [join(directory, 'smoke.mjs')], {
+  cwd: directory,
+  stdio: 'inherit',
+});
+
+if (smoke.status !== 0) {
+  throw new Error('Packed runtime consumer failed');
+}
+
+process.stdout.write(`Packed consumer passed in ${directory}\n`);
