@@ -19,4 +19,4 @@ export const messages = {
   disposed: 'Onboarding was disposed before setup could be applied',
   incomplete: 'Complete the available prompts before submitting',
   setup_failed: 'Setup failed. Review and retry.',
-} as const;
+};
