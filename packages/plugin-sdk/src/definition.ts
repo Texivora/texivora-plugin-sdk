@@ -1,5 +1,6 @@
 import type { CapabilityContract } from './capability.js';
 import { assertContract } from './capability.js';
+import { assertContributions, type Contributions } from './contributions.js';
 import { AuthoredIdentityError } from './errors/authored-identity.js';
 import { InvalidOrderError } from './errors/invalid-order.js';
 
@@ -47,6 +48,7 @@ export type Onboarding =
 export interface Plugin extends CapabilityContract {
   name: string;
   onboarding?: Onboarding;
+  contributions?: Contributions;
 }
 
 /** Preserve inference without assigning a registry identity. */
@@ -58,6 +60,7 @@ export function definePlugin<const T extends Plugin>(
   }
 
   assertContract(plugin);
+  assertContributions(plugin.contributions);
 
   return plugin;
 }

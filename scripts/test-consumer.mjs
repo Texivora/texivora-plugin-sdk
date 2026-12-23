@@ -74,6 +74,9 @@ const plugin = definePlugin({name: 'External', onboarding: {mode: 'form', prompt
 const name: 'External' = plugin.name;
 // @ts-expect-error registry identity is not author-provided
 definePlugin({name: 'Invalid', id: 'manual'});
+definePlugin({name: 'Icons', contributions: {iconPack: {icons: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}}});
+// @ts-expect-error icon packs name their license
+definePlugin({name: 'Invalid', contributions: {iconPack: {icons: './icons.json'}}});
 // @ts-expect-error unsupported prompt kind
 definePlugin({name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
 void [name, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
