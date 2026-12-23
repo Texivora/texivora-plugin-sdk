@@ -50,7 +50,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: "https://registry.npmjs.org"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v3
@@ -63,6 +62,8 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      # npm signs in through each package's Trusted Publisher. Adding a token
+      # here would hide a missing publisher behind a one-time password error.
       - name: Publish
         id: changesets
         uses: changesets/action@v1
@@ -73,5 +74,3 @@ jobs:
           title: "ci(changesets): version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
