@@ -6,12 +6,15 @@ export type {
 } from './capability.js';
 export { permissionSchema } from './capability.js';
 export * from './client.js';
+export type { Contributions, IconPack } from './contributions.js';
+export { iconPackSchema } from './contributions.js';
 export * from './definition.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
 export { ExecutionFailedError } from './errors/execution-failed.js';
 export { IncompleteError } from './errors/incomplete.js';
+export { InvalidContributionError } from './errors/invalid-contribution.js';
 export { InvalidHandlersError } from './errors/invalid-handlers.js';
 export { InvalidInputError } from './errors/invalid-input.js';
 export { InvalidOrderError } from './errors/invalid-order.js';

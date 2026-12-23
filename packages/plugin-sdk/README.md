@@ -39,6 +39,34 @@ The server's `execute(request, host)` accepts an unknown wire request. A trusted
 
 Boundary failures use concrete classes such as `InvalidInputError` and `PermissionDeniedError`, with codes: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
 
+## Contributions
+
+`contributions` declares what a plugin adds to the builder. It is plain data: the SDK checks its shape and never loads or runs anything from it.
+
+### Icon packs
+
+An `iconPack` adds a set of icons:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+
+const shapes = definePlugin({
+  name: 'Shapes',
+  contributions: {
+    iconPack: {
+      icons: './icons.json',
+      license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+    },
+  },
+});
+```
+
+- `icons` is the import specifier of an Iconify JSON file, which holds the set's `prefix` and an `icons` object keyed by icon name. Use `./icons.json`, or a nested path such as `./sets/icons.json`, for a file in your plugin. Use `package/icons.json` or `@scope/package/icons.json` for one in a dependency. It must end in `.json` and have at most 200 characters. A bare `icons.json`, `..` segments, absolute paths and web addresses are refused.
+- `license` is required. `name` is the license's name or SPDX identifier, with 1 to 100 characters after trimming. `url` is an https address of at most 500 characters.
+- `brands: true` marks a pack of logos, whose owners may restrict how they are used. Leave it out for other icons.
+
+`definePlugin` throws `InvalidContributionError` for a kind of contribution it doesn't know, or one that doesn't match its schema. Unknown fields on the pack or its `license` are refused too. To check a pack from elsewhere, pass the pack itself to `iconPackSchema.safeParse(pack)`. The SDK does not read the icon file, so a host must check the icons themselves before drawing them.
+
 ## Custom errors
 
 SDK-owned error definition/context schemas use Zod. Plugin capability schemas still accept any Standard Schema v1 implementation; authors do not need to use Zod.
