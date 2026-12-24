@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.5.0
+
+### Minor Changes
+
+- ef29b8c: Let a plugin say what it is with `about`: a description, a category and sections of text, icons and facts. `describePlugin` turns any plugin into plain data to show, and `createPluginRenderer` draws it with the application's own React components.
+
 ## 0.4.0
 
 ### Minor Changes
