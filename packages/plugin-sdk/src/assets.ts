@@ -1,17 +1,6 @@
 import { z } from 'zod';
+import { packageFile } from './package-file.js';
 import { pluginBaseSchema } from './plugin-base.js';
-
-/**
- * Where a JSON file is, as an import specifier: `./icons.json` in the plugin's
- * own package, or `@scope/package/icons.json` in one it depends on. Parent
- * directories, absolute paths and web addresses are refused.
- */
-const jsonFile = z
-  .string()
-  .max(200)
-  .regex(
-    /^(?:\.\/|@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*\/|[a-z0-9][\w.-]*\/)(?:\w[\w.-]*\/)*\w[\w.-]*\.json$/i,
-  );
 
 /** Icons, as an Iconify JSON set. */
 export interface IconAssets {
@@ -32,7 +21,7 @@ export interface AssetsFields {
 }
 
 const icons = z.strictObject({
-  file: jsonFile,
+  file: packageFile(/\.json$/i),
   license: z.strictObject({
     name: z.string().trim().min(1).max(100),
     url: z.url({ protocol: /^https$/ }).max(500),

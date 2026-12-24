@@ -27,6 +27,10 @@ export interface PluginDescription {
   name: string;
   description: string;
   category: string;
+  /** Where the host serves the plugin's own icon. */
+  iconUrl?: string;
+  /** Where the source of what it brings is. */
+  source?: string;
   /** What to show of it where there is little room. */
   preview?: DescribedSection;
   /** What its own page shows, in order. */
@@ -36,6 +40,8 @@ export interface PluginDescription {
 export interface DescribeOptions {
   /** Where the host serves the license, instead of the plugin's address. */
   licenseUrl?: string;
+  /** Where the host serves the plugin's own icon, if it has one. */
+  iconUrl?: string;
 }
 
 const permissionLabels: Record<Permission, string> = {
@@ -124,12 +130,15 @@ export function describePlugin(
 ): PluginDescription {
   const authored = (plugin.about?.sections ?? []).map(describeSection);
   const preview = authored.find((section) => section.type === 'gallery');
+  const { icon, source } = plugin.about ?? {};
 
   return {
     type: plugin.type,
     name: plugin.name,
     description: plugin.about?.description ?? '',
     category: plugin.about?.category ?? defaultCategory(plugin),
+    ...(icon && options.iconUrl && { iconUrl: options.iconUrl }),
+    ...(source && { source }),
     ...(preview && { preview }),
     sections: [...authored, ...ownSections(plugin, options)],
   };

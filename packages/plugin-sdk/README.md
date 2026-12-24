@@ -35,6 +35,8 @@ const shapes = definePlugin({
   about: {
     description: 'Simple shapes for diagrams.',
     category: 'Icons',
+    icon: './icon.svg',
+    source: 'https://example.com/shapes',
     sections: [
       {
         type: 'gallery',
@@ -53,7 +55,14 @@ const shapes = definePlugin({
 const description = describePlugin(shapes);
 ```
 
-`about` is optional. In it, only `description` is required, with 1 to 300 characters. `category` is what people look for the plugin as, with 1 to 40 characters. `sections` is what the plugin's own page shows, in order, with at most 20 sections. Each has a `type` and an optional `title` of 1 to 100 characters:
+`about` is optional. In it, only `description` is required, with 1 to 300 characters. The rest is optional:
+
+- `category` is what people look for the plugin as, with 1 to 40 characters.
+- `icon` is the plugin's own icon: the import specifier of an SVG, PNG or WebP file, such as `./icon.svg`. It follows the same path rules as [`icons.file`](#assets).
+- `source` is where the source of what the plugin brings is, such as its repository. It is an https address of at most 500 characters.
+- `sections` is what the plugin's own page shows, in order, with at most 20 sections.
+
+Each section has a `type` and an optional `title` of 1 to 100 characters:
 
 | `type`    | What it shows                  | Fields                                                                                                                   |
 | --------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -61,16 +70,27 @@ const description = describePlugin(shapes);
 | `gallery` | Some of the plugin's own icons | 1 to 50 `items`, each an `icon` name and an optional `label`, 1 to 100 characters each                                   |
 | `facts`   | Short facts, each with a label | 1 to 50 `items`, each a `label` of 1 to 100 characters, a `value` of 1 to 500 and an optional https `url` of at most 500 |
 
-Lengths are counted after trimming. An icon can be in a gallery once, and a label in a list of facts once. A `feature` has no icons, so it can't have a `gallery`. The SDK does not read the icon file, so it can't tell whether an icon exists; the application decides what to show for one that doesn't.
+Lengths are counted after trimming. An icon can be in a gallery once, and a label in a list of facts once. A `feature` can have its own `icon`, but only an `assets` plugin can have a `gallery`, which shows the icons it brings. The SDK does not read the icon file, so it can't tell whether an icon exists; the application decides what to show for one that doesn't.
 
 `describePlugin(plugin)` returns everything there is to show about a plugin of any type, as plain data that a server can send to a browser:
 
 - `type`, `name` and `description`, which is empty without an `about`.
 - `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
+- `source`, when the plugin has one.
+- `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
 - `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature that describes its `permissions` gets one `facts` section, titled `What it can do`, with each description. Authors don't repeat these.
 - `preview`: the first gallery, to show where there is little room. It is left out when there is none.
 
-Gallery items always have a `label` here, which is the icon's name unless the author gave one. Pass `describePlugin(plugin, { licenseUrl })` to link to a copy of the license that the application serves.
+Gallery items always have a `label` here, which is the icon's name unless the author gave one. When the application serves a plugin's files itself, say where in the same call:
+
+```ts
+const description = describePlugin(shapes, {
+  licenseUrl: '/plugins/shapes.license.txt',
+  iconUrl: '/plugins/shapes.icon.svg',
+});
+```
+
+Without `licenseUrl`, the license links to `icons.license.url`. Without `iconUrl`, the description has no icon, because a browser can't load `about.icon` from the plugin's package. Show the icon with an `<img>`, never by adding an SVG's markup to the page, because the SDK does not check what is in the file.
 
 To draw the result with React, use `createPluginRenderer` from `@texivora/plugin-sdk-react`.
 
@@ -91,7 +111,7 @@ const shapes = definePlugin({
 });
 ```
 
-- `icons.file` is the import specifier of an Iconify JSON file, which holds the set's `prefix` and an `icons` object keyed by icon name. Use `./icons.json`, or a nested path such as `./sets/icons.json`, for a file in your plugin. Use `package/icons.json` or `@scope/package/icons.json` for one in a dependency. It must end in `.json`, in any letter case, and have at most 200 characters. A bare `icons.json`, `..` segments, absolute paths and web addresses are refused.
+- `icons.file` is the import specifier of an Iconify JSON file, which holds the set's `prefix` and an `icons` object keyed by icon name. Use `./icons.json`, or a nested path such as `./sets/icons.json`, for a file in your plugin. Use `package/icons.json` or `@scope/package/icons.json` for one in a dependency. It must end in `.json`, in any letter case, and have at most 200 characters. A bare `icons.json`, `..` segments, absolute paths and web addresses are refused. Each folder and file name starts with a letter, a digit or an underscore, and can then also have dots and hyphens.
 - `icons.license` is required. `name` is the license's name or SPDX identifier, with 1 to 100 characters after trimming. `url` is an https address of at most 500 characters.
 - `icons.brands: true` marks logos, whose owners may restrict how they are used. Leave it out for other icons.
 
