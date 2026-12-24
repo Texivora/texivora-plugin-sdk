@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
 import type { Condition, Onboarding } from './definition.js';
-import { pluginName } from './plugin-name.js';
+import { pluginNameSchema } from './plugin-name.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
@@ -15,85 +15,70 @@ const standardSchema = z.custom<StandardSchemaV1>((value) => {
   return standard?.version === 1 && typeof standard.validate === 'function';
 });
 
-const capability = z
-  .object({
-    description: z.string().optional(),
-    permission: permissionSchema,
-    input: standardSchema.optional(),
-    output: standardSchema,
-  })
-  .strict();
+const capability = z.strictObject({
+  description: z.string().optional(),
+  permission: permissionSchema,
+  input: standardSchema.optional(),
+  output: standardSchema,
+});
 
-const permission = z.object({ description: z.string() }).strict();
+const permission = z.strictObject({ description: z.string() });
 
 const condition: z.ZodType<Condition> = z.lazy(() =>
   z.union([
-    z.object({ answer: z.string(), equals: z.string() }).strict(),
-    z.object({ all: z.array(condition) }).strict(),
-    z.object({ any: z.array(condition) }).strict(),
+    z.strictObject({ answer: z.string(), equals: z.string() }),
+    z.strictObject({ all: z.array(condition) }),
+    z.strictObject({ any: z.array(condition) }),
   ]),
 );
 
-const option = z
-  .object({
-    order: z.number().optional(),
-    label: z.string(),
-    default: z.boolean().optional(),
-    when: condition.optional(),
-    disabled: z.string().optional(),
-  })
-  .strict();
+/** What options, prompts and steps share. */
+const onboardingItemSchema = z.strictObject({
+  order: z.number().optional(),
+  when: condition.optional(),
+});
 
-const prompt = z
-  .object({
-    order: z.number().optional(),
-    label: z.string(),
-    type: z.enum(['text', 'choice', 'resource']),
-    required: z.boolean().optional(),
-    sensitive: z.boolean().optional(),
-    when: condition.optional(),
-    options: z.record(z.string(), option).optional(),
-    source: z
-      .object({
-        name: z.string(),
-        dependsOn: z.array(z.string()).optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
+const option = onboardingItemSchema.extend({
+  label: z.string(),
+  default: z.boolean().optional(),
+  disabled: z.string().optional(),
+});
+
+const prompt = onboardingItemSchema.extend({
+  label: z.string(),
+  type: z.enum(['text', 'choice', 'resource']),
+  required: z.boolean().optional(),
+  sensitive: z.boolean().optional(),
+  options: z.record(z.string(), option).optional(),
+  source: z
+    .strictObject({
+      name: z.string(),
+      dependsOn: z.array(z.string()).optional(),
+    })
+    .optional(),
+});
 
 const prompts = z.record(z.string(), prompt);
 
-const step = z
-  .object({
-    order: z.number().optional(),
-    title: z.string(),
-    when: condition.optional(),
-    prompts,
-  })
-  .strict();
+const step = onboardingItemSchema.extend({
+  title: z.string(),
+  prompts,
+});
 
-export const featurePluginSchema = z
-  .object({
-    type: z.literal('feature'),
-    name: pluginName,
-    permissions: z
-      .object({ read: permission.optional(), write: permission.optional() })
-      .strict()
-      .optional(),
-    queries: z.record(z.string(), capability).optional(),
-    actions: z.record(z.string(), capability).optional(),
-    onboarding: z
-      .discriminatedUnion('mode', [
-        z.object({ mode: z.literal('form'), prompts }).strict(),
-        z
-          .object({
-            mode: z.literal('steps'),
-            steps: z.record(z.string(), step),
-          })
-          .strict(),
-      ])
-      .optional(),
-  })
-  .strict();
+export const featurePluginSchema = pluginNameSchema.extend({
+  type: z.literal('feature'),
+  permissions: z
+    .strictObject({ read: permission.optional(), write: permission.optional() })
+    .optional(),
+  queries: z.record(z.string(), capability).optional(),
+  actions: z.record(z.string(), capability).optional(),
+  onboarding: z
+    .discriminatedUnion('mode', [
+      z.strictObject({ mode: z.literal('form'), prompts }),
+      z.strictObject({
+        mode: z.literal('steps'),
+        steps: z.record(z.string(), step),
+      }),
+    ])
+    .optional(),
+});

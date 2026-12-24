@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pluginName } from './plugin-name.js';
+import { pluginNameSchema } from './plugin-name.js';
 
 /**
  * Where a JSON file is, as an import specifier: `./icons.json` in the plugin's
@@ -31,24 +31,19 @@ export interface AssetsFields {
   icons?: IconAssets;
 }
 
-const icons = z
-  .object({
-    file: jsonFile,
-    license: z
-      .object({
-        name: z.string().trim().min(1).max(100),
-        url: z.url({ protocol: /^https$/ }).max(500),
-      })
-      .strict(),
-    brands: z.boolean().optional(),
-  })
-  .strict();
+const icons = z.strictObject({
+  file: jsonFile,
+  license: z.strictObject({
+    name: z.string().trim().min(1).max(100),
+    url: z.url({ protocol: /^https$/ }).max(500),
+  }),
+  brands: z.boolean().optional(),
+});
 
 const kinds = { icons: icons.optional() };
 
-export const assetsPluginSchema = z
-  .object({ type: z.literal('assets'), name: pluginName, ...kinds })
-  .strict()
+export const assetsPluginSchema = pluginNameSchema
+  .extend({ type: z.literal('assets'), ...kinds })
   .refine((plugin) =>
     Object.keys(kinds).some(
       (kind) => plugin[kind as keyof typeof kinds] !== undefined,
