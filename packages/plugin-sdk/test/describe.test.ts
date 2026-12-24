@@ -22,6 +22,8 @@ it('describes assets with what they say and what follows from them', () => {
     name: 'Logos',
     about: {
       description: 'Logos of companies.',
+      icon: './icon.svg',
+      source: 'https://example.com/logos',
       sections: [{ type: 'text', text: 'Hello' }, gallery],
     },
     icons: { ...icons, brands: true },
@@ -35,6 +37,7 @@ it('describes assets with what they say and what follows from them', () => {
   };
   const description = describePlugin(plugin, {
     licenseUrl: '/plugins/logos.license.txt',
+    iconUrl: '/plugins/logos.icon.svg',
   });
 
   expect(description).toEqual({
@@ -42,6 +45,8 @@ it('describes assets with what they say and what follows from them', () => {
     name: 'Logos',
     description: 'Logos of companies.',
     category: 'Icons',
+    iconUrl: '/plugins/logos.icon.svg',
+    source: 'https://example.com/logos',
     preview: described,
     sections: [
       { type: 'text', text: 'Hello' },
@@ -64,7 +69,10 @@ it('describes assets with what they say and what follows from them', () => {
 
 it('describes a plugin that says nothing about itself', () => {
   expect(
-    describePlugin(definePlugin({ type: 'assets', name: 'Shapes', icons })),
+    describePlugin(definePlugin({ type: 'assets', name: 'Shapes', icons }), {
+      // It has no icon to serve.
+      iconUrl: '/plugins/shapes.icon.svg',
+    }),
   ).toEqual({
     type: 'assets',
     name: 'Shapes',
@@ -109,6 +117,11 @@ it('refuses an about that is not only content', () => {
   for (const [about, property] of [
     [{}, 'about.description'],
     [{ description, html: '<b>' }, 'about.html'],
+    [{ description, icon: '<svg/>' }, 'about.icon'],
+    [{ description, icon: '../icon.svg' }, 'about.icon'],
+    [{ description, icon: 'https://example.com/icon.svg' }, 'about.icon'],
+    [{ description, icon: './icon.html' }, 'about.icon'],
+    [{ description, source: 'javascript:alert(1)' }, 'about.source'],
     [
       { description, sections: [{ type: 'html', text: '' }] },
       'about.sections.0.type',

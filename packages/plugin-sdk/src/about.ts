@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { packageFile } from './package-file.js';
 
 interface SectionBase {
   title?: string;
@@ -44,6 +45,13 @@ export interface AboutFields {
   description: string;
   /** What people look for it as, such as `Icons`. */
   category?: string;
+  /**
+   * The import specifier of its own icon, an SVG, PNG or WebP image. A host
+   * shows it as an image, so nothing in it can run.
+   */
+  icon?: string;
+  /** Where the source of what it brings is, as an https address. */
+  source?: string;
   /** What its own page shows, in order. */
   sections?: readonly AboutSection[];
 }
@@ -67,6 +75,8 @@ function itemList<Item extends z.ZodType>(
     );
 }
 
+const httpsUrl = z.url({ protocol: /^https$/ }).max(500);
+
 const sectionBaseSchema = z.strictObject({ title: text(100).optional() });
 
 const sectionSchema = z.discriminatedUnion('type', [
@@ -84,10 +94,7 @@ const sectionSchema = z.discriminatedUnion('type', [
       z.strictObject({
         label: text(100),
         value: text(500),
-        url: z
-          .url({ protocol: /^https$/ })
-          .max(500)
-          .optional(),
+        url: httpsUrl.optional(),
       }),
       'label',
     ),
@@ -97,5 +104,7 @@ const sectionSchema = z.discriminatedUnion('type', [
 export const aboutSchema = z.strictObject({
   description: text(300),
   category: text(40).optional(),
+  icon: packageFile(/\.(?:svg|png|webp)$/i).optional(),
+  source: httpsUrl.optional(),
   sections: z.array(sectionSchema).max(20).optional(),
 });
