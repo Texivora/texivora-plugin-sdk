@@ -1,0 +1,162 @@
+import { expect, it } from 'vite-plus/test';
+import { z } from 'zod';
+import {
+  definePlugin,
+  describePlugin,
+  InvalidPluginError,
+} from '../src/index.js';
+
+const icons = {
+  file: './icons.json',
+  license: { name: 'ISC', url: 'https://example.com/license' },
+};
+const gallery = {
+  type: 'gallery',
+  title: 'Some of its icons',
+  items: [{ icon: 'house' }, { icon: 'x', label: 'Close' }],
+} as const;
+
+it('describes assets with what they say and what follows from them', () => {
+  const plugin = definePlugin({
+    type: 'assets',
+    name: 'Logos',
+    about: {
+      description: 'Logos of companies.',
+      sections: [{ type: 'text', text: 'Hello' }, gallery],
+    },
+    icons: { ...icons, brands: true },
+  });
+  const described = {
+    ...gallery,
+    items: [
+      { icon: 'house', label: 'house' },
+      { icon: 'x', label: 'Close' },
+    ],
+  };
+  const description = describePlugin(plugin, {
+    licenseUrl: '/plugins/logos.license.txt',
+  });
+
+  expect(description).toEqual({
+    type: 'assets',
+    name: 'Logos',
+    description: 'Logos of companies.',
+    category: 'Icons',
+    preview: described,
+    sections: [
+      { type: 'text', text: 'Hello' },
+      described,
+      { type: 'text', text: expect.stringContaining('trademarks') },
+      {
+        type: 'facts',
+        items: [
+          {
+            label: 'License',
+            value: 'ISC',
+            url: '/plugins/logos.license.txt',
+          },
+        ],
+      },
+    ],
+  });
+  expect(JSON.parse(JSON.stringify(description))).toEqual(description);
+});
+
+it('describes a plugin that says nothing about itself', () => {
+  expect(
+    describePlugin(definePlugin({ type: 'assets', name: 'Shapes', icons })),
+  ).toEqual({
+    type: 'assets',
+    name: 'Shapes',
+    description: '',
+    category: 'Icons',
+    sections: [
+      {
+        type: 'facts',
+        items: [{ label: 'License', value: 'ISC', url: icons.license.url }],
+      },
+    ],
+  });
+});
+
+it('says what a feature may do, and never how', () => {
+  const notes = definePlugin({
+    type: 'feature',
+    name: 'Notes',
+    about: { description: 'Keeps notes.', category: 'Writing' },
+    permissions: { write: { description: 'Your notes' } },
+    actions: { create: { permission: 'write', output: z.string() } },
+  });
+
+  expect(describePlugin(notes)).toEqual({
+    type: 'feature',
+    name: 'Notes',
+    description: 'Keeps notes.',
+    category: 'Writing',
+    sections: [
+      {
+        type: 'facts',
+        title: 'What it can do',
+        items: [{ label: 'Can change', value: 'Your notes' }],
+      },
+    ],
+  });
+});
+
+it('refuses an about that is not only content', () => {
+  const description = 'Shapes.';
+
+  for (const [about, property] of [
+    [{}, 'about.description'],
+    [{ description, html: '<b>' }, 'about.html'],
+    [
+      { description, sections: [{ type: 'html', text: '' }] },
+      'about.sections.0.type',
+    ],
+    [
+      { description, sections: [{ type: 'text', text: 'a', style: '' }] },
+      'about.sections.0.style',
+    ],
+    [
+      { description, sections: [{ type: 'gallery', items: [] }] },
+      'about.sections.0.items',
+    ],
+    [
+      {
+        description,
+        sections: [
+          {
+            type: 'gallery',
+            items: [{ icon: 'x' }, { icon: 'x', label: 'X' }],
+          },
+        ],
+      },
+      'about.sections.0.items',
+    ],
+    [
+      {
+        description,
+        sections: [
+          {
+            type: 'facts',
+            items: [{ label: 'a', value: 'b', url: 'javascript:0' }],
+          },
+        ],
+      },
+      'about.sections.0.items.0.url',
+    ],
+  ] as const) {
+    expect(() =>
+      definePlugin({ type: 'assets', name: 'Shapes', icons, about } as never),
+    ).toThrow(`Invalid plugin property: ${property}`);
+  }
+
+  // It has no icons to show.
+  expect(() =>
+    definePlugin({
+      type: 'feature',
+      name: 'Notes',
+      about: { description, sections: [gallery] },
+    }),
+  ).toThrow(InvalidPluginError);
+});

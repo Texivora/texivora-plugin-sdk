@@ -3,13 +3,8 @@ import { type AssetsFields, assetsPluginSchema } from './assets.js';
 import { AuthoredIdentityError } from './errors/authored-identity.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
 import { type FeatureFields, featurePluginSchema } from './feature.js';
+import type { PluginBase } from './plugin-base.js';
 import type { Strict } from './strict.js';
-
-/** What every plugin has, whatever its type. */
-export interface PluginBase {
-  /** What people see. It does not identify the plugin. */
-  name: string;
-}
 
 /**
  * The general categories of plugins, and the fields each adds. A new kind of
