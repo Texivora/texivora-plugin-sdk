@@ -70,17 +70,21 @@ import {z} from 'zod';
 import { useOnboarding } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
 import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
-const plugin = definePlugin({name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
+const plugin = definePlugin({type: 'feature', name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
 const name: 'External' = plugin.name;
 // @ts-expect-error registry identity is not author-provided
-definePlugin({name: 'Invalid', id: 'manual'});
-definePlugin({name: 'Icons', contributions: {iconPack: {icons: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}}});
-// @ts-expect-error icon packs name their license
-definePlugin({name: 'Invalid', contributions: {iconPack: {icons: './icons.json'}}});
+definePlugin({type: 'feature', name: 'Invalid', id: 'manual'});
+definePlugin({type: 'assets', name: 'Icons', icons: {file: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}});
+// @ts-expect-error every plugin has a type
+definePlugin({name: 'Invalid'});
+// @ts-expect-error assets have no actions
+definePlugin({type: 'assets', name: 'Invalid', icons: {file: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}, actions: {}});
+// @ts-expect-error icons name their license
+definePlugin({type: 'assets', name: 'Invalid', icons: {file: './icons.json'}});
 // @ts-expect-error unsupported prompt kind
-definePlugin({name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
+definePlugin({type: 'feature', name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
 void [name, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
-const notes = definePlugin({name:'Notes',permissions:{read:{description:'Read'},write:{description:'Write'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
+const notes = definePlugin({type:'feature',name:'Notes',permissions:{read:{description:'Read'},write:{description:'Write'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
 const result:Promise<string> = client.action('create',{title:'Hello'});
@@ -90,7 +94,7 @@ client.query('missing');
 // @ts-expect-error wrong input type
 client.action('create',{title:123});
 // @ts-expect-error unknown permission
-definePlugin({name:'Bad',queries:{list:{permission:'undeclared',output:z.string()}}});
+definePlugin({type:'feature',name:'Bad',queries:{list:{permission:'undeclared',output:z.string()}}});
 // @ts-expect-error all declared handlers must be implemented
 defineServer(notes,{queries:{},actions:{}});
 void [result,list];
@@ -111,7 +115,7 @@ import {useOnboarding} from '@texivora/plugin-sdk-react';
 import {OnboardingInspector} from '@texivora/plugin-sdk-devtools-react';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const controller = createOnboarding({name:'External'}, {resolve:async()=>({}),submit:async()=>{}});
+const controller = createOnboarding({type:'feature',name:'External'}, {resolve:async()=>({}),submit:async()=>{}});
 const inspector = createInspector(controller);
 function Consumer() {
  const snapshot=useOnboarding(controller);
@@ -120,7 +124,7 @@ function Consumer() {
 const html = renderToStaticMarkup(createElement(Consumer));
 if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
 inspector.dispose();controller.dispose();
-const contract=definePlugin({name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
+const contract=definePlugin({type:'feature',name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
 const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};
 const client=createClient(contract,request=>server.execute(request,host));

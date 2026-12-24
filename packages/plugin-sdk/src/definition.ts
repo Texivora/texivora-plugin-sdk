@@ -1,7 +1,3 @@
-import type { CapabilityContract } from './capability.js';
-import { assertContract } from './capability.js';
-import { assertContributions, type Contributions } from './contributions.js';
-import { AuthoredIdentityError } from './errors/authored-identity.js';
 import { InvalidOrderError } from './errors/invalid-order.js';
 
 export interface Ordered {
@@ -44,26 +40,6 @@ export interface Step extends Ordered {
 export type Onboarding =
   | { mode: 'form'; prompts: Readonly<Record<string, Prompt>> }
   | { mode: 'steps'; steps: Readonly<Record<string, Step>> };
-
-export interface Plugin extends CapabilityContract {
-  name: string;
-  onboarding?: Onboarding;
-  contributions?: Contributions;
-}
-
-/** Preserve inference without assigning a registry identity. */
-export function definePlugin<const T extends Plugin>(
-  plugin: T & { id?: never },
-) {
-  if ('id' in plugin) {
-    throw new AuthoredIdentityError();
-  }
-
-  assertContract(plugin);
-  assertContributions(plugin.contributions);
-
-  return plugin;
-}
 
 /** Declaration positions fill unspecified orders; ties retain declaration order. */
 export function ordered<T extends Ordered>(items: Readonly<Record<string, T>>) {

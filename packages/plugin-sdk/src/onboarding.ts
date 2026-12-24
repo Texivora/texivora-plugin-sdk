@@ -3,7 +3,6 @@ import {
   matches,
   type Option,
   ordered,
-  type Plugin,
   type Prompt,
   type Step,
 } from './definition.js';
@@ -16,6 +15,7 @@ import { ResolutionFailedError } from './errors/resolution-failed.js';
 import { SetupFailedError } from './errors/setup-failed.js';
 import { SourceCycleError } from './errors/source-cycle.js';
 import { UnknownPromptError } from './errors/unknown-prompt.js';
+import type { Plugin } from './plugin.js';
 
 export interface Host {
   resolve(
@@ -81,7 +81,7 @@ function createAnswer() {
   };
 }
 
-export function createOnboarding(plugin: Plugin, host: Host) {
+export function createOnboarding(plugin: Plugin<'feature'>, host: Host) {
   const definition = structuredClone(plugin.onboarding);
   const steps: Readonly<Record<string, Step>> = !definition
     ? {}

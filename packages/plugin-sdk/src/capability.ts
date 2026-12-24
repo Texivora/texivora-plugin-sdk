@@ -2,8 +2,6 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidOutputError } from './errors/invalid-output.js';
-import { InvalidPropertyError } from './errors/invalid-property.js';
-import { InvalidSchemaError } from './errors/invalid-schema.js';
 
 export const permissionSchema = z.enum(['read', 'write']);
 
@@ -24,28 +22,6 @@ export interface CapabilityContract {
   permissions?: Readonly<Partial<Record<Permission, PermissionDefinition>>>;
   queries?: Readonly<Record<string, Capability>>;
   actions?: Readonly<Record<string, Capability>>;
-}
-
-export function assertContract(contract: CapabilityContract) {
-  for (const capabilities of [contract.queries, contract.actions]) {
-    for (const capability of Object.values(capabilities ?? {})) {
-      InvalidPropertyError.invariant(
-        permissionSchema.safeParse(capability.permission).success,
-        { property: 'permission' },
-      );
-
-      for (const schema of [
-        capability.output,
-        ...(capability.input ? [capability.input] : []),
-      ]) {
-        InvalidSchemaError.invariant(
-          schema?.['~standard']?.version === 1 &&
-            typeof schema['~standard'].validate === 'function',
-          () => {},
-        );
-      }
-    }
-  }
 }
 
 export type CapabilityMap<P, K extends 'queries' | 'actions'> =

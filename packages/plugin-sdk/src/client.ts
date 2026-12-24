@@ -3,8 +3,8 @@ import type {
   CapabilityOutput,
   ClientArgs,
 } from './capability.js';
-import type { Plugin } from './definition.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
+import type { Plugin } from './plugin.js';
 import type { CapabilityRequest } from './server.js';
 
 /** A transport must return the validated result of defineServer.execute. */
@@ -12,7 +12,7 @@ export type CapabilityTransport = (
   request: CapabilityRequest,
 ) => Promise<unknown>;
 
-export function createClient<const P extends Plugin>(
+export function createClient<const P extends Plugin<'feature'>>(
   plugin: P,
   transport: CapabilityTransport,
 ) {

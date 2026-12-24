@@ -15,6 +15,7 @@ function host(): Host {
 }
 
 const plugin = definePlugin({
+  type: 'feature',
   name: 'Notes',
   onboarding: {
     mode: 'steps',
@@ -75,7 +76,10 @@ describe('onboarding', () => {
           finish = resolve;
         }),
     );
-    const controller = createOnboarding({ name: 'Empty' }, runtime);
+    const controller = createOnboarding(
+      { type: 'feature', name: 'Empty' },
+      runtime,
+    );
     const pending = controller.submit();
     await Promise.resolve();
     await expect(controller.submit()).rejects.toThrow('editable');
@@ -124,7 +128,7 @@ describe('onboarding', () => {
 
   it('supports no prompts and submits only visible answers', async () => {
     const runtime = host();
-    const empty = createOnboarding({ name: 'Empty' }, runtime);
+    const empty = createOnboarding({ type: 'feature', name: 'Empty' }, runtime);
     expect(empty.getSnapshot().steps).toEqual([]);
     await empty.submit();
     expect(runtime.submit).toHaveBeenCalledWith({});

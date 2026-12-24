@@ -5,6 +5,7 @@ import { createInspector } from '../src/index.js';
 it('redacts sensitive values before retaining bounded history and detaches', async () => {
   const controller = createOnboarding(
     {
+      type: 'feature',
       name: 'Private',
       onboarding: {
         mode: 'form',

@@ -48,7 +48,7 @@ it('raises specific definition and onboarding failures at their boundaries', asy
     definePlugin({ name: 'Invalid', id: 'authored' } as never),
   ).toThrow(AuthoredIdentityError);
   const controller = createOnboarding(
-    { name: 'Empty' },
+    { type: 'feature', name: 'Empty' },
     {
       resolve: async () => ({}),
       submit: async () => {

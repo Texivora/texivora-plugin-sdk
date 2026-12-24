@@ -11,10 +11,11 @@ import {
 
 const note = z.object({ id: z.string(), title: z.string() });
 const notes = definePlugin({
+  type: 'feature',
   name: 'Notes',
   permissions: {
     read: { description: 'Read notes' },
-    create: { description: 'Create notes' },
+    write: { description: 'Create notes' },
   },
   queries: {
     list: { permission: 'read', output: z.array(note) },
@@ -191,6 +192,7 @@ describe('capability execution', () => {
       },
     };
     const contract = definePlugin({
+      type: 'feature',
       name: 'Transforms',
       permissions: { write: { description: 'Run' } },
       actions: {
@@ -219,7 +221,7 @@ describe('capability execution', () => {
       defineServer(notes, { queries: {}, actions: {} } as never),
     ).toThrow('exactly');
     expect(() =>
-      defineServer({ name: 'Empty' }, {
+      defineServer({ type: 'feature', name: 'Empty' }, {
         queries: { unexpected: () => '' },
         actions: {},
       } as never),
@@ -263,6 +265,7 @@ function typeContracts() {
   // @ts-expect-error no-input query does not accept arguments
   client.query('list', {});
   definePlugin({
+    type: 'feature',
     name: 'Bad',
     permissions: { read: { description: 'Read' } },
     queries: {
@@ -276,11 +279,12 @@ function typeContracts() {
   // @ts-expect-error missing handlers
   defineServer(notes, { queries: {}, actions: {} });
   defineServer(
-    { name: 'Empty' },
+    { type: 'feature', name: 'Empty' },
     // @ts-expect-error no queries were declared
     { queries: { extra: () => '' }, actions: {} },
   );
   const transformed = definePlugin({
+    type: 'feature',
     name: 'Lengths',
     permissions: { read: { description: 'Read' } },
     queries: {

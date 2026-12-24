@@ -72,7 +72,7 @@ function createExample(mode: 'form' | 'steps') {
           ),
         };
   const controller = createOnboarding(
-    definePlugin({ name: 'Notes', onboarding }),
+    definePlugin({ type: 'feature', name: 'Notes', onboarding }),
     {
       async resolve() {
         await new Promise((resolve) => setTimeout(resolve, 250));
