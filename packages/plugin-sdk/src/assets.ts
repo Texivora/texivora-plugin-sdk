@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { pluginNameSchema } from './plugin-name.js';
+import { pluginBaseSchema } from './plugin-base.js';
 
 /**
  * Where a JSON file is, as an import specifier: `./icons.json` in the plugin's
@@ -42,7 +42,7 @@ const icons = z.strictObject({
 
 const kinds = { icons: icons.optional() };
 
-export const assetsPluginSchema = pluginNameSchema
+export const assetsPluginSchema = pluginBaseSchema
   .extend({ type: z.literal('assets'), ...kinds })
   .refine((plugin) =>
     Object.keys(kinds).some(

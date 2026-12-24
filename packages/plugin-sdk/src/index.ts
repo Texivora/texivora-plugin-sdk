@@ -1,3 +1,12 @@
+export type {
+  AboutFields,
+  AboutSection,
+  Fact,
+  FactsSection,
+  GalleryItem,
+  GallerySection,
+  TextSection,
+} from './about.js';
 export type { AssetsFields, IconAssets } from './assets.js';
 export type {
   Capability,
@@ -8,6 +17,7 @@ export type {
 export { permissionSchema } from './capability.js';
 export * from './client.js';
 export * from './definition.js';
+export * from './describe.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
@@ -33,9 +43,9 @@ export type { FeatureFields } from './feature.js';
 export * from './onboarding.js';
 export type {
   Plugin,
-  PluginBase,
   PluginType,
   PluginTypes,
 } from './plugin.js';
 export { definePlugin, pluginSchema } from './plugin.js';
+export type { PluginBase } from './plugin-base.js';
 export * from './server.js';

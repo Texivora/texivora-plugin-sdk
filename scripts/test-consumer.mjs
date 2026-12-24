@@ -65,12 +65,15 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { definePlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError } from '@texivora/plugin-sdk';
+  `import { definePlugin, describePlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError } from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import { useOnboarding } from '@texivora/plugin-sdk-react';
+import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
 import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
 const plugin = definePlugin({type: 'feature', name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
+void describePlugin(plugin).category;
+// @ts-expect-error every type of section needs a component
+createPluginRenderer({text:()=>null});
 const name: 'External' = plugin.name;
 // @ts-expect-error registry identity is not author-provided
 definePlugin({type: 'feature', name: 'Invalid', id: 'manual'});
@@ -108,10 +111,10 @@ void [code,familyMatch,SetupFailedError];
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {createOnboarding,definePlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
+  `import {createOnboarding,definePlugin,describePlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-sdk-devtools';
-import {useOnboarding} from '@texivora/plugin-sdk-react';
+import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
 import {OnboardingInspector} from '@texivora/plugin-sdk-devtools-react';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -124,6 +127,9 @@ function Consumer() {
 const html = renderToStaticMarkup(createElement(Consumer));
 if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
 inspector.dispose();controller.dispose();
+const {PluginPage}=createPluginRenderer({text:()=>null,gallery:()=>null,facts:({section})=>createElement('p',null,section.items[0]?.value)});
+const shapes=describePlugin(definePlugin({type:'assets',name:'Shapes',about:{description:'Shapes.'},icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}));
+if(renderToStaticMarkup(createElement(PluginPage,{plugin:shapes}))!=='<p>MIT</p>') throw new Error('Packed plugin renderer failed');
 const contract=definePlugin({type:'feature',name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
 const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};

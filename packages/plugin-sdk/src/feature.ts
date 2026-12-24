@@ -2,7 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
 import type { Condition, Onboarding } from './definition.js';
-import { pluginNameSchema } from './plugin-name.js';
+import { pluginBaseSchema } from './plugin-base.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
@@ -65,7 +65,7 @@ const step = onboardingItemSchema.extend({
   prompts,
 });
 
-export const featurePluginSchema = pluginNameSchema.extend({
+const featureSchema = pluginBaseSchema.extend({
   type: z.literal('feature'),
   permissions: z
     .strictObject({ read: permission.optional(), write: permission.optional() })
@@ -82,3 +82,18 @@ export const featurePluginSchema = pluginNameSchema.extend({
     ])
     .optional(),
 });
+
+export const featurePluginSchema = featureSchema.superRefine(
+  ({ about }, context) => {
+    const index =
+      about?.sections?.findIndex(({ type }) => type === 'gallery') ?? -1;
+
+    // A feature has no icons of its own to show.
+    if (index >= 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['about', 'sections', index, 'type'],
+      });
+    }
+  },
+);

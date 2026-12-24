@@ -2,7 +2,7 @@
 
 ## Define a plugin
 
-`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. The type is a general category, which decides the other fields:
+`definePlugin` takes one plugin. Every plugin has a `type` and a `name`, and can say more [about itself](#present-a-plugin). The type is a general category, which decides the other fields:
 
 | `type`    | What it adds                                         | Fields                                            |
 | --------- | ---------------------------------------------------- | ------------------------------------------------- |
@@ -14,12 +14,65 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - A `name` has 1 to 100 characters after trimming.
 - An `assets` plugin has at least one kind of asset.
 - The format and length of the icon file's path, the license's name and its address follow the rules under [Assets](#assets).
+- An `about` follows the rules under [Present a plugin](#present-a-plugin), and its sections have no extra fields.
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
 A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.permission`, and never includes its value. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
 To check a plugin from elsewhere, use `pluginSchema.safeParse(plugin)`. `Plugin` is the type of any plugin, and `Plugin<'feature'>` of one category.
+
+## Present a plugin
+
+A plugin describes itself with `about`. It holds content only: an application decides what it looks like, so there is no markup, style or component in it.
+
+```ts
+import { definePlugin, describePlugin } from '@texivora/plugin-sdk';
+
+const shapes = definePlugin({
+  type: 'assets',
+  name: 'Shapes',
+  about: {
+    description: 'Simple shapes for diagrams.',
+    category: 'Icons',
+    sections: [
+      {
+        type: 'gallery',
+        title: 'Some of its icons',
+        items: [{ icon: 'circle' }, { icon: 'x', label: 'Cross' }],
+      },
+      { type: 'text', text: 'Every shape is one line thick.' },
+    ],
+  },
+  icons: {
+    file: './icons.json',
+    license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+  },
+});
+
+const description = describePlugin(shapes);
+```
+
+`about` is optional. In it, only `description` is required, with 1 to 300 characters. `category` is what people look for the plugin as, with 1 to 40 characters. `sections` is what the plugin's own page shows, in order, with at most 20 sections. Each has a `type` and an optional `title` of 1 to 100 characters:
+
+| `type`    | What it shows                  | Fields                                                                                                                   |
+| --------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `text`    | A paragraph                    | `text`, 1 to 2000 characters                                                                                             |
+| `gallery` | Some of the plugin's own icons | 1 to 50 `items`, each an `icon` name and an optional `label`, 1 to 100 characters each                                   |
+| `facts`   | Short facts, each with a label | 1 to 50 `items`, each a `label` of 1 to 100 characters, a `value` of 1 to 500 and an optional https `url` of at most 500 |
+
+Lengths are counted after trimming. An icon can be in a gallery once, and a label in a list of facts once. A `feature` has no icons, so it can't have a `gallery`. The SDK does not read the icon file, so it can't tell whether an icon exists; the application decides what to show for one that doesn't.
+
+`describePlugin(plugin)` returns everything there is to show about a plugin of any type, as plain data that a server can send to a browser:
+
+- `type`, `name` and `description`, which is empty without an `about`.
+- `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
+- `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature that describes its `permissions` gets one `facts` section, titled `What it can do`, with each description. Authors don't repeat these.
+- `preview`: the first gallery, to show where there is little room. It is left out when there is none.
+
+Gallery items always have a `label` here, which is the icon's name unless the author gave one. Pass `describePlugin(plugin, { licenseUrl })` to link to a copy of the license that the application serves.
+
+To draw the result with React, use `createPluginRenderer` from `@texivora/plugin-sdk-react`.
 
 ## Assets
 
