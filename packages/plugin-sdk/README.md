@@ -9,12 +9,13 @@
 | `assets`  | Content for the builder. It is data and runs no code | `icons`                                           |
 | `feature` | Something an application can do                      | `permissions`, `queries`, `actions`, `onboarding` |
 
-A field the type does not have, or a value of the wrong type, is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
+A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
 - A `name` has 1 to 100 characters after trimming.
 - An `assets` plugin has at least one kind of asset.
-- The file path and license follow the rules under [Assets](#assets).
+- The format and length of the icon file's path, the license's name and its address follow the rules under [Assets](#assets).
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
+- A condition inside `all` or `any` has no extra fields.
 
 A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.permission`, and never includes its value. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
@@ -77,7 +78,7 @@ const server = defineServer(notes, {
 
 Handlers infer validated input types and the output schema's input type. Both query and action handler maps must be supplied, including empty maps. Missing or extra handlers are rejected at binding time; unsupported permissions and invalid validators are rejected when defining or binding a plugin. Output validation produces the final result type. Input and output schema validation may be asynchronous; keep schema transformations free of side effects.
 
-The server's `execute(request, host)` accepts an unknown wire request. A trusted host provides execution ID, actor and application/installation scope, plus an authorization callback that must return exactly true. Every request for a known capability calls it before validating input or running the handler. Malformed requests and unknown capabilities are refused without calling it. That callback must enforce authenticated identity, enabled installation state, current scope, revocation and the requested permission. Context is never taken from request properties. This library supplies a boundary, not the platform's authorization policy or persistence implementation.
+The server's `execute(request, host)` accepts an unknown wire request. A trusted host provides execution ID, actor and application/installation scope, plus an authorization callback that must return exactly true. `execute` refuses malformed requests and unknown capabilities, then copies the host's context with `structuredClone`, and only then calls the callback. Input validation and the handler come after it. A context that can't be copied is refused as a denied permission, without calling the callback. That callback must enforce authenticated identity, enabled installation state, current scope, revocation and the requested permission. Context is never taken from request properties. This library supplies a boundary, not the platform's authorization policy or persistence implementation.
 
 `createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
 
