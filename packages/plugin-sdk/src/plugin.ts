@@ -1,9 +1,16 @@
 import { z } from 'zod';
-import { type AssetsFields, assetsPluginSchema } from './assets.js';
+import {
+  type AssetPlugin,
+  type AssetsFields,
+  assetsPluginSchema,
+} from './assets.js';
 import { AuthoredIdentityError } from './errors/authored-identity.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
-import { type FeatureFields, featurePluginSchema } from './feature.js';
-import type { PluginBase } from './plugin-base.js';
+import {
+  type FeatureFields,
+  type FeaturePlugin,
+  featurePluginSchema,
+} from './feature.js';
 import type { Strict } from './strict.js';
 
 /**
@@ -21,8 +28,25 @@ export type PluginType = keyof PluginTypes;
 
 /** A plugin of any type, or of the types named. */
 export type Plugin<Type extends PluginType = PluginType> = {
-  [Key in Type]: PluginBase & { type: Key } & PluginTypes[Key];
+  assets: AssetPlugin;
+  feature: FeaturePlugin;
 }[Type];
+
+/**
+ * What `definePlugin` returns for `T`: the plugin type it names, with exactly
+ * the fields it was defined with.
+ */
+export type DefinedPlugin<T extends Plugin> = T extends { type: 'assets' }
+  ? {
+      [Key in keyof T as Extract<Key, keyof AssetsFields>]: T[Key];
+    } extends infer Assets extends AssetsFields
+    ? AssetPlugin<Assets>
+    : never
+  : {
+        [Key in keyof T as Extract<Key, keyof FeatureFields>]: T[Key];
+      } extends infer Feature extends FeatureFields
+    ? FeaturePlugin<Feature>
+    : never;
 
 /** Checks a plugin from elsewhere. It refuses fields its type does not have. */
 export const pluginSchema = z.discriminatedUnion('type', [
@@ -54,12 +78,13 @@ export function assertPlugin(plugin: unknown) {
 
 /**
  * Defines a plugin of one type. Its fields are checked against that type, by
- * TypeScript and again when it runs, and their exact types are kept.
+ * TypeScript and again when it runs. The result is an `AssetPlugin` or a
+ * `FeaturePlugin` that keeps the exact types of what it adds.
  */
 export function definePlugin<const T extends Plugin>(
   plugin: T & Strict<T, Plugin<T['type']>>,
-): T {
+): DefinedPlugin<T> {
   assertPlugin(plugin);
 
-  return plugin;
+  return plugin as unknown as DefinedPlugin<T>;
 }

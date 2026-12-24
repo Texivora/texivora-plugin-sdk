@@ -1,6 +1,12 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
-import { definePlugin, InvalidPluginError, type Plugin } from '../src/index.js';
+import {
+  type AssetPlugin,
+  definePlugin,
+  type FeaturePlugin,
+  InvalidPluginError,
+  type Plugin,
+} from '../src/index.js';
 
 const license = { name: 'ISC', url: 'https://example.com/license' };
 const icons = { file: './icons.json', license };
@@ -150,7 +156,24 @@ function typeContracts() {
   const type: 'feature' = notes.type;
   const permission: 'read' = notes.queries.list.permission;
 
-  return [type, permission];
+  // Each has the type of its kind, with what it was defined with.
+  const feature: FeaturePlugin<{
+    readonly queries: {
+      readonly list: {
+        readonly permission: 'read';
+        readonly output: z.ZodString;
+      };
+    };
+  }> = notes;
+  const assets: AssetPlugin<{ icons: typeof icons }> = definePlugin({
+    type: 'assets',
+    name: 'Shapes',
+    icons,
+  });
+  // @ts-expect-error it has no actions
+  notes.actions;
+
+  return [type, permission, feature, assets];
 }
 
 void typeContracts;

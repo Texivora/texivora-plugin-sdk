@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { packageFile } from './package-file.js';
-import { pluginBaseSchema } from './plugin-base.js';
+import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
 
 /** Icons, as an Iconify JSON set. */
 export interface IconAssets {
@@ -19,6 +19,10 @@ export interface IconAssets {
 export interface AssetsFields {
   icons?: IconAssets;
 }
+
+/** A plugin that brings `Assets`: any, or exactly those it was defined with. */
+export type AssetPlugin<Assets extends AssetsFields = AssetsFields> =
+  PluginBase & { type: 'assets' } & Assets;
 
 const icons = z.strictObject({
   file: packageFile(/\.json$/i),

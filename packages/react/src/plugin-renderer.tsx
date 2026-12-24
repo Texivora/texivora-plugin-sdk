@@ -1,4 +1,8 @@
-import type { DescribedSection, PluginDescription } from '@texivora/plugin-sdk';
+import type {
+  DescribedSection,
+  DescribedSource,
+  PluginDescription,
+} from '@texivora/plugin-sdk';
 import type { ComponentType } from 'react';
 
 type SectionType = DescribedSection['type'];
@@ -14,6 +18,14 @@ export interface PluginSectionProps<
   preview: boolean;
 }
 
+/** What a component gets to draw a link to one of a plugin's sources. */
+export interface PluginSourceProps<
+  Described extends PluginDescription = PluginDescription,
+> {
+  source: DescribedSource;
+  plugin: Described;
+}
+
 /** The application's component for each type of section. */
 export type PluginSectionComponents<
   Described extends PluginDescription = PluginDescription,
@@ -21,14 +33,22 @@ export type PluginSectionComponents<
   [Type in SectionType]: ComponentType<PluginSectionProps<Type, Described>>;
 };
 
+/** The application's component for each part of a plugin. */
+export type PluginComponents<
+  Described extends PluginDescription = PluginDescription,
+> = PluginSectionComponents<Described> & {
+  source: ComponentType<PluginSourceProps<Described>>;
+};
+
 /**
  * Creates the components that show any plugin, drawn with the application's
- * own. `PluginPage` shows every section, and `PluginPreview` the one to show
- * where there is little room. Call it once, outside a component.
+ * own. `PluginPage` shows every section, `PluginPreview` the one to show where
+ * there is little room, and `PluginSources` a link to each of its sources.
+ * Call it once, outside a component.
  */
 export function createPluginRenderer<
   Described extends PluginDescription = PluginDescription,
->(components: PluginSectionComponents<Described>) {
+>({ source: Source, ...components }: PluginComponents<Described>) {
   function PluginSection({
     section,
     ...props
@@ -65,5 +85,11 @@ export function createPluginRenderer<
     ) : null;
   }
 
-  return { PluginPage, PluginPreview };
+  function PluginSources({ plugin }: { plugin: Described }) {
+    return plugin.sources.map((source) => (
+      <Source key={source.id} source={source} plugin={plugin} />
+    ));
+  }
+
+  return { PluginPage, PluginPreview, PluginSources };
 }

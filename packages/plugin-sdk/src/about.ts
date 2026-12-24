@@ -39,6 +39,19 @@ export interface FactsSection extends SectionBase {
 
 export type AboutSection = TextSection | GallerySection | FactsSection;
 
+/** A place that has more about a plugin, such as its website. */
+export interface AboutSource {
+  /** What people see, such as `GitHub`. */
+  label: string;
+  /** Where it is, as an https address. */
+  url: string;
+  /**
+   * The import specifier of its icon, an SVG, PNG or WebP image. A host shows
+   * it as an image, so nothing in it can run.
+   */
+  icon?: string;
+}
+
 /** What a plugin says about itself: content only, never markup or styles. */
 export interface AboutFields {
   /** One sentence on what it is for. */
@@ -50,8 +63,8 @@ export interface AboutFields {
    * shows it as an image, so nothing in it can run.
    */
   icon?: string;
-  /** Where the source of what it brings is, as an https address. */
-  source?: string;
+  /** Where what it brings comes from, by a name of your own, in order. */
+  sources?: Readonly<Record<string, AboutSource>>;
   /** What its own page shows, in order. */
   sections?: readonly AboutSection[];
 }
@@ -75,6 +88,7 @@ function itemList<Item extends z.ZodType>(
     );
 }
 
+const imageFile = packageFile(/\.(?:svg|png|webp)$/i);
 const httpsUrl = z.url({ protocol: /^https$/ }).max(500);
 
 const sectionBaseSchema = z.strictObject({ title: text(100).optional() });
@@ -101,10 +115,24 @@ const sectionSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+/** Starts with a letter, because an object moves numbers to its front. */
+const sourceName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/i);
+
+const sourcesSchema = z
+  .record(
+    sourceName,
+    z.strictObject({
+      label: text(40),
+      url: httpsUrl,
+      icon: imageFile.optional(),
+    }),
+  )
+  .refine((sources) => Object.keys(sources).length <= 10);
+
 export const aboutSchema = z.strictObject({
   description: text(300),
   category: text(40).optional(),
-  icon: packageFile(/\.(?:svg|png|webp)$/i).optional(),
-  source: httpsUrl.optional(),
+  icon: imageFile.optional(),
+  sources: sourcesSchema.optional(),
   sections: z.array(sectionSchema).max(20).optional(),
 });

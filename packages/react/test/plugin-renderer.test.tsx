@@ -11,27 +11,29 @@ interface HostPlugin extends PluginDescription {
   drawings: Record<string, string>;
 }
 
-const { PluginPage, PluginPreview } = createPluginRenderer<HostPlugin>({
-  text: ({ section }) => <p>{section.text}</p>,
-  gallery: ({ section, plugin, preview }) => (
-    <ul data-preview={preview}>
-      {section.items.map(({ icon, label }) => (
-        <li key={icon}>
-          {label}: {plugin.drawings[icon]}
-        </li>
-      ))}
-    </ul>
-  ),
-  facts: ({ section }) => (
-    <dl>
-      {section.items.map(({ label, value }) => (
-        <div key={label}>
-          {label}: {value}
-        </div>
-      ))}
-    </dl>
-  ),
-});
+const { PluginPage, PluginPreview, PluginSources } =
+  createPluginRenderer<HostPlugin>({
+    text: ({ section }) => <p>{section.text}</p>,
+    gallery: ({ section, plugin, preview }) => (
+      <ul data-preview={preview}>
+        {section.items.map(({ icon, label }) => (
+          <li key={icon}>
+            {label}: {plugin.drawings[icon]}
+          </li>
+        ))}
+      </ul>
+    ),
+    facts: ({ section }) => (
+      <dl>
+        {section.items.map(({ label, value }) => (
+          <div key={label}>
+            {label}: {value}
+          </div>
+        ))}
+      </dl>
+    ),
+    source: ({ source }) => <a href={source.url}>{source.label}</a>,
+  });
 
 const plugin: HostPlugin = {
   ...describePlugin({
@@ -39,6 +41,10 @@ const plugin: HostPlugin = {
     name: 'Shapes',
     about: {
       description: 'Shapes.',
+      sources: {
+        website: { label: 'Website', url: 'https://example.com' },
+        code: { label: 'GitHub', url: 'https://example.com/code' },
+      },
       sections: [
         { type: 'text', text: 'Draw with them.' },
         { type: 'gallery', items: [{ icon: 'circle' }] },
@@ -65,6 +71,14 @@ it('draws only the preview where there is little room', () => {
 
   expect(container.innerHTML).toBe(
     '<ul data-preview="true"><li>circle: O</li></ul>',
+  );
+});
+
+it('links to every source in order', () => {
+  const { container } = render(<PluginSources plugin={plugin} />);
+
+  expect(container.innerHTML).toBe(
+    '<a href="https://example.com">Website</a><a href="https://example.com/code">GitHub</a>',
   );
 });
 

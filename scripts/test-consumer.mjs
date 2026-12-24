@@ -65,7 +65,7 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { definePlugin, describePlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError } from '@texivora/plugin-sdk';
+  `import { definePlugin, describePlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
@@ -74,7 +74,7 @@ const plugin = definePlugin({type: 'feature', name: 'External', onboarding: {mod
 void describePlugin(plugin).category;
 // @ts-expect-error every type of section needs a component
 createPluginRenderer({text:()=>null});
-const name: 'External' = plugin.name;
+const external: FeaturePlugin<{onboarding: {readonly mode: 'form'; readonly prompts: {readonly title: {readonly type: 'text'; readonly label: 'Title'}}}}> = plugin;
 // @ts-expect-error registry identity is not author-provided
 definePlugin({type: 'feature', name: 'Invalid', id: 'manual'});
 definePlugin({type: 'assets', name: 'Icons', icons: {file: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}});
@@ -86,7 +86,7 @@ definePlugin({type: 'assets', name: 'Invalid', icons: {file: './icons.json', lic
 definePlugin({type: 'assets', name: 'Invalid', icons: {file: './icons.json'}});
 // @ts-expect-error unsupported prompt kind
 definePlugin({type: 'feature', name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
-void [name, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
+void [external, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
 const notes = definePlugin({type:'feature',name:'Notes',permissions:{read:{description:'Read'},write:{description:'Write'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
@@ -127,9 +127,10 @@ function Consumer() {
 const html = renderToStaticMarkup(createElement(Consumer));
 if(!html.includes('Onboarding inspector')) throw new Error('External React render failed');
 inspector.dispose();controller.dispose();
-const {PluginPage}=createPluginRenderer({text:()=>null,gallery:()=>null,facts:({section})=>createElement('p',null,section.items[0]?.value)});
-const shapes=describePlugin(definePlugin({type:'assets',name:'Shapes',about:{description:'Shapes.'},icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}));
+const {PluginPage,PluginSources}=createPluginRenderer({text:()=>null,gallery:()=>null,facts:({section})=>createElement('p',null,section.items[0]?.value),source:({source})=>createElement('a',{href:source.url},source.label)});
+const shapes=describePlugin(definePlugin({type:'assets',name:'Shapes',about:{description:'Shapes.',sources:{website:{label:'Website',url:'https://example.com'}}},icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}));
 if(renderToStaticMarkup(createElement(PluginPage,{plugin:shapes}))!=='<p>MIT</p>') throw new Error('Packed plugin renderer failed');
+if(renderToStaticMarkup(createElement(PluginSources,{plugin:shapes}))!=='<a href="https://example.com">Website</a>') throw new Error('Packed plugin sources failed');
 const contract=definePlugin({type:'feature',name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
 const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};

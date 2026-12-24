@@ -20,7 +20,9 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 
 A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.permission`, and never includes its value. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
-To check a plugin from elsewhere, use `pluginSchema.safeParse(plugin)`. `Plugin` is the type of any plugin, and `Plugin<'feature'>` of one category.
+To check a plugin from elsewhere, use `pluginSchema.safeParse(plugin)`.
+
+`definePlugin` returns an `AssetPlugin` or a `FeaturePlugin`, after the plugin's `type`. Its type argument holds exactly what this plugin adds, so your editor shows `AssetPlugin<{ readonly icons: … }>` and a client knows the names of a feature's queries. Its `name` and `about` have their general types. Use `AssetPlugin` or `FeaturePlugin` alone for any plugin of that type, and `Plugin` for one of either.
 
 ## Present a plugin
 
@@ -36,7 +38,14 @@ const shapes = definePlugin({
     description: 'Simple shapes for diagrams.',
     category: 'Icons',
     icon: './icon.svg',
-    source: 'https://example.com/shapes',
+    sources: {
+      website: { label: 'Website', url: 'https://example.com/shapes' },
+      github: {
+        label: 'GitHub',
+        url: 'https://github.com/example/shapes',
+        icon: './github.svg',
+      },
+    },
     sections: [
       {
         type: 'gallery',
@@ -59,7 +68,10 @@ const description = describePlugin(shapes);
 
 - `category` is what people look for the plugin as, with 1 to 40 characters.
 - `icon` is the plugin's own icon: the import specifier of an SVG, PNG or WebP file, such as `./icon.svg`. It follows the same path rules as [`icons.file`](#assets).
-- `source` is where the source of what the plugin brings is, such as its repository. It is an https address of at most 500 characters.
+- `sources` are places that have more about the plugin, such as its website and its repository, in the order to show them. It is an object of at most 10, and its keys are names of your own. A name has 1 to 40 characters: letters from `a` to `z` in either case, digits and hyphens, starting with a letter. Each source has:
+  - `label`, what people see, with 1 to 40 characters.
+  - `url`, an https address of at most 500 characters.
+  - `icon`, optional: the import specifier of an image, with the same rules as the plugin's own `icon`.
 - `sections` is what the plugin's own page shows, in order, with at most 20 sections.
 
 Each section has a `type` and an optional `title` of 1 to 100 characters:
@@ -70,13 +82,13 @@ Each section has a `type` and an optional `title` of 1 to 100 characters:
 | `gallery` | Some of the plugin's own icons | 1 to 50 `items`, each an `icon` name and an optional `label`, 1 to 100 characters each                                   |
 | `facts`   | Short facts, each with a label | 1 to 50 `items`, each a `label` of 1 to 100 characters, a `value` of 1 to 500 and an optional https `url` of at most 500 |
 
-Lengths are counted after trimming. An icon can be in a gallery once, and a label in a list of facts once. A `feature` can have its own `icon`, but only an `assets` plugin can have a `gallery`, which shows the icons it brings. The SDK does not read the icon file, so it can't tell whether an icon exists; the application decides what to show for one that doesn't.
+Lengths are counted after trimming. An icon can be in a gallery once, and a label in a list of facts once. A `feature` can have its own `icon`, but only an `assets` plugin can have a `gallery`, which shows the icons it brings. The SDK does not read the set of icons, so it can't tell whether an icon exists; the application decides what to show for one that doesn't.
 
 `describePlugin(plugin)` returns everything there is to show about a plugin of any type, as plain data that a server can send to a browser:
 
 - `type`, `name` and `description`, which is empty without an `about`.
 - `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
-- `source`, when the plugin has one.
+- `sources`: a list with the `id`, `label` and `url` of each, where `id` is its key in `about.sources`. One that has an `icon` also gets an `iconUrl`, when you pass where you serve it. The list is empty without any.
 - `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
 - `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature that describes its `permissions` gets one `facts` section, titled `What it can do`, with each description. Authors don't repeat these.
 - `preview`: the first gallery, to show where there is little room. It is left out when there is none.
@@ -87,10 +99,11 @@ Gallery items always have a `label` here, which is the icon's name unless the au
 const description = describePlugin(shapes, {
   licenseUrl: '/plugins/shapes.license.txt',
   iconUrl: '/plugins/shapes.icon.svg',
+  sourceIconUrls: { github: '/plugins/shapes.github.svg' },
 });
 ```
 
-Without `licenseUrl`, the license links to `icons.license.url`. Without `iconUrl`, the description has no icon, because a browser can't load `about.icon` from the plugin's package. Show the icon with an `<img>`, never by adding an SVG's markup to the page, because the SDK does not check what is in the file.
+Without `licenseUrl`, the license links to `icons.license.url`. Without `iconUrl`, the description has no icon, because a browser can't load `about.icon` from the plugin's package. The same goes for a source that `sourceIconUrls` doesn't name. Show these icons with an `<img>`, never by adding an SVG's markup to the page, because the SDK does not check what is in the file.
 
 To draw the result with React, use `createPluginRenderer` from `@texivora/plugin-sdk-react`.
 
