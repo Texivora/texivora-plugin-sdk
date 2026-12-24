@@ -23,7 +23,14 @@ it('describes assets with what they say and what follows from them', () => {
     about: {
       description: 'Logos of companies.',
       icon: './icon.svg',
-      source: 'https://example.com/logos',
+      sources: {
+        website: { label: 'Website', url: 'https://example.com' },
+        code: {
+          label: 'GitHub',
+          url: 'https://example.com/logos',
+          icon: './github.svg',
+        },
+      },
       sections: [{ type: 'text', text: 'Hello' }, gallery],
     },
     icons: { ...icons, brands: true },
@@ -38,6 +45,8 @@ it('describes assets with what they say and what follows from them', () => {
   const description = describePlugin(plugin, {
     licenseUrl: '/plugins/logos.license.txt',
     iconUrl: '/plugins/logos.icon.svg',
+    // The website has no icon to serve.
+    sourceIconUrls: { code: '/github.svg', website: '/website.svg' },
   });
 
   expect(description).toEqual({
@@ -46,7 +55,15 @@ it('describes assets with what they say and what follows from them', () => {
     description: 'Logos of companies.',
     category: 'Icons',
     iconUrl: '/plugins/logos.icon.svg',
-    source: 'https://example.com/logos',
+    sources: [
+      { id: 'website', label: 'Website', url: 'https://example.com' },
+      {
+        id: 'code',
+        label: 'GitHub',
+        url: 'https://example.com/logos',
+        iconUrl: '/github.svg',
+      },
+    ],
     preview: described,
     sections: [
       { type: 'text', text: 'Hello' },
@@ -78,6 +95,7 @@ it('describes a plugin that says nothing about itself', () => {
     name: 'Shapes',
     description: '',
     category: 'Icons',
+    sources: [],
     sections: [
       {
         type: 'facts',
@@ -101,6 +119,7 @@ it('says what a feature may do, and never how', () => {
     name: 'Notes',
     description: 'Keeps notes.',
     category: 'Writing',
+    sources: [],
     sections: [
       {
         type: 'facts',
@@ -113,6 +132,7 @@ it('says what a feature may do, and never how', () => {
 
 it('refuses an about that is not only content', () => {
   const description = 'Shapes.';
+  const source = { label: 'Code', url: 'https://example.com' };
 
   for (const [about, property] of [
     [{}, 'about.description'],
@@ -121,7 +141,15 @@ it('refuses an about that is not only content', () => {
     [{ description, icon: '../icon.svg' }, 'about.icon'],
     [{ description, icon: 'https://example.com/icon.svg' }, 'about.icon'],
     [{ description, icon: './icon.html' }, 'about.icon'],
-    [{ description, source: 'javascript:alert(1)' }, 'about.source'],
+    [
+      { description, sources: { code: { ...source, url: 'javascript:0' } } },
+      'about.sources.code.url',
+    ],
+    [
+      { description, sources: { code: { ...source, icon: '<svg/>' } } },
+      'about.sources.code.icon',
+    ],
+    [{ description, sources: { '1': source } }, 'about.sources.1'],
     [
       { description, sections: [{ type: 'html', text: '' }] },
       'about.sections.0.type',

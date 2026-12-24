@@ -1,13 +1,14 @@
 export type {
   AboutFields,
   AboutSection,
+  AboutSource,
   Fact,
   FactsSection,
   GalleryItem,
   GallerySection,
   TextSection,
 } from './about.js';
-export type { AssetsFields, IconAssets } from './assets.js';
+export type { AssetPlugin, AssetsFields, IconAssets } from './assets.js';
 export type {
   Capability,
   CapabilityContract,
@@ -39,9 +40,10 @@ export { SourceCycleError } from './errors/source-cycle.js';
 export { UndeclaredPermissionError } from './errors/undeclared-permission.js';
 export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
-export type { FeatureFields } from './feature.js';
+export type { FeatureFields, FeaturePlugin } from './feature.js';
 export * from './onboarding.js';
 export type {
+  DefinedPlugin,
   Plugin,
   PluginType,
   PluginTypes,

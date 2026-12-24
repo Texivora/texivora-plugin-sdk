@@ -2,12 +2,16 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
 import type { Condition, Onboarding } from './definition.js';
-import { pluginBaseSchema } from './plugin-base.js';
+import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
   onboarding?: Onboarding;
 }
+
+/** A plugin that can do `Feature`: any, or exactly what it was defined with. */
+export type FeaturePlugin<Feature extends FeatureFields = FeatureFields> =
+  PluginBase & { type: 'feature' } & Feature;
 
 const standardSchema = z.custom<StandardSchemaV1>((value) => {
   const standard = (value as StandardSchemaV1 | undefined)?.['~standard'];

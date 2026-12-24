@@ -1,5 +1,6 @@
 import type {
   AboutSection,
+  AboutSource,
   Fact,
   FactsSection,
   GalleryItem,
@@ -21,6 +22,14 @@ export interface DescribedGallery extends GallerySection {
 
 export type DescribedSection = TextSection | DescribedGallery | FactsSection;
 
+/** A place that has more about a plugin, ready to link to. */
+export interface DescribedSource extends Omit<AboutSource, 'icon'> {
+  /** The name the plugin gives it. */
+  id: string;
+  /** Where the host serves its icon. */
+  iconUrl?: string;
+}
+
 /** Everything there is to show about a plugin, as plain data. */
 export interface PluginDescription {
   type: PluginType;
@@ -29,8 +38,8 @@ export interface PluginDescription {
   category: string;
   /** Where the host serves the plugin's own icon. */
   iconUrl?: string;
-  /** Where the source of what it brings is. */
-  source?: string;
+  /** Where what it brings comes from, in order. */
+  sources: readonly DescribedSource[];
   /** What to show of it where there is little room. */
   preview?: DescribedSection;
   /** What its own page shows, in order. */
@@ -42,6 +51,8 @@ export interface DescribeOptions {
   licenseUrl?: string;
   /** Where the host serves the plugin's own icon, if it has one. */
   iconUrl?: string;
+  /** Where the host serves the icons of its sources, by their names. */
+  sourceIconUrls?: Readonly<Record<string, string>>;
 }
 
 const permissionLabels: Record<Permission, string> = {
@@ -61,6 +72,22 @@ function describeSection(section: AboutSection): DescribedSection {
       label: item.label ?? item.icon,
     })),
   };
+}
+
+function describeSources(
+  sources: Readonly<Record<string, AboutSource>>,
+  { sourceIconUrls = {} }: DescribeOptions,
+) {
+  return Object.entries(sources).map(
+    ([id, { icon, label, url }]): DescribedSource => {
+      const iconUrl =
+        icon && Object.hasOwn(sourceIconUrls, id)
+          ? sourceIconUrls[id]
+          : undefined;
+
+      return { id, label, url, ...(iconUrl && { iconUrl }) };
+    },
+  );
 }
 
 function iconSections(
@@ -130,7 +157,7 @@ export function describePlugin(
 ): PluginDescription {
   const authored = (plugin.about?.sections ?? []).map(describeSection);
   const preview = authored.find((section) => section.type === 'gallery');
-  const { icon, source } = plugin.about ?? {};
+  const { icon, sources = {} } = plugin.about ?? {};
 
   return {
     type: plugin.type,
@@ -138,7 +165,7 @@ export function describePlugin(
     description: plugin.about?.description ?? '',
     category: plugin.about?.category ?? defaultCategory(plugin),
     ...(icon && options.iconUrl && { iconUrl: options.iconUrl }),
-    ...(source && { source }),
+    sources: describeSources(sources, options),
     ...(preview && { preview }),
     sections: [...authored, ...ownSections(plugin, options)],
   };
