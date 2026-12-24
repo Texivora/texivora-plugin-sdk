@@ -10,6 +10,7 @@ afterEach(cleanup);
 function createController() {
   return createOnboarding(
     {
+      type: 'feature',
       name: 'Notes',
       onboarding: {
         mode: 'form',

@@ -4,14 +4,14 @@ import type {
   HandlerInput,
   HandlerOutput,
 } from './capability.js';
-import { assertContract, validateValue } from './capability.js';
-import type { Plugin } from './definition.js';
+import { validateValue } from './capability.js';
 import { ExecutionFailedError } from './errors/execution-failed.js';
 import { InvalidHandlersError } from './errors/invalid-handlers.js';
 import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidRequestError } from './errors/invalid-request.js';
 import { PermissionDeniedError } from './errors/permission-denied.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
+import { assertPlugin, type Plugin } from './plugin.js';
 
 export interface ExecutionContext {
   readonly executionId: string;
@@ -52,7 +52,7 @@ type Handlers<C extends Readonly<Record<string, Capability>>> =
         ) => HandlerOutput<C[K]> | Promise<HandlerOutput<C[K]>>;
       };
 
-export type ServerHandlers<P extends Plugin> = {
+export type ServerHandlers<P extends Plugin<'feature'>> = {
   queries: Handlers<CapabilityMap<P, 'queries'>>;
   actions: Handlers<CapabilityMap<P, 'actions'>>;
 };
@@ -71,11 +71,11 @@ function isRequest(value: unknown): value is CapabilityRequest {
 }
 
 /** Binds handlers to the contract without exposing a transport or choosing a database. */
-export function defineServer<const P extends Plugin>(
+export function defineServer<const P extends Plugin<'feature'>>(
   plugin: P,
   handlers: ServerHandlers<P>,
 ) {
-  assertContract(plugin);
+  assertPlugin(plugin);
   const declarations = {
     queries: Object.fromEntries(
       Object.entries(plugin.queries ?? {}).map(([name, capability]) => [

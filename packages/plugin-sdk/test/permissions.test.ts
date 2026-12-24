@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   type Capability,
   definePlugin,
-  InvalidPropertyError,
+  InvalidPluginError,
   type Permission,
   permissionSchema,
 } from '../src/index.js';
@@ -15,6 +15,7 @@ it('accepts only the fixed read and write permissions', () => {
     expect(permissionSchema.parse(permission)).toBe(permission);
     expect(() =>
       definePlugin({
+        type: 'feature',
         name: 'Valid',
         queries: { list: { permission, output: z.string() } },
       } as never),
@@ -33,10 +34,11 @@ it('accepts only the fixed read and write permissions', () => {
     expect(permissionSchema.safeParse(permission).success).toBe(false);
     expect(() =>
       definePlugin({
+        type: 'feature',
         name: 'Invalid',
         queries: { list: { permission, output: z.string() } },
       } as never),
-    ).toThrow(InvalidPropertyError);
+    ).toThrow(InvalidPluginError);
   }
 });
 
