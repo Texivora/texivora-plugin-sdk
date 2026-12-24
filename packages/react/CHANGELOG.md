@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk-react
 
+## 0.3.0
+
+### Minor Changes
+
+- 715976b: `createPluginRenderer` returns `PluginSources`, which draws a link to each of a plugin's `sources`. Every call now has to pass a `source` component for it. `PluginComponents` is the type of all the components together.
+
+### Patch Changes
+
+- Updated dependencies [715976b]
+  - @texivora/plugin-sdk@0.7.0
+
 ## 0.2.1
 
 ### Patch Changes
