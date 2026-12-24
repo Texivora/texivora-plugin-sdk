@@ -1,5 +1,12 @@
 # @texivora/plugin-sdk-react
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [b8c60d5]
+  - @texivora/plugin-sdk@0.6.0
+
 ## 0.2.0
 
 ### Minor Changes
