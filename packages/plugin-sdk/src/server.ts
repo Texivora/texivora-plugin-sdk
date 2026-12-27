@@ -11,7 +11,7 @@ import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidRequestError } from './errors/invalid-request.js';
 import { PermissionDeniedError } from './errors/permission-denied.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
-import { assertPlugin, type Plugin } from './plugin.js';
+import { type Plugin, parsePlugin } from './plugin.js';
 
 export interface ExecutionContext {
   readonly executionId: string;
@@ -75,7 +75,7 @@ export function defineServer<const P extends Plugin<'feature'>>(
   plugin: P,
   handlers: ServerHandlers<P>,
 ) {
-  assertPlugin(plugin);
+  parsePlugin(plugin);
   const declarations = {
     queries: Object.fromEntries(
       Object.entries(plugin.queries ?? {}).map(([name, capability]) => [

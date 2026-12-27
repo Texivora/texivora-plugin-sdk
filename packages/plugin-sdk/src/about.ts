@@ -54,8 +54,11 @@ export interface AboutSource {
 
 /** What a plugin says about itself: content only, never markup or styles. */
 export interface AboutFields {
-  /** One sentence on what it is for. */
-  description: string;
+  /**
+   * One sentence on what it is for. Without one, a plugin with counted icons
+   * says how many it has.
+   */
+  description?: string;
   /** What people look for it as, such as `Icons`. */
   category?: string;
   /**
@@ -130,7 +133,7 @@ const sourcesSchema = z
   .refine((sources) => Object.keys(sources).length <= 10);
 
 export const aboutSchema = z.strictObject({
-  description: text(300),
+  description: text(300).optional(),
   category: text(40).optional(),
   icon: imageFile.optional(),
   sources: sourcesSchema.optional(),

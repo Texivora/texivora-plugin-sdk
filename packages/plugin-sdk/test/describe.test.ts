@@ -135,7 +135,7 @@ it('refuses an about that is not only content', () => {
   const source = { label: 'Code', url: 'https://example.com' };
 
   for (const [about, property] of [
-    [{}, 'about.description'],
+    [{ description: ' ' }, 'about.description'],
     [{ description, html: '<b>' }, 'about.html'],
     [{ description, icon: '<svg/>' }, 'about.icon'],
     [{ description, icon: '../icon.svg' }, 'about.icon'],

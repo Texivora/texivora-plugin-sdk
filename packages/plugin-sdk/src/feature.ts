@@ -2,11 +2,14 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
 import type { Condition, Onboarding } from './definition.js';
+import { type EditableField, editableFields } from './editable.js';
 import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
   onboarding?: Onboarding;
+  /** What its owner can change. Without it, nothing. */
+  editable?: readonly EditableField[];
 }
 
 /** A plugin that can do `Feature`: any, or exactly what it was defined with. */
@@ -71,6 +74,7 @@ const step = onboardingItemSchema.extend({
 
 const featureSchema = pluginBaseSchema.extend({
   type: z.literal('feature'),
+  editable: editableFields,
   permissions: z
     .strictObject({ read: permission.optional(), write: permission.optional() })
     .optional(),
