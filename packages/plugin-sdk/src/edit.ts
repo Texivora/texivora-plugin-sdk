@@ -74,9 +74,10 @@ export interface EditField<Name extends string = EditFieldName> {
 /** Everything a form needs to edit a plugin, without what it looks like. */
 export interface EditForm<
   Values extends Partial<PluginValues> = Partial<PluginValues>,
+  Name extends string = EditFieldName<Values>,
 > {
   /** The inputs, in order. There are none for a plugin that is not editable. */
-  fields: readonly EditField<EditFieldName<Values>>[];
+  fields: readonly EditField<Name>[];
   /** What the inputs start with, to be passed to `edit` when they changed. */
   values: Values;
   /** Checks the values, with messages for people. */

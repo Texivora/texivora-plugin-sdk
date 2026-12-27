@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   type DefinedPlugin,
   definePlugin,
+  type EditableField,
+  type EditForm,
   InvalidPluginError,
   LockedFieldError,
   loadPlugin,
@@ -174,6 +176,28 @@ function typeContracts() {
     return plugin.editForm().values.author.name;
   }
 
+  function either(first: boolean) {
+    const plugin = definePlugin({
+      type: 'feature',
+      name: 'Either',
+      editable: first ? (['name'] as const) : (['description'] as const),
+    });
+
+    // @ts-expect-error it can be the other list
+    return plugin.editForm().values.description.length;
+  }
+
+  const fields: EditableField[] = ['name'];
+  const listed = definePlugin({
+    type: 'feature',
+    name: 'Listed',
+    editable: fields,
+  });
+  // @ts-expect-error the list is frozen
+  listed.editable.push('description');
+  // One component can draw the form of any plugin.
+  const form: EditForm = notes.editForm();
+
   const locked = definePlugin({ type: 'feature', name: 'Locked' });
   // @ts-expect-error nothing about it is editable
   locked.edit({ name: 'Mine' });
@@ -187,6 +211,8 @@ function typeContracts() {
     permission,
     name,
     chosen,
+    either,
+    form,
     before,
     count,
     path,

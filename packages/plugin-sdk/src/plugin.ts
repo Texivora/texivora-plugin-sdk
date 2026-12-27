@@ -68,7 +68,10 @@ type IsUnion<T, Whole = T> = T extends unknown
  */
 type FormValues<
   Fields extends AssetsFields | FeatureFields,
-  Certain = CertainOf<Fields['editable']>,
+  // One of several lists has no field for certain.
+  Certain = IsUnion<Fields['editable']> extends true
+    ? never
+    : CertainOf<Fields['editable']>,
 > = Pick<PluginValues, Extract<EditableOf<Fields>, Certain>> &
   Partial<Pick<PluginValues, Exclude<EditableOf<Fields>, Certain>>>;
 
@@ -84,14 +87,12 @@ type Widened<T> = T extends string
       ? { [Key in keyof T]: Widened<T[Key]> }
       : T;
 
-/** `Assets` as they are once they are checked, before and after an edit. */
-type CheckedAssets<Assets extends AssetsFields> = {
-  [Key in keyof Assets]: Key extends 'icons'
-    ? Widened<Assets[Key]>
-    : Assets[Key];
-} extends infer Checked extends AssetsFields
-  ? Checked
-  : never;
+/** A field of a plugin as it is once the plugin is checked and frozen. */
+type CheckedField<Key, Value> = Key extends 'icons'
+  ? Widened<Value>
+  : Key extends 'editable'
+    ? Readonly<Value>
+    : Value;
 
 /**
  * What a defined plugin can do. It is a class only for its type: a spread
@@ -132,12 +133,18 @@ export type DefinedPlugin<T extends Plugin = Plugin> = T extends {
   type: 'assets';
 }
   ? {
-      [Key in keyof T as Extract<Key, keyof AssetsFields>]: T[Key];
+      [Key in keyof T as Extract<Key, keyof AssetsFields>]: CheckedField<
+        Key,
+        T[Key]
+      >;
     } extends infer Assets extends AssetsFields
-    ? DefinedAssetPlugin<CheckedAssets<Assets>>
+    ? DefinedAssetPlugin<Assets>
     : never
   : {
-        [Key in keyof T as Extract<Key, keyof FeatureFields>]: T[Key];
+        [Key in keyof T as Extract<Key, keyof FeatureFields>]: CheckedField<
+          Key,
+          T[Key]
+        >;
       } extends infer Feature extends FeatureFields
     ? DefinedFeaturePlugin<Feature>
     : never;

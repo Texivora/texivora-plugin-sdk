@@ -208,7 +208,7 @@ shapes.name; // Shapes
 1. A wrong value, or a field that no plugin can change, throws `InvalidPluginError`. Its message names the field, such as `license.url`.
 2. A field that this plugin doesn't list in `editable` throws `LockedFieldError`, which names it too.
 
-An edit without changes always works, and none can change `editable`. For a plugin from `definePlugin`, TypeScript also refuses a field that isn't listed. It can't for one from `loadPlugin`, because the list is only known when it runs.
+An edit without changes always works, and none can change `editable`. For a plugin from `definePlugin`, TypeScript also refuses a field that isn't listed when you write the changes in the call, as above. It doesn't for changes from a variable, or for a plugin from `loadPlugin`, whose list is only known when it runs.
 
 The plugin decides what can change. Your application decides who can change it, so check that before you call `edit`, and store the result yourself:
 
