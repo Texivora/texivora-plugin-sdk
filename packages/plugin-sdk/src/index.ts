@@ -14,6 +14,7 @@ export type {
   IconAssets,
   PluginLicense,
 } from './assets.js';
+export type { PluginAuthor, PluginAuthors } from './author.js';
 export type {
   Capability,
   CapabilityContract,
@@ -24,6 +25,7 @@ export { permissionSchema } from './capability.js';
 export * from './client.js';
 export * from './definition.js';
 export type {
+  DescribedAuthor,
   DescribedGallery,
   DescribedGalleryItem,
   DescribedSection,
@@ -75,6 +77,6 @@ export type {
   PluginTypes,
 } from './plugin.js';
 export { definePlugin, loadPlugin, pluginSchema } from './plugin.js';
-export type { PluginAuthor, PluginBase } from './plugin-base.js';
+export type { PluginBase } from './plugin-base.js';
 export { listFacts, matchesSearch } from './search.js';
 export * from './server.js';

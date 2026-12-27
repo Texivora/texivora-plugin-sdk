@@ -176,7 +176,7 @@ export function parsePlugin(plugin: unknown) {
 /**
  * Gives a checked plugin its methods. They are not enumerable, so the plugin
  * is still plain data to copy, store and send. Only `edit` makes changes, so
- * the plugin itself, and the list of what can change, are frozen.
+ * the plugin itself, who made it and the list of what can change are frozen.
  */
 function addMethods(plugin: Plugin): DefinedPlugin {
   const methods = {
@@ -185,6 +185,7 @@ function addMethods(plugin: Plugin): DefinedPlugin {
     describe: (options?: DescribeOptions) => describePlugin(plugin, options),
   };
 
+  Object.freeze(plugin.author);
   Object.freeze(plugin.editable);
 
   return Object.freeze(

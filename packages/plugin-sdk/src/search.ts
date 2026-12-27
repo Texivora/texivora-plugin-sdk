@@ -9,13 +9,13 @@ export function listFacts({ sections }: Pick<PluginDescription, 'sections'>) {
 
 /**
  * Whether every word of `search` is in what a plugin shows: its name, its
- * description, who made it, its category or its facts. `others` are more words
+ * description, who made it or a part of it, its category or its facts. `others` are more words
  * to find it by, such as an ID that the host gave it.
  */
 export function matchesSearch(
   plugin: Pick<
     PluginDescription,
-    'name' | 'description' | 'author' | 'category' | 'sections'
+    'name' | 'description' | 'authors' | 'category' | 'sections'
   >,
   search: string,
   others: readonly string[] = [],
@@ -23,7 +23,7 @@ export function matchesSearch(
   const text = [
     plugin.name,
     plugin.description,
-    plugin.author?.name,
+    ...plugin.authors.map(({ name }) => name),
     plugin.category,
     ...listFacts(plugin).map(({ value }) => value),
     ...others,
