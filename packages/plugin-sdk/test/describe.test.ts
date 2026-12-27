@@ -53,6 +53,7 @@ it('describes assets with what they say and what follows from them', () => {
     type: 'assets',
     name: 'Logos',
     description: 'Logos of companies.',
+    authors: [],
     category: 'Icons',
     iconUrl: '/plugins/logos.icon.svg',
     sources: [
@@ -94,6 +95,7 @@ it('describes a plugin that says nothing about itself', () => {
     type: 'assets',
     name: 'Shapes',
     description: '',
+    authors: [],
     category: 'Icons',
     sources: [],
     sections: [
@@ -118,6 +120,7 @@ it('says what a feature may do, and never how', () => {
     type: 'feature',
     name: 'Notes',
     description: 'Keeps notes.',
+    authors: [],
     category: 'Writing',
     sources: [],
     sections: [

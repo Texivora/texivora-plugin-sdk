@@ -16,7 +16,7 @@ const license = { name: 'MIT', url: 'https://example.com/license' } as const;
 const shapes = definePlugin({
   type: 'assets',
   name: 'Shapes',
-  author: { name: 'Harbor' },
+  author: 'Harbor',
   editable: ['license', 'name', 'description'],
   about: { category: 'Icons' },
   icons: { file: './icons.json', license, count: 1200 },
@@ -43,7 +43,7 @@ it('makes a new plugin of the changes and keeps the rest', () => {
 it('changes only what the plugin lets its owner change', () => {
   const locked = definePlugin({ type: 'feature', name: 'Notes' });
 
-  expect(() => shapes.edit({ author: { name: 'Me' } } as never)).toThrow(
+  expect(() => shapes.edit({ author: 'Me' } as never)).toThrow(
     new LockedFieldError({ property: 'author' }),
   );
   expect(() => locked.edit({ name: 'Mine' } as never)).toThrow(
@@ -74,11 +74,48 @@ it('changes other fields of a plugin that has no author', () => {
   });
 
   // Once someone is named, they stay named.
-  const authored = plugin.edit({ author: { name: 'Harbor' } });
+  const authored = plugin.edit({ author: 'Harbor' });
 
-  expect(() => authored.edit({ author: { name: ' ' } })).toThrow(
-    'Invalid plugin property: author.name',
+  expect(authored.author).toBe('Harbor');
+  expect(() => authored.edit({ author: ' ' })).toThrow(
+    'Invalid plugin property: author.plugin',
   );
+});
+
+it('tells who made its icons apart from who made the plugin', () => {
+  const plugin = definePlugin({
+    ...shapes,
+    author: { plugin: 'Texivora', icons: 'Harbor' },
+    editable: ['author'],
+  });
+  const { fields, schema, values } = plugin.editForm();
+  const edited = plugin.edit({ author: { icons: 'Harbor North' } });
+
+  expect(fields.map(({ name, label }) => [name, label])).toEqual([
+    ['author.plugin', 'Plugin by'],
+    ['author.icons', 'Icons by'],
+  ]);
+  expect(plugin.edit(schema.parse(values))).toEqual({ ...plugin });
+  expect(edited.author).toEqual({ plugin: 'Texivora', icons: 'Harbor North' });
+  expect(edited.describe()).toMatchObject({
+    authors: [
+      { id: 'plugin', label: 'Plugin by', name: 'Texivora' },
+      { id: 'icons', label: 'Icons by', name: 'Harbor North' },
+    ],
+    description: '1,200 icons by Harbor North.',
+  });
+  // Filling in a form does not change the plugin.
+  Object.assign(values.author, { icons: '' });
+  expect(plugin.author).toEqual({ plugin: 'Texivora', icons: 'Harbor' });
+  // Nobody loses their credit.
+  expect(plugin.edit({ author: 'Me' }).author).toEqual({
+    plugin: 'Me',
+    icons: 'Harbor',
+  });
+  expect(() => plugin.edit({ author: { icons: '' } })).toThrow(
+    'Invalid plugin property: author.icons',
+  );
+  expect(schema.safeParse(values).success).toBe(false);
 });
 
 it('names the change that is wrong', () => {
@@ -136,7 +173,7 @@ it('stays plain data that can be stored, copied and loaded', () => {
 
 function typeContracts() {
   // @ts-expect-error its author is not editable
-  shapes.edit({ author: { name: 'Me' } });
+  shapes.edit({ author: 'Me' });
   // @ts-expect-error a feature has no license
   definePlugin({ type: 'feature', name: 'Invalid', editable: ['license'] });
 
@@ -173,7 +210,7 @@ function typeContracts() {
     // @ts-expect-error it can be the other one
     plugin.editForm().values.description.length;
 
-    return plugin.editForm().values.author.name;
+    return plugin.editForm().values.author['plugin'];
   }
 
   function either(first: boolean) {

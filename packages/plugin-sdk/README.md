@@ -2,7 +2,7 @@
 
 ## Define a plugin
 
-`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say who its `author` is and more [about itself](#present-a-plugin), and let its owner [edit it](#edit-a-plugin). The type is a general category, which decides the other fields:
+`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and let its owner [edit it](#edit-a-plugin). The type is a general category, which decides the other fields:
 
 | `type`    | What it adds                                         | Fields                                            |
 | --------- | ---------------------------------------------------- | ------------------------------------------------- |
@@ -11,7 +11,8 @@
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
-- A `name` has 1 to 100 characters after trimming, and an `author.name` 1 to 200.
+- A `name` has 1 to 100 characters after trimming.
+- An `author` follows the rules under [Say who made it](#say-who-made-it).
 - An `assets` plugin has at least one kind of asset.
 - The format and length of the icon file's path, the license's name and its address, and the number of icons follow the rules under [Assets](#assets).
 - An `about` follows the rules under [Present a plugin](#present-a-plugin), and its sections have no extra fields.
@@ -29,6 +30,33 @@ A plugin that breaks a rule throws `InvalidPluginError`. Its message names the f
 | `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for those changes    |
 
 The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. The copy is read-only and its own fields are frozen, so `edit` is the way to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
+
+### Say who made it
+
+`author` is a name. When others made a part of the plugin, such as the icons it brings, give each part a name:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+
+const shapes = definePlugin({
+  type: 'assets',
+  name: 'Shapes',
+  author: { plugin: 'Texivora', icons: 'Harbor' },
+  icons: {
+    file: './icons.json',
+    license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+    count: 1200,
+  },
+});
+
+shapes.describe().authors;
+// [
+//   { id: 'plugin', label: 'Plugin by', name: 'Texivora' },
+//   { id: 'icons', label: 'Icons by', name: 'Harbor' },
+// ]
+```
+
+`author: 'Texivora'` says the same as `author: { plugin: 'Texivora' }`. You choose the parts. Only `icons` and `plugin`, in lowercase, are used in a [generated description](#present-a-plugin). There can be 1 to 10 parts. A part has 1 to 40 characters: letters from `a` to `z` in either case, digits and hyphens, starting with a letter. A name has 1 to 200 characters after trimming.
 
 ### Load a stored plugin
 
@@ -64,9 +92,10 @@ Parse the JSON yourself first. A feature with queries or actions can't be stored
 
 These types are exported for parts of a plugin:
 
-- `PluginAuthor` and `PluginLicense` are who made it and under which terms it can be used.
+- `PluginAuthor` is who made it: a name, or `PluginAuthors`, the names by part. `DescribedAuthor` is one of the `authors` that `describe()` returns.
+- `PluginLicense` is under which terms it can be used.
 - `EditableField` and `EditableAssetsField` are the names that `editable` takes, for any plugin and for an `assets` plugin.
-- `PluginChanges` is what `edit` takes, and `PluginValues` has every part that can change with its type.
+- `PluginChanges` is what `edit` takes, and `PluginValues` has every field that can change, as a form has it.
 - `EditForm` is what `editForm` returns, `EditField` is one of its fields, and `EditFieldName` is where a field's value is.
 - `PluginMethods` has the methods that `definePlugin` adds.
 
@@ -112,7 +141,7 @@ const description = shapes.describe();
 
 `about` is optional, and so is everything in it:
 
-- `description` is one sentence on what the plugin is for, with 1 to 300 characters. Without one, a plugin that says how many icons it has gets a sentence such as `1,200 icons by Harbor.`, or `1,200 icons.` when it has no `author`.
+- `description` is one sentence on what the plugin is for, with 1 to 300 characters. Without one, a plugin that says how many icons it has gets a sentence such as `1,200 icons by Harbor.` It names who made the `icons`, or else the `plugin`, and is `1,200 icons.` when the `author` names neither.
 - `category` is what people look for the plugin as, with 1 to 40 characters.
 - `icon` is the plugin's own icon: the import specifier of an SVG, PNG or WebP file, such as `./icon.svg`. It follows the same path rules as [`icons.file`](#assets).
 - `sources` are places that have more about the plugin, such as its website and its repository, in the order to show them. It is an object of at most 10, and its keys are names of your own. A name has 1 to 40 characters: letters from `a` to `z` in either case, digits and hyphens, starting with a letter. Each source has:
@@ -134,8 +163,8 @@ Lengths are counted after trimming. An icon can be in a gallery once, and a labe
 `describe()` returns everything there is to show about a plugin of any type, as plain data that a server can send to a browser:
 
 - `type` and `name`.
-- `description`: the one in `about`, or a sentence made from `icons.count` and the `author`. It is empty when the plugin has neither a description nor a count.
-- `author`, when the plugin has one.
+- `description`: the one in `about`, or a sentence made from `icons.count` and [who made the icons](#say-who-made-it). It is empty when the plugin has neither a description nor a count.
+- `authors`: a list with the `id`, `label` and `name` of each part in `author`, where `id` is the part. It is empty when the plugin has no `author`.
 - `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
 - `sources`: a list with the `id`, `label` and `url` of each, where `id` is its key in `about.sources`. One that has an `icon` also gets an `iconUrl`, when you pass where you serve it. The list is empty without any.
 - `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
@@ -160,7 +189,7 @@ To draw the result with React, use `createPluginRenderer` from `@texivora/plugin
 
 ### Search plugins
 
-`matchesSearch(description, search)` tells whether every word of a search is in what a plugin shows: its name, description, author, category or the values of its facts. It does not look at the labels of facts, so `MIT` finds a license and `license` does not. Part of a word is enough, letter case and the order of the words don't matter, and an empty search matches every plugin. The third argument is a list of other words to find it by, such as an ID your application gave it:
+`matchesSearch(description, search)` tells whether every word of a search is in what a plugin shows: its name, description, authors, category or the values of its facts. It does not look at the labels of facts, so `MIT` finds a license and `license` does not. Part of a word is enough, letter case and the order of the words don't matter, and an empty search matches every plugin. The third argument is a list of other words to find it by, such as an ID your application gave it:
 
 ```ts
 import { matchesSearch, type PluginDescription } from '@texivora/plugin-sdk';
@@ -186,7 +215,7 @@ import { definePlugin } from '@texivora/plugin-sdk';
 const shapes = definePlugin({
   type: 'assets',
   name: 'Shapes',
-  author: { name: 'Harbor' },
+  author: 'Harbor',
   editable: ['name', 'description', 'license'],
   icons: {
     file: './icons.json',
@@ -201,7 +230,7 @@ renamed.name; // Figures
 shapes.name; // Shapes
 ```
 
-`edit` returns a new plugin and leaves this one as it is. What you leave out of the changes stays the same. An empty `description` removes the one that was written, so the plugin gets its generated one back. An empty `author.name` is only accepted when the plugin has no author yet, and changes nothing: an author can be corrected, but not taken away.
+`edit` returns a new plugin and leaves this one as it is. What you leave out of the changes stays the same. An empty `description` removes the one that was written, so the plugin gets its generated one back. A new `author` is a name for the plugin, or names for some of its parts, and the other parts keep theirs. An empty name is only accepted for a part that has none yet, and changes nothing: who made something can be corrected, but not taken away.
 
 `edit` checks the changes in this order:
 
@@ -232,8 +261,8 @@ function changePlugin(stored: string, request: unknown, isOwner: boolean) {
 
 `editForm()` returns what a form needs, without saying what it looks like. One form can then edit every plugin:
 
-- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. The author is only required when the plugin already has one. An input can have a `placeholder`, which is what the plugin shows when it is left empty. A plugin that is not editable has no fields.
-- `values`: what the inputs start with, such as `{ name: 'Shapes', description: '', license: { name: 'MIT', url: '…' } }`. A field's `name` is the path of its value here, such as `license.url`.
+- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. `author` in `editable` gives one input for each part that has a name, or one for the plugin when none does. Those are only required when they already have a name. An input can have a `placeholder`, which is what the plugin shows when it is left empty. A plugin that is not editable has no fields.
+- `values`: what the inputs start with, such as `{ name: 'Shapes', description: '', license: { name: 'MIT', url: '…' } }`. Names in `author` are always by part here, such as `{ plugin: 'Harbor' }`. A field's `name` is the path of its value here, such as `license.url`.
 - `schema`: a Zod schema for the values, with messages for people. Unlike `edit`, it needs all of them, so submit an empty description as `''`. It is also a Standard Schema v1 validator, which form libraries accept.
 
 ```ts

@@ -8,9 +8,9 @@ import type {
   TextSection,
 } from './about.js';
 import type { IconAssets } from './assets.js';
+import { authorLabel, namesOf } from './author.js';
 import type { Permission, PermissionDefinition } from './capability.js';
 import type { Plugin, PluginType } from './plugin.js';
-import type { PluginAuthor } from './plugin-base.js';
 
 export interface DescribedGalleryItem extends GalleryItem {
   label: string;
@@ -31,13 +31,22 @@ export interface DescribedSource extends Omit<AboutSource, 'icon'> {
   iconUrl?: string;
 }
 
+/** Who made a part of a plugin. */
+export interface DescribedAuthor {
+  /** The part, such as `plugin` or `icons`. */
+  id: string;
+  /** What to show before the name, such as `Icons by`. */
+  label: string;
+  name: string;
+}
+
 /** Everything there is to show about a plugin, as plain data. */
 export interface PluginDescription {
   type: PluginType;
   name: string;
   description: string;
-  /** Who made it. */
-  author?: PluginAuthor;
+  /** Who made it, for each part that names someone, in order. */
+  authors: readonly DescribedAuthor[];
   category: string;
   /** Where the host serves the plugin's own icon. */
   iconUrl?: string;
@@ -159,7 +168,10 @@ export function generatedDescription(plugin: Plugin) {
 
   const icons = `${count.toLocaleString('en-US')} ${count === 1 ? 'icon' : 'icons'}`;
 
-  return plugin.author ? `${icons} by ${plugin.author.name}.` : `${icons}.`;
+  const names = namesOf(plugin.author);
+  const author = names['icons'] ?? names['plugin'];
+
+  return author ? `${icons} by ${author}.` : `${icons}.`;
 }
 
 /**
@@ -179,7 +191,11 @@ export function describePlugin(
     type: plugin.type,
     name: plugin.name,
     description: plugin.about?.description ?? generatedDescription(plugin),
-    ...(plugin.author && { author: plugin.author }),
+    authors: Object.entries(namesOf(plugin.author)).map(([id, name]) => ({
+      id,
+      label: authorLabel(id),
+      name,
+    })),
     category: plugin.about?.category ?? defaultCategory(plugin),
     ...(icon && options.iconUrl && { iconUrl: options.iconUrl }),
     sources: describeSources(sources, options),

@@ -4,7 +4,7 @@ import { definePlugin, matchesSearch } from '../src/index.js';
 const shapes = definePlugin({
   type: 'assets',
   name: 'Shapes',
-  author: { name: 'Harbor' },
+  author: { plugin: 'Me', icons: 'Harbor' },
   icons: {
     file: './icons.json',
     license: { name: 'MIT', url: 'https://example.com/license' },
