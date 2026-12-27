@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type EditableAssetsField, editableAssetsFields } from './editable.js';
+import { httpsUrl } from './https-url.js';
 import { packageFile } from './package-file.js';
 import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
 
@@ -36,7 +37,7 @@ const icons = z.strictObject({
   file: packageFile(/\.json$/i),
   license: z.strictObject({
     name: z.string().trim().min(1).max(100),
-    url: z.url({ protocol: /^https$/ }).max(500),
+    url: httpsUrl(),
   }),
   count: z.int().positive().optional(),
   brands: z.boolean().optional(),

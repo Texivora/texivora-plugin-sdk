@@ -34,6 +34,7 @@ export type {
 export { describePlugin } from './describe.js';
 export type {
   EditField,
+  EditFieldName,
   EditForm,
   PluginChanges,
   PluginValues,

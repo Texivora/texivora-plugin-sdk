@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpsUrl } from './https-url.js';
 import { packageFile } from './package-file.js';
 
 interface SectionBase {
@@ -92,7 +93,6 @@ function itemList<Item extends z.ZodType>(
 }
 
 const imageFile = packageFile(/\.(?:svg|png|webp)$/i);
-const httpsUrl = z.url({ protocol: /^https$/ }).max(500);
 
 const sectionBaseSchema = z.strictObject({ title: text(100).optional() });
 
@@ -111,7 +111,7 @@ const sectionSchema = z.discriminatedUnion('type', [
       z.strictObject({
         label: text(100),
         value: text(500),
-        url: httpsUrl.optional(),
+        url: httpsUrl().optional(),
       }),
       'label',
     ),
@@ -126,7 +126,7 @@ const sourcesSchema = z
     sourceName,
     z.strictObject({
       label: text(40),
-      url: httpsUrl,
+      url: httpsUrl(),
       icon: imageFile.optional(),
     }),
   )

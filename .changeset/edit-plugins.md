@@ -10,4 +10,9 @@ A plugin can say who its `author` is and how many icons it has, in `icons.count`
 
 `matchesSearch` and `listFacts` search what a plugin shows and list its facts.
 
-The result of `definePlugin` now has the type `DefinedAssetPlugin` or `DefinedFeaturePlugin`, which can be used wherever `AssetPlugin` or `FeaturePlugin` is asked for. It is a checked copy of the object you pass, without spaces around its texts, instead of that object itself.
+To know when you update:
+
+- `definePlugin` returns a checked, read-only copy of the object you pass, instead of that object itself. Spaces around its name, the texts and addresses in `about`, and the license are removed.
+- The type of the result is `DefinedAssetPlugin` or `DefinedFeaturePlugin`, which can be used wherever `AssetPlugin` or `FeaturePlugin` is asked for. The texts and numbers in its `icons` are any `string` and `number`, instead of the ones you passed.
+- `DefinedPlugin` now has the methods, so a plain object no longer fits it. Use the type `Plugin` for one, or pass it to `loadPlugin`.
+- `about.description` can be `undefined`. To show a plugin, read `description` from what `describe()` returns.

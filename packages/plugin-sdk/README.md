@@ -28,7 +28,7 @@ A plugin that breaks a rule throws `InvalidPluginError`. Its message names the f
 | `edit(changes)`     | [A new plugin with changes](#edit-a-plugin), if this one allows them |
 | `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for those changes    |
 
-The result is a copy of what you pass, with the spaces around its texts removed. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
+The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. The copy is read-only and its own fields are frozen, so `edit` is the way to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
 
 ### Load a stored plugin
 
@@ -58,7 +58,7 @@ Parse the JSON yourself first. A feature with queries or actions can't be stored
 
 ### Types of a plugin
 
-`definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type argument holds exactly what this plugin adds, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types. `DefinedPlugin` is one of either, which is what `loadPlugin` returns.
+`definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type argument holds what this plugin adds, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is one of either, which is what `loadPlugin` returns.
 
 `AssetPlugin`, `FeaturePlugin` and `Plugin` are the same without the methods: what you pass to `definePlugin`. A defined plugin can be used wherever one of these is asked for.
 
@@ -67,7 +67,7 @@ These types are exported for parts of a plugin:
 - `PluginAuthor` and `PluginLicense` are who made it and under which terms it can be used.
 - `EditableField` and `EditableAssetsField` are the names that `editable` takes, for any plugin and for an `assets` plugin.
 - `PluginChanges` is what `edit` takes, and `PluginValues` has every part that can change with its type.
-- `EditForm` is what `editForm` returns, and `EditField` is one of its fields.
+- `EditForm` is what `editForm` returns, `EditField` is one of its fields, and `EditFieldName` is where a field's value is.
 - `PluginMethods` has the methods that `definePlugin` adds.
 
 ## Present a plugin
@@ -201,7 +201,7 @@ renamed.name; // Figures
 shapes.name; // Shapes
 ```
 
-`edit` returns a new plugin and leaves this one as it is. What you leave out of the changes stays the same. An empty `description` removes the one that was written, so the plugin gets its generated one back.
+`edit` returns a new plugin and leaves this one as it is. What you leave out of the changes stays the same. An empty `description` removes the one that was written, so the plugin gets its generated one back. An empty `author.name` is only accepted when the plugin has no author yet, and changes nothing: an author can be corrected, but not taken away.
 
 `edit` checks the changes in this order:
 
@@ -232,7 +232,7 @@ function changePlugin(stored: string, request: unknown, isOwner: boolean) {
 
 `editForm()` returns what a form needs, without saying what it looks like. One form can then edit every plugin:
 
-- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. An input can have a `placeholder`, which is what the plugin shows when it is left empty. A plugin that is not editable has no fields.
+- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. The author is only required when the plugin already has one. An input can have a `placeholder`, which is what the plugin shows when it is left empty. A plugin that is not editable has no fields.
 - `values`: what the inputs start with, such as `{ name: 'Shapes', description: '', license: { name: 'MIT', url: '…' } }`. A field's `name` is the path of its value here, such as `license.url`.
 - `schema`: a Zod schema for the values, with messages for people. Unlike `edit`, it needs all of them, so submit an empty description as `''`. It is also a Standard Schema v1 validator, which form libraries accept.
 

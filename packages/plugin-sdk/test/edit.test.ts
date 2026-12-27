@@ -52,6 +52,31 @@ it('changes only what the plugin lets its owner change', () => {
     InvalidPluginError,
   );
   expect(locked.editForm().fields).toEqual([]);
+  expect(() => Object.assign(locked, { editable: ['name'] })).toThrow(
+    TypeError,
+  );
+});
+
+it('changes other fields of a plugin that has no author', () => {
+  const plugin = definePlugin({
+    type: 'feature',
+    name: 'Notes',
+    editable: ['name', 'description', 'author'],
+  });
+  const { schema, values } = plugin.editForm();
+
+  // The blanks of a form that nobody filled in add nothing.
+  expect(plugin.edit(schema.parse({ ...values, name: 'Mine' }))).toEqual({
+    ...plugin,
+    name: 'Mine',
+  });
+
+  // Once someone is named, they stay named.
+  const authored = plugin.edit({ author: { name: 'Harbor' } });
+
+  expect(() => authored.edit({ author: { name: ' ' } })).toThrow(
+    'Invalid plugin property: author.name',
+  );
 });
 
 it('names the change that is wrong', () => {
@@ -95,7 +120,16 @@ it('stays plain data that can be stored, copied and loaded', () => {
   expect(definePlugin({ ...shapes, name: 'Figures' }).name).toBe('Figures');
   expect(() => loadPlugin({ ...shapes, id: 'manual' })).toThrow();
   // What is returned is what was checked.
-  expect(loadPlugin({ ...shapes, name: ' Shapes ' })).toEqual({ ...shapes });
+  expect(
+    loadPlugin({
+      ...shapes,
+      name: ' Shapes ',
+      icons: {
+        ...shapes.icons,
+        license: { ...license, url: ` ${license.url} ` },
+      },
+    }),
+  ).toEqual({ ...shapes });
 });
 
 function typeContracts() {
@@ -116,10 +150,29 @@ function typeContracts() {
   const permission: 'read' = notes.edit({ name: 'Mine' }).queries.list
     .permission;
   const name: string = notes.editForm().values.name;
-  // An edit can have changed the license.
-  const url: string = shapes.edit({}).icons.license.url;
-  // @ts-expect-error so it is no longer the one it was defined with
-  const before: 'https://example.com/license' = url;
+  // Checking a plugin trims its texts, so they are not the ones it was given.
+  // @ts-expect-error any text
+  const before: 'https://example.com/license' = shapes.icons.license.url;
+  // What it has is still known, also after an edit.
+  const count: number = shapes.edit({ name: 'Figures' }).icons.count;
+  // @ts-expect-error only an edit changes it
+  shapes.name = 'Figures';
+  // Every input has a value to start with.
+  const path: 'name' | 'description' | 'license.name' | 'license.url' =
+    shapes.editForm().fields[0]!.name;
+
+  function chosen(field: 'name' | 'description') {
+    const plugin = definePlugin({
+      type: 'feature',
+      name: 'Chosen',
+      editable: [field, 'author'],
+    });
+
+    // @ts-expect-error it can be the other one
+    plugin.editForm().values.description.length;
+
+    return plugin.editForm().values.author.name;
+  }
 
   const locked = definePlugin({ type: 'feature', name: 'Locked' });
   // @ts-expect-error nothing about it is editable
@@ -133,7 +186,10 @@ function typeContracts() {
   return [
     permission,
     name,
+    chosen,
     before,
+    count,
+    path,
     loaded.edit(pluginChangesSchema.parse({})),
     loaded.type === 'assets' && loaded.icons?.count,
   ];

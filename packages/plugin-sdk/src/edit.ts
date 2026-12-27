@@ -4,6 +4,7 @@ import { generatedDescription } from './describe.js';
 import type { EditableAssetsField } from './editable.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
 import { LockedFieldError } from './errors/locked-field.js';
+import { httpsUrl } from './https-url.js';
 import { issueProperty } from './issue-property.js';
 import type { Plugin } from './plugin.js';
 import type { PluginAuthor } from './plugin-base.js';
@@ -12,16 +13,22 @@ const values = z.strictObject({
   name: z.string().trim().min(1, 'Enter a name.').max(100),
   /** Left empty, the plugin's generated description takes its place. */
   description: z.string().trim().max(300),
-  author: z.strictObject({
-    name: z.string().trim().min(1, 'Say who made it.').max(200),
-  }),
+  /** Left empty, a plugin without an author still has none. */
+  author: z.strictObject({ name: z.string().trim().max(200) }),
   license: z.strictObject({
     name: z.string().trim().min(1, 'Say how it can be used.').max(100),
-    url: z
-      .url({ protocol: /^https$/, error: 'Enter an address with https://.' })
-      .max(500),
+    url: httpsUrl('Enter an address with https://.'),
   }),
 });
+
+const namedAuthor = z.strictObject({
+  name: values.shape.author.shape.name.min(1, 'Say who made it.'),
+});
+
+/** What the values of this plugin can be. An author can't be taken away. */
+function valuesOf({ author }: Plugin) {
+  return author ? values.extend({ author: namedAuthor }) : values;
+}
 
 /**
  * Checks changes to a plugin that a host receives, before it knows which
@@ -44,10 +51,19 @@ export type PluginChanges<
   ? Record<string, never>
   : { [Key in Field]?: PluginValues[Key] | undefined };
 
+/** Where each value of a form is, such as `name` or `license.url`. */
+export type EditFieldName<
+  Values extends Partial<PluginValues> = Partial<PluginValues>,
+> = {
+  [Key in keyof Values & string]-?: NonNullable<Values[Key]> extends string
+    ? Key
+    : `${Key}.${keyof NonNullable<Values[Key]> & string}`;
+}[keyof Values & string];
+
 /** One input of the form that edits a plugin, as plain data. */
-export interface EditField {
-  /** Where its value is in the form's `values`, such as `license.url`. */
-  name: 'name' | 'description' | 'author.name' | 'license.name' | 'license.url';
+export interface EditField<Name extends string = EditFieldName> {
+  /** Where its value is in the form's `values`. */
+  name: Name;
   label: string;
   type: 'text' | 'url';
   required: boolean;
@@ -60,7 +76,7 @@ export interface EditForm<
   Values extends Partial<PluginValues> = Partial<PluginValues>,
 > {
   /** The inputs, in order. There are none for a plugin that is not editable. */
-  fields: readonly EditField[];
+  fields: readonly EditField<EditFieldName<Values>>[];
   /** What the inputs start with, to be passed to `edit` when they changed. */
   values: Values;
   /** Checks the values, with messages for people. */
@@ -104,7 +120,12 @@ function fieldsOf(field: EditableAssetsField, plugin: Plugin): EditField[] {
 
     case 'author':
       return [
-        { name: 'author.name', label: 'Made by', type: 'text', required: true },
+        {
+          name: 'author.name',
+          label: 'Made by',
+          type: 'text',
+          required: plugin.author !== undefined,
+        },
       ];
     case 'license':
       return [
@@ -131,22 +152,23 @@ export function editForm(plugin: Plugin): EditForm {
     .keyof()
     .options.filter((field) => editable.includes(field));
   const current = currentValues(plugin);
+  const { shape } = valuesOf(plugin);
 
   return {
     fields: shown.flatMap((field) => fieldsOf(field, plugin)),
     values: Object.fromEntries(shown.map((field) => [field, current[field]])),
     schema: z.strictObject(
-      Object.fromEntries(shown.map((field) => [field, values.shape[field]])),
+      Object.fromEntries(shown.map((field) => [field, shape[field]])),
     ) as unknown as EditForm['schema'],
   };
 }
 
 function editAbout({ about }: Plugin, description: string | undefined) {
-  if (description === undefined) {
+  const { description: before = '', ...rest } = about ?? {};
+
+  if (description === undefined || description === before) {
     return about;
   }
-
-  const { description: _before, ...rest } = about ?? {};
 
   return description ? { ...rest, description } : rest;
 }
@@ -156,7 +178,7 @@ function editAbout({ about }: Plugin, description: string | undefined) {
  * the plugin does not name in `editable`, and that list itself.
  */
 export function applyChanges(plugin: Plugin, changes: unknown): Plugin {
-  const result = pluginChangesSchema.safeParse(changes);
+  const result = valuesOf(plugin).partial().safeParse(changes);
 
   if (!result.success) {
     throw new InvalidPluginError({
@@ -176,7 +198,7 @@ export function applyChanges(plugin: Plugin, changes: unknown): Plugin {
   const about = editAbout(plugin, description);
   const base = {
     ...(name !== undefined && { name }),
-    ...(author && { author }),
+    ...(author?.name && { author }),
     ...(about && { about }),
   };
 
