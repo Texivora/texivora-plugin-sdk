@@ -1,5 +1,12 @@
 # @texivora/plugin-sdk-devtools
 
+## 0.1.8
+
+### Patch Changes
+
+- Updated dependencies [f256ccd]
+  - @texivora/plugin-sdk@0.9.0
+
 ## 0.1.7
 
 ### Patch Changes
