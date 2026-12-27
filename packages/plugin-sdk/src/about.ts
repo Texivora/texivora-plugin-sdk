@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { httpsUrl } from './https-url.js';
 import { packageFile } from './package-file.js';
 
 interface SectionBase {
@@ -54,8 +55,11 @@ export interface AboutSource {
 
 /** What a plugin says about itself: content only, never markup or styles. */
 export interface AboutFields {
-  /** One sentence on what it is for. */
-  description: string;
+  /**
+   * One sentence on what it is for. Without one, a plugin with counted icons
+   * says how many it has.
+   */
+  description?: string;
   /** What people look for it as, such as `Icons`. */
   category?: string;
   /**
@@ -89,7 +93,6 @@ function itemList<Item extends z.ZodType>(
 }
 
 const imageFile = packageFile(/\.(?:svg|png|webp)$/i);
-const httpsUrl = z.url({ protocol: /^https$/ }).max(500);
 
 const sectionBaseSchema = z.strictObject({ title: text(100).optional() });
 
@@ -108,7 +111,7 @@ const sectionSchema = z.discriminatedUnion('type', [
       z.strictObject({
         label: text(100),
         value: text(500),
-        url: httpsUrl.optional(),
+        url: httpsUrl().optional(),
       }),
       'label',
     ),
@@ -123,14 +126,14 @@ const sourcesSchema = z
     sourceName,
     z.strictObject({
       label: text(40),
-      url: httpsUrl,
+      url: httpsUrl(),
       icon: imageFile.optional(),
     }),
   )
   .refine((sources) => Object.keys(sources).length <= 10);
 
 export const aboutSchema = z.strictObject({
-  description: text(300),
+  description: text(300).optional(),
   category: text(40).optional(),
   icon: imageFile.optional(),
   sources: sourcesSchema.optional(),

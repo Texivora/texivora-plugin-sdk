@@ -2,7 +2,7 @@
 
 ## Define a plugin
 
-`definePlugin` takes one plugin. Every plugin has a `type` and a `name`, and can say more [about itself](#present-a-plugin). The type is a general category, which decides the other fields:
+`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say who its `author` is and more [about itself](#present-a-plugin), and let its owner [edit it](#edit-a-plugin). The type is a general category, which decides the other fields:
 
 | `type`    | What it adds                                         | Fields                                            |
 | --------- | ---------------------------------------------------- | ------------------------------------------------- |
@@ -11,25 +11,71 @@
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
-- A `name` has 1 to 100 characters after trimming.
+- A `name` has 1 to 100 characters after trimming, and an `author.name` 1 to 200.
 - An `assets` plugin has at least one kind of asset.
-- The format and length of the icon file's path, the license's name and its address follow the rules under [Assets](#assets).
+- The format and length of the icon file's path, the license's name and its address, and the number of icons follow the rules under [Assets](#assets).
 - An `about` follows the rules under [Present a plugin](#present-a-plugin), and its sections have no extra fields.
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
 A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.permission`, and never includes its value. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
-To check a plugin from elsewhere, use `pluginSchema.safeParse(plugin)`.
+`definePlugin` returns the plugin with three methods:
 
-`definePlugin` returns an `AssetPlugin` or a `FeaturePlugin`, after the plugin's `type`. Its type argument holds exactly what this plugin adds, so your editor shows `AssetPlugin<{ readonly icons: … }>` and a client knows the names of a feature's queries. Its `name` and `about` have their general types. Use `AssetPlugin` or `FeaturePlugin` alone for any plugin of that type, and `Plugin` for one of either.
+| Method              | What it returns                                                      |
+| ------------------- | -------------------------------------------------------------------- |
+| `describe(options)` | [Everything there is to show about it](#present-a-plugin)            |
+| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin), if this one allows them |
+| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for those changes    |
+
+The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. The copy is read-only and its own fields are frozen, so `edit` is the way to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
+
+### Load a stored plugin
+
+`loadPlugin(value)` takes a plugin from elsewhere, such as one you stored as JSON. It checks the value as `definePlugin` does, throws the same errors, and returns a plugin with its methods:
+
+```ts
+import { definePlugin, loadPlugin } from '@texivora/plugin-sdk';
+
+const shapes = definePlugin({
+  type: 'assets',
+  name: 'Shapes',
+  icons: {
+    file: './icons.json',
+    license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+  },
+});
+
+const stored = JSON.stringify(shapes);
+const plugin = loadPlugin(JSON.parse(stored));
+
+if (plugin.type === 'assets') {
+  console.log(plugin.icons?.license.name); // MIT
+}
+```
+
+Parse the JSON yourself first. A feature with queries or actions can't be stored as JSON, or copied with `structuredClone`, because its schemas have functions. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`.
+
+### Types of a plugin
+
+`definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type argument holds what this plugin adds, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is one of either, which is what `loadPlugin` returns.
+
+`AssetPlugin`, `FeaturePlugin` and `Plugin` are the same without the methods: what you pass to `definePlugin`. A defined plugin can be used wherever one of these is asked for.
+
+These types are exported for parts of a plugin:
+
+- `PluginAuthor` and `PluginLicense` are who made it and under which terms it can be used.
+- `EditableField` and `EditableAssetsField` are the names that `editable` takes, for any plugin and for an `assets` plugin.
+- `PluginChanges` is what `edit` takes, and `PluginValues` has every part that can change with its type.
+- `EditForm` is what `editForm` returns, `EditField` is one of its fields, and `EditFieldName` is where a field's value is.
+- `PluginMethods` has the methods that `definePlugin` adds.
 
 ## Present a plugin
 
 A plugin describes itself with `about`. It holds content only: an application decides what it looks like, so there is no markup, style or component in it.
 
 ```ts
-import { definePlugin, describePlugin } from '@texivora/plugin-sdk';
+import { definePlugin } from '@texivora/plugin-sdk';
 
 const shapes = definePlugin({
   type: 'assets',
@@ -61,11 +107,12 @@ const shapes = definePlugin({
   },
 });
 
-const description = describePlugin(shapes);
+const description = shapes.describe();
 ```
 
-`about` is optional. In it, only `description` is required, with 1 to 300 characters. The rest is optional:
+`about` is optional, and so is everything in it:
 
+- `description` is one sentence on what the plugin is for, with 1 to 300 characters. Without one, a plugin that says how many icons it has gets a sentence such as `1,200 icons by Harbor.`, or `1,200 icons.` when it has no `author`.
 - `category` is what people look for the plugin as, with 1 to 40 characters.
 - `icon` is the plugin's own icon: the import specifier of an SVG, PNG or WebP file, such as `./icon.svg`. It follows the same path rules as [`icons.file`](#assets).
 - `sources` are places that have more about the plugin, such as its website and its repository, in the order to show them. It is an object of at most 10, and its keys are names of your own. A name has 1 to 40 characters: letters from `a` to `z` in either case, digits and hyphens, starting with a letter. Each source has:
@@ -84,9 +131,11 @@ Each section has a `type` and an optional `title` of 1 to 100 characters:
 
 Lengths are counted after trimming. An icon can be in a gallery once, and a label in a list of facts once. A `feature` can have its own `icon`, but only an `assets` plugin can have a `gallery`, which shows the icons it brings. The SDK does not read the set of icons, so it can't tell whether an icon exists; the application decides what to show for one that doesn't.
 
-`describePlugin(plugin)` returns everything there is to show about a plugin of any type, as plain data that a server can send to a browser:
+`describe()` returns everything there is to show about a plugin of any type, as plain data that a server can send to a browser:
 
-- `type`, `name` and `description`, which is empty without an `about`.
+- `type` and `name`.
+- `description`: the one in `about`, or a sentence made from `icons.count` and the `author`. It is empty when the plugin has neither a description nor a count.
+- `author`, when the plugin has one.
 - `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
 - `sources`: a list with the `id`, `label` and `url` of each, where `id` is its key in `about.sources`. One that has an `icon` also gets an `iconUrl`, when you pass where you serve it. The list is empty without any.
 - `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
@@ -96,7 +145,7 @@ Lengths are counted after trimming. An icon can be in a gallery once, and a labe
 Gallery items always have a `label` here, which is the icon's name unless the author gave one. When the application serves a plugin's files itself, say where in the same call:
 
 ```ts
-const description = describePlugin(shapes, {
+const description = shapes.describe({
   licenseUrl: '/plugins/shapes.license.txt',
   iconUrl: '/plugins/shapes.icon.svg',
   sourceIconUrls: { github: '/plugins/shapes.github.svg' },
@@ -106,6 +155,100 @@ const description = describePlugin(shapes, {
 Without `licenseUrl`, the license links to `icons.license.url`. Without `iconUrl`, the description has no icon, because a browser can't load `about.icon` from the plugin's package. The same goes for a source that `sourceIconUrls` doesn't name. Show these icons with an `<img>`, never by adding an SVG's markup to the page, because the SDK does not check what is in the file.
 
 To draw the result with React, use `createPluginRenderer` from `@texivora/plugin-sdk-react`.
+
+`describePlugin(plugin, options)` does the same for a plugin that was not defined or loaded.
+
+### Search plugins
+
+`matchesSearch(description, search)` tells whether every word of a search is in what a plugin shows: its name, description, author, category or the values of its facts. It does not look at the labels of facts, so `MIT` finds a license and `license` does not. Part of a word is enough, letter case and the order of the words don't matter, and an empty search matches every plugin. The third argument is a list of other words to find it by, such as an ID your application gave it:
+
+```ts
+import { matchesSearch, type PluginDescription } from '@texivora/plugin-sdk';
+
+interface ListedPlugin extends PluginDescription {
+  id: string;
+}
+
+function findPlugins(plugins: readonly ListedPlugin[], search: string) {
+  return plugins.filter((plugin) => matchesSearch(plugin, search, [plugin.id]));
+}
+```
+
+`listFacts(description)` returns the items of all `facts` sections in one list, such as the license.
+
+## Edit a plugin
+
+A plugin says what its owner can change with `editable`, a list of `name`, `description` and `author`. An `assets` plugin can also list `license`, which is the license of its icons. Without `editable`, nothing can be changed.
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+
+const shapes = definePlugin({
+  type: 'assets',
+  name: 'Shapes',
+  author: { name: 'Harbor' },
+  editable: ['name', 'description', 'license'],
+  icons: {
+    file: './icons.json',
+    license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+    count: 1200,
+  },
+});
+
+const renamed = shapes.edit({ name: 'Figures' });
+
+renamed.name; // Figures
+shapes.name; // Shapes
+```
+
+`edit` returns a new plugin and leaves this one as it is. What you leave out of the changes stays the same. An empty `description` removes the one that was written, so the plugin gets its generated one back. An empty `author.name` is only accepted when the plugin has no author yet, and changes nothing: an author can be corrected, but not taken away.
+
+`edit` checks the changes in this order:
+
+1. A wrong value, or a field that no plugin can change, throws `InvalidPluginError`. Its message names the field, such as `license.url`.
+2. A field that this plugin doesn't list in `editable` throws `LockedFieldError`, which names it too.
+
+An edit without changes always works, and none can change `editable`. For a plugin from `definePlugin`, TypeScript also refuses a field that isn't listed when you write the changes in the call, as above. It doesn't for changes from a variable, or for a plugin from `loadPlugin`, whose list is only known when it runs.
+
+The plugin decides what can change. Your application decides who can change it, so check that before you call `edit`, and store the result yourself:
+
+```ts
+import { loadPlugin, pluginChangesSchema } from '@texivora/plugin-sdk';
+
+function changePlugin(stored: string, request: unknown, isOwner: boolean) {
+  if (!isOwner) {
+    throw new Error('Only its owner can edit this plugin.');
+  }
+
+  const changes = pluginChangesSchema.parse(request);
+
+  return JSON.stringify(loadPlugin(JSON.parse(stored)).edit(changes));
+}
+```
+
+`pluginChangesSchema` is a Zod schema for changes to any plugin, to check a request before you know which plugin it is for.
+
+### Show a form for it
+
+`editForm()` returns what a form needs, without saying what it looks like. One form can then edit every plugin:
+
+- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. The author is only required when the plugin already has one. An input can have a `placeholder`, which is what the plugin shows when it is left empty. A plugin that is not editable has no fields.
+- `values`: what the inputs start with, such as `{ name: 'Shapes', description: '', license: { name: 'MIT', url: '…' } }`. A field's `name` is the path of its value here, such as `license.url`.
+- `schema`: a Zod schema for the values, with messages for people. Unlike `edit`, it needs all of them, so submit an empty description as `''`. It is also a Standard Schema v1 validator, which form libraries accept.
+
+```ts
+import { loadPlugin } from '@texivora/plugin-sdk';
+
+function saveForm(stored: string, submitted: unknown) {
+  const plugin = loadPlugin(JSON.parse(stored));
+  const { schema } = plugin.editForm();
+  const result = schema.safeParse(submitted);
+
+  return result.success ? plugin.edit(result.data) : result.error.issues;
+}
+```
+
+The labels and messages are in English.
 
 ## Assets
 
@@ -126,6 +269,7 @@ const shapes = definePlugin({
 
 - `icons.file` is the import specifier of an Iconify JSON file, which holds the set's `prefix` and an `icons` object keyed by icon name. Use `./icons.json`, or a nested path such as `./sets/icons.json`, for a file in your plugin. Use `package/icons.json` or `@scope/package/icons.json` for one in a dependency. It must end in `.json`, in any letter case, and have at most 200 characters. A bare `icons.json`, `..` segments, absolute paths and web addresses are refused. Each folder and file name starts with a letter, a digit or an underscore, and can then also have dots and hyphens.
 - `icons.license` is required. `name` is the license's name or SPDX identifier, with 1 to 100 characters after trimming. `url` is an https address of at most 500 characters.
+- `icons.count` is how many icons the set has, a positive safe integer. It is optional.
 - `icons.brands: true` marks logos, whose owners may restrict how they are used. Leave it out for other icons.
 
 The SDK does not read the icon file, so a host must check the icons themselves before drawing them.
@@ -176,7 +320,7 @@ SDK-owned error definition/context schemas use Zod. Plugin capability schemas st
 
 Core uses `@jfdevelops/create-error` to define its shared blueprint. Each failure is a named class extending the configured factory directly, such as `InvalidInputError`, `InvalidOrderError` or `SetupFailedError`. Code and category are class-level definition metadata. Catch a concrete class for a specific failure, or catch `SdkError` to recognize any SDK failure.
 
-Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. These errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
+Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
 
 ## Onboarding proof
 

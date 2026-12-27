@@ -10,6 +10,7 @@ import type {
 import type { IconAssets } from './assets.js';
 import type { Permission, PermissionDefinition } from './capability.js';
 import type { Plugin, PluginType } from './plugin.js';
+import type { PluginAuthor } from './plugin-base.js';
 
 export interface DescribedGalleryItem extends GalleryItem {
   label: string;
@@ -35,6 +36,8 @@ export interface PluginDescription {
   type: PluginType;
   name: string;
   description: string;
+  /** Who made it. */
+  author?: PluginAuthor;
   category: string;
   /** Where the host serves the plugin's own icon. */
   iconUrl?: string;
@@ -146,6 +149,19 @@ function defaultCategory(plugin: Plugin) {
   }
 }
 
+/** What a plugin says about itself when its author wrote no description. */
+export function generatedDescription(plugin: Plugin) {
+  const count = plugin.type === 'assets' ? plugin.icons?.count : undefined;
+
+  if (count === undefined) {
+    return '';
+  }
+
+  const icons = `${count.toLocaleString('en-US')} ${count === 1 ? 'icon' : 'icons'}`;
+
+  return plugin.author ? `${icons} by ${plugin.author.name}.` : `${icons}.`;
+}
+
 /**
  * Everything there is to show about a plugin: what its `about` says, then what
  * its own fields say, such as its license. The result is plain data, so a
@@ -162,7 +178,8 @@ export function describePlugin(
   return {
     type: plugin.type,
     name: plugin.name,
-    description: plugin.about?.description ?? '',
+    description: plugin.about?.description ?? generatedDescription(plugin),
+    ...(plugin.author && { author: plugin.author }),
     category: plugin.about?.category ?? defaultCategory(plugin),
     ...(icon && options.iconUrl && { iconUrl: options.iconUrl }),
     sources: describeSources(sources, options),

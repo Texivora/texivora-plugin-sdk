@@ -15,6 +15,7 @@ export const createSdkError = createError({
       'authored_identity',
       'invalid_order',
       'invalid_plugin',
+      'locked_field',
       'invalid_prompt_keys',
       'missing_source',
       'not_editable',

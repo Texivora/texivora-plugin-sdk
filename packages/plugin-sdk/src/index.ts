@@ -8,7 +8,12 @@ export type {
   GallerySection,
   TextSection,
 } from './about.js';
-export type { AssetPlugin, AssetsFields, IconAssets } from './assets.js';
+export type {
+  AssetPlugin,
+  AssetsFields,
+  IconAssets,
+  PluginLicense,
+} from './assets.js';
 export type {
   Capability,
   CapabilityContract,
@@ -18,7 +23,24 @@ export type {
 export { permissionSchema } from './capability.js';
 export * from './client.js';
 export * from './definition.js';
-export * from './describe.js';
+export type {
+  DescribedGallery,
+  DescribedGalleryItem,
+  DescribedSection,
+  DescribedSource,
+  DescribeOptions,
+  PluginDescription,
+} from './describe.js';
+export { describePlugin } from './describe.js';
+export type {
+  EditField,
+  EditFieldName,
+  EditForm,
+  PluginChanges,
+  PluginValues,
+} from './edit.js';
+export { pluginChangesSchema } from './edit.js';
+export type { EditableAssetsField, EditableField } from './editable.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
@@ -31,6 +53,7 @@ export { InvalidOutputError } from './errors/invalid-output.js';
 export { InvalidPluginError } from './errors/invalid-plugin.js';
 export { InvalidPromptKeysError } from './errors/invalid-prompt-keys.js';
 export { InvalidRequestError } from './errors/invalid-request.js';
+export { LockedFieldError } from './errors/locked-field.js';
 export { MissingSourceError } from './errors/missing-source.js';
 export { NotEditableError } from './errors/not-editable.js';
 export { PermissionDeniedError } from './errors/permission-denied.js';
@@ -43,11 +66,15 @@ export { UnknownPromptError } from './errors/unknown-prompt.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
 export * from './onboarding.js';
 export type {
+  DefinedAssetPlugin,
+  DefinedFeaturePlugin,
   DefinedPlugin,
   Plugin,
+  PluginMethods,
   PluginType,
   PluginTypes,
 } from './plugin.js';
-export { definePlugin, pluginSchema } from './plugin.js';
-export type { PluginBase } from './plugin-base.js';
+export { definePlugin, loadPlugin, pluginSchema } from './plugin.js';
+export type { PluginAuthor, PluginBase } from './plugin-base.js';
+export { listFacts, matchesSearch } from './search.js';
 export * from './server.js';
