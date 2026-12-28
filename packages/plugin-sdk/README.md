@@ -2,7 +2,7 @@
 
 ## Define a plugin
 
-`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and let its owner [edit it](#edit-a-plugin). The type is a general category, which decides the other fields:
+`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and say [what can change](#edit-a-plugin) about it. The type is a general category, which decides the other fields:
 
 | `type`    | What it adds                                         | Fields                                            |
 | --------- | ---------------------------------------------------- | ------------------------------------------------- |
@@ -21,15 +21,16 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 
 A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.permission`, and never includes its value. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
-`definePlugin` returns the plugin with three methods:
+`definePlugin` returns the plugin with two methods. TypeScript offers two more after `withEdits`:
 
-| Method              | What it returns                                                      |
-| ------------------- | -------------------------------------------------------------------- |
-| `describe(options)` | [Everything there is to show about it](#present-a-plugin)            |
-| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin), if this one allows them |
-| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for those changes    |
+| Method              | What it returns                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `describe(options)` | [Everything there is to show about it](#present-a-plugin)                              |
+| `withEdits(edits)`  | [The same plugin, of which these parts can change](#edit-a-plugin)                     |
+| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`              |
+| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits` |
 
-The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. The copy is read-only and its own fields are frozen, so `edit` is the way to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
+The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author` and `edits` are frozen too, but objects deeper in it, such as `icons.license`, are not. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
 
 ### Say who made it
 
@@ -86,7 +87,7 @@ Parse the JSON yourself first. A feature with queries or actions can't be stored
 
 ### Types of a plugin
 
-`definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type argument holds what this plugin adds, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is one of either, which is what `loadPlugin` returns.
+`definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `LoadedPlugin` is a plugin of either type, which is what `loadPlugin` returns.
 
 `AssetPlugin`, `FeaturePlugin` and `Plugin` are the same without the methods: what you pass to `definePlugin`. A defined plugin can be used wherever one of these is asked for.
 
@@ -94,10 +95,10 @@ These types are exported for parts of a plugin:
 
 - `PluginAuthor` is who made it: a name, or `PluginAuthors`, the names by part. `DescribedAuthor` is one of the `authors` that `describe()` returns.
 - `PluginLicense` is under which terms it can be used.
-- `EditableField` and `EditableAssetsField` are the names that `editable` takes, for any plugin and for an `assets` plugin.
-- `PluginChanges` is what `edit` takes, and `PluginValues` has every field that can change, as a form has it.
+- `PluginEdits` is what `withEdits` takes, and `AssetEdits` the same for an `assets` plugin.
+- `PluginChanges` is what `edit` takes for some edits, and `FormValues` the values of the form for them. `AnyFormValues` has those that the form of any plugin can have.
 - `EditForm` is what `editForm` returns, `EditField` is one of its fields, and `EditFieldName` is where a field's value is.
-- `PluginMethods` has the methods that `definePlugin` adds.
+- `PluginMethods` has `describe`, and `EditMethods` has `edit` and `editForm`.
 
 ## Present a plugin
 
@@ -207,7 +208,7 @@ function findPlugins(plugins: readonly ListedPlugin[], search: string) {
 
 ## Edit a plugin
 
-A plugin says what its owner can change with `editable`, a list of `name`, `description` and `author`. An `assets` plugin can also list `license`, which is the license of its icons. Without `editable`, nothing can be changed.
+Nothing about a plugin can change until you say what can. Add `.withEdits()` to the plugin, and set what can change to `true`:
 
 ```ts
 import { definePlugin } from '@texivora/plugin-sdk';
@@ -215,55 +216,62 @@ import { definePlugin } from '@texivora/plugin-sdk';
 const shapes = definePlugin({
   type: 'assets',
   name: 'Shapes',
-  author: 'Harbor',
-  editable: ['name', 'description', 'license'],
+  author: { plugin: 'Texivora', icons: 'Harbor' },
   icons: {
     file: './icons.json',
     license: { name: 'MIT', url: 'https://example.com/shapes/license' },
     count: 1200,
   },
+}).withEdits({
+  name: true,
+  author: { icons: true },
+  icons: { count: true },
 });
 
-const renamed = shapes.edit({ name: 'Figures' });
+const changed = shapes.edit({ name: 'Figures', icons: { count: 40 } });
 
-renamed.name; // Figures
+changed.name; // Figures
+changed.describe().description; // 40 icons by Harbor.
 shapes.name; // Shapes
 ```
 
-`edit` returns a new plugin and leaves this one as it is. What you leave out of the changes stays the same. An empty `description` removes the one that was written, so the plugin gets its generated one back. A new `author` is a name for the plugin, or names for some of its parts, and the other parts keep theirs. An empty name is only accepted for a part that has none yet, and changes nothing: who made something can be corrected, but not taken away.
+`withEdits` takes an object with the shape of the plugin. It can have `name`, `author` and `about`, and `icons` for an `assets` plugin. `true` lets all of a part change, and an object only the parts in it that are `true`, at any depth. Above, the author of the icons can change, but not who made the plugin. What you leave out or set to `false` can't change. Calling `withEdits` again replaces the edits.
 
-`edit` checks the changes in this order:
+`edit` returns a new plugin and leaves this one as it is. The new one can be edited in the same way. The changes have the shape of the plugin too:
 
-1. A wrong value, or a field that no plugin can change, throws `InvalidPluginError`. Its message names the field, such as `license.url`.
-2. A field that this plugin doesn't list in `editable` throws `LockedFieldError`, which names it too.
+- What you leave out stays the same, at any depth. Above, the icons keep their file and license.
+- A list, such as `about.sections`, replaces the whole old list.
+- An empty text removes what it is for. A plugin without `about.description` gets its generated one back. A text that a plugin needs, such as its `name`, can't be removed.
+- An `author` that is only a name is the plugin's, and the other parts keep theirs. An empty name is only accepted for a part that has none yet, and changes nothing: who made something can be corrected, but not taken away.
 
-An edit without changes always works, and none can change `editable`. For a plugin from `definePlugin`, TypeScript also refuses a field that isn't listed when you write the changes in the call, as above. It doesn't for changes from a variable, or for a plugin from `loadPlugin`, whose list is only known when it runs.
+TypeScript refuses a change that `withEdits` doesn't allow when you write the changes in the call, as above. It can miss one in a variable, so `edit` always checks again when it runs:
 
-The plugin decides what can change. Your application decides who can change it, so check that before you call `edit`, and store the result yourself:
+1. A change to something that isn't `true` throws `LockedFieldError`. Its message names the first one it finds, such as `icons.license`, or `icons` when nothing in `icons` can change.
+2. If the plugin breaks a [rule](#define-a-plugin) after the changes, `edit` throws `InvalidPluginError`, which names the field too.
+
+The plugin decides what can change. Your application decides who can change it, so check that before you call `edit`, and store the result yourself. The edits are part of the plugin, as `edits`, so a stored plugin still has them:
 
 ```ts
-import { loadPlugin, pluginChangesSchema } from '@texivora/plugin-sdk';
+import { loadPlugin } from '@texivora/plugin-sdk';
 
-function changePlugin(stored: string, request: unknown, isOwner: boolean) {
+function renamePlugin(stored: string, name: string, isOwner: boolean) {
   if (!isOwner) {
     throw new Error('Only its owner can edit this plugin.');
   }
 
-  const changes = pluginChangesSchema.parse(request);
-
-  return JSON.stringify(loadPlugin(JSON.parse(stored)).edit(changes));
+  return JSON.stringify(loadPlugin(JSON.parse(stored)).edit({ name }));
 }
 ```
 
-`pluginChangesSchema` is a Zod schema for changes to any plugin, to check a request before you know which plugin it is for.
+What a loaded plugin lets change is only known when it runs. TypeScript accepts a change to any part of it that some plugin could change, and `edit` refuses the ones this plugin doesn't allow.
 
 ### Show a form for it
 
-`editForm()` returns what a form needs, without saying what it looks like. One form can then edit every plugin:
+`editForm()` returns what a form needs for the texts that can change, without saying what it looks like. One form can then edit every plugin. It can ask for the name, `about.description`, the names in `author`, and the name and address of the icons' license. Other changes, such as the number of icons, are for your application to make.
 
-- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. `author` in `editable` gives one input for each part that has a name, or one for the plugin when none does. Those are only required when they already have a name. An input can have a `placeholder`, which is what the plugin shows when it is left empty. A plugin that is not editable has no fields.
-- `values`: what the inputs start with, such as `{ name: 'Shapes', description: '', license: { name: 'MIT', url: '…' } }`. Names in `author` are always by part here, such as `{ plugin: 'Harbor' }`. A field's `name` is the path of its value here, such as `license.url`.
-- `schema`: a Zod schema for the values, with messages for people. Unlike `edit`, it needs all of them, so submit an empty description as `''`. It is also a Standard Schema v1 validator, which form libraries accept.
+- `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. For `author`, there is one for each part that can change and that has a name or is in the edits. A plugin without an author gets one for the plugin. They are only required when they already have a name. An input can have a `placeholder`, which is what the plugin shows when it is left empty.
+- `values`: what the inputs start with, such as `{ name: 'Shapes', about: { description: '' } }`. Names in `author` are always by part here, such as `{ plugin: 'Harbor' }`. A field's `name` is the path of its value, such as `icons.license.url`.
+- `schema`: a Zod schema for the values, with messages for people. Unlike `edit`, it needs all of them, so submit an empty description as `''`. It refuses anything that the form doesn't ask for. It is also a Standard Schema v1 validator, which form libraries accept.
 
 ```ts
 import { loadPlugin } from '@texivora/plugin-sdk';
@@ -349,7 +357,7 @@ SDK-owned error definition/context schemas use Zod. Plugin capability schemas st
 
 Core uses `@jfdevelops/create-error` to define its shared blueprint. Each failure is a named class extending the configured factory directly, such as `InvalidInputError`, `InvalidOrderError` or `SetupFailedError`. Code and category are class-level definition metadata. Catch a concrete class for a specific failure, or catch `SdkError` to recognize any SDK failure.
 
-Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
+Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'icons.license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
 
 ## Onboarding proof
 

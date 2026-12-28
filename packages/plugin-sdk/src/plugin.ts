@@ -9,13 +9,15 @@ import {
   describePlugin,
   type PluginDescription,
 } from './describe.js';
+import { applyChanges, type PluginChanges } from './edit.js';
 import {
-  applyChanges,
+  type AnyFormValues,
+  type EditFieldName,
   type EditForm,
   editForm,
-  type PluginChanges,
-  type PluginValues,
-} from './edit.js';
+  type FormValues,
+} from './edit-form.js';
+import type { AssetEdits, PluginEdits } from './edits.js';
 import { AuthoredIdentityError } from './errors/authored-identity.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
 import {
@@ -23,8 +25,7 @@ import {
   type FeaturePlugin,
   featurePluginSchema,
 } from './feature.js';
-import { issueProperty } from './issue-property.js';
-import type { Strict } from './strict.js';
+import { freezeDeep, issueProperty, type Strict } from './utils.js';
 
 /**
  * The general categories of plugins, and the fields each adds. A new kind of
@@ -45,36 +46,6 @@ export type Plugin<Type extends PluginType = PluginType> = {
   feature: FeaturePlugin;
 }[Type];
 
-/** The names in a plugin's `editable`, or none. */
-type EditableOf<Fields extends AssetsFields | FeatureFields> =
-  'editable' extends keyof Fields
-    ? NonNullable<Fields['editable']>[number]
-    : never;
-
-/** The fields that a list has for certain: those it names one by one. */
-type CertainOf<List> = List extends readonly [infer Field, ...infer Rest]
-  ? (IsUnion<Field> extends true ? never : Field) | CertainOf<Rest>
-  : never;
-
-type IsUnion<T, Whole = T> = T extends unknown
-  ? [Whole] extends [T]
-    ? false
-    : true
-  : never;
-
-/**
- * What a form for a plugin starts with. Which fields the list of a loaded
- * plugin has is only known when it runs, so those can be missing.
- */
-type FormValues<
-  Fields extends AssetsFields | FeatureFields,
-  // One of several lists has no field for certain.
-  Certain = IsUnion<Fields['editable']> extends true
-    ? never
-    : CertainOf<Fields['editable']>,
-> = Pick<PluginValues, Extract<EditableOf<Fields>, Certain>> &
-  Partial<Pick<PluginValues, Exclude<EditableOf<Fields>, Certain>>>;
-
 /**
  * `T` with general texts and numbers, because checking a plugin trims its
  * texts and an edit can change them.
@@ -88,42 +59,91 @@ type Widened<T> = T extends string
       : T;
 
 /** A field of a plugin as it is once the plugin is checked and frozen. */
-type CheckedField<Key, Value> = Key extends 'icons'
-  ? Widened<Value>
-  : Key extends 'editable'
-    ? Readonly<Value>
-    : Value;
+type CheckedField<Key, Value> = Key extends 'icons' ? Widened<Value> : Value;
 
 /**
- * What a defined plugin can do. It is a class only for its type: a spread
+ * What every defined plugin can do. It is a class only for its type: a spread
  * leaves out the methods of a class, which is what happens with these.
  */
-export declare abstract class PluginMethods<
-  Fields extends AssetsFields | FeatureFields,
-  Edited,
-> {
-  /**
-   * A new plugin with these changes. It takes only what the plugin names in
-   * `editable`. Whether this person may edit it is for the host to decide,
-   * and so is storing the result.
-   */
-  edit(changes: PluginChanges<EditableOf<Fields>>): Edited;
-  /** Everything a form needs for what `edit` takes. */
-  editForm(): EditForm<FormValues<Fields>>;
+export declare abstract class PluginMethods {
   /** Everything there is to show about it. */
   describe(options?: DescribeOptions): PluginDescription;
 }
 
-/** An `assets` plugin that was defined with `Assets`. */
-export type DefinedAssetPlugin<Assets extends AssetsFields = AssetsFields> =
-  Readonly<AssetPlugin<Assets>> &
-    PluginMethods<Assets, DefinedAssetPlugin<Assets>>;
+/** What a plugin can do once `withEdits` says what can change about it. */
+export declare abstract class EditMethods<Changes, Values, Edited> {
+  /**
+   * A new plugin with these changes. It takes only what is `true` in the
+   * plugin's `edits`. Whether this person may edit it is for the host to
+   * decide, and so is storing the result.
+   */
+  edit(changes: Changes): Edited;
+  /** Everything a form needs for the texts that `edit` takes. */
+  editForm(): EditForm<Values, EditFieldName<Values>>;
+}
 
-/** A `feature` plugin that was defined with `Feature`. */
+declare abstract class AssetMethods<Assets extends AssetsFields> {
+  /** The same plugin, of which only what is `true` here can be edited. */
+  withEdits<const Edits extends AssetEdits>(
+    edits: Edits & Strict<Edits, AssetEdits>,
+  ): DefinedAssetPlugin<Assets, Edits>;
+}
+
+declare abstract class FeatureMethods<Feature extends FeatureFields> {
+  /** The same plugin, of which only what is `true` here can be edited. */
+  withEdits<const Edits extends PluginEdits>(
+    edits: Edits & Strict<Edits, PluginEdits>,
+  ): DefinedFeaturePlugin<Feature, Edits>;
+}
+
+// Classes of their own, because a type cannot name itself in its own arguments.
+declare abstract class EditableAssets<
+  Assets extends AssetsFields,
+  Edits extends AssetEdits,
+> extends EditMethods<
+  PluginChanges<Edits>,
+  FormValues<Edits>,
+  DefinedAssetPlugin<Assets, Edits>
+> {}
+
+declare abstract class EditableFeature<
+  Feature extends FeatureFields,
+  Edits extends PluginEdits,
+> extends EditMethods<
+  PluginChanges<Edits>,
+  FormValues<Edits>,
+  DefinedFeaturePlugin<Feature, Edits>
+> {}
+
+/**
+ * An `assets` plugin that was defined with `Assets`, and that lets `Edits`
+ * change if it has any.
+ */
+export type DefinedAssetPlugin<
+  Assets extends AssetsFields = AssetsFields,
+  Edits extends AssetEdits | undefined = undefined,
+> = Readonly<AssetPlugin<Assets>> &
+  PluginMethods &
+  AssetMethods<Assets> &
+  (Edits extends AssetEdits
+    ? { readonly edits: Edits } & EditableAssets<Assets, Edits>
+    : unknown);
+
+/** A `feature` plugin that was defined with `Feature`, in the same way. */
 export type DefinedFeaturePlugin<
   Feature extends FeatureFields = FeatureFields,
+  Edits extends PluginEdits | undefined = undefined,
 > = Readonly<FeaturePlugin<Feature>> &
-  PluginMethods<Feature, DefinedFeaturePlugin<Feature>>;
+  PluginMethods &
+  FeatureMethods<Feature> &
+  (Edits extends PluginEdits
+    ? { readonly edits: Edits } & EditableFeature<Feature, Edits>
+    : unknown);
+
+/** The edits that a definition comes with, as a copy of a plugin does. */
+type EditsIn<T> = T extends { edits: infer Edits extends PluginEdits }
+  ? Edits
+  : undefined;
 
 /**
  * What `definePlugin` returns for `T`: the plugin type it names, with the
@@ -138,7 +158,7 @@ export type DefinedPlugin<T extends Plugin = Plugin> = T extends {
         T[Key]
       >;
     } extends infer Assets extends AssetsFields
-    ? DefinedAssetPlugin<Assets>
+    ? DefinedAssetPlugin<Assets, EditsIn<T>>
     : never
   : {
         [Key in keyof T as Extract<Key, keyof FeatureFields>]: CheckedField<
@@ -146,8 +166,19 @@ export type DefinedPlugin<T extends Plugin = Plugin> = T extends {
           T[Key]
         >;
       } extends infer Feature extends FeatureFields
-    ? DefinedFeaturePlugin<Feature>
+    ? DefinedFeaturePlugin<Feature, EditsIn<T>>
     : never;
+
+/**
+ * A plugin from elsewhere, of any type. What can change about it is only known
+ * when it runs, so `edit` takes any change and refuses what it has to then.
+ */
+export type LoadedPlugin = (
+  | (Readonly<AssetPlugin> & AssetMethods<AssetsFields>)
+  | (Readonly<FeaturePlugin> & FeatureMethods<FeatureFields>)
+) &
+  PluginMethods &
+  EditMethods<PluginChanges, AnyFormValues, LoadedPlugin>;
 
 /** Checks a plugin from elsewhere. It refuses fields its type does not have. */
 export const pluginSchema = z.discriminatedUnion('type', [
@@ -176,17 +207,18 @@ export function parsePlugin(plugin: unknown) {
 /**
  * Gives a checked plugin its methods. They are not enumerable, so the plugin
  * is still plain data to copy, store and send. Only `edit` makes changes, so
- * the plugin itself, who made it and the list of what can change are frozen.
+ * the plugin itself, who made it and what can change are frozen.
  */
-function addMethods(plugin: Plugin): DefinedPlugin {
+function addMethods(plugin: Plugin): LoadedPlugin {
   const methods = {
+    withEdits: (edits: unknown) => loadPlugin({ ...plugin, edits }),
     edit: (changes: unknown) => loadPlugin(applyChanges(plugin, changes)),
     editForm: () => editForm(plugin),
     describe: (options?: DescribeOptions) => describePlugin(plugin, options),
   };
 
   Object.freeze(plugin.author);
-  Object.freeze(plugin.editable);
+  freezeDeep(plugin.edits);
 
   return Object.freeze(
     Object.defineProperties(
@@ -195,13 +227,13 @@ function addMethods(plugin: Plugin): DefinedPlugin {
         Object.entries(methods).map(([name, value]) => [name, { value }]),
       ),
     ),
-  ) as DefinedPlugin;
+  ) as LoadedPlugin;
 }
 
 /**
  * Defines a plugin of one type. Its fields are checked against that type, by
  * TypeScript and again when it runs. The result is a copy that keeps the types
- * of what it adds, and can be described and edited.
+ * of what it adds, and can be described. `withEdits` lets it be edited too.
  */
 export function definePlugin<const T extends Plugin>(
   plugin: T & Strict<T, Plugin<T['type']>>,
@@ -214,6 +246,6 @@ export function definePlugin<const T extends Plugin>(
  * JSON. It is checked as `definePlugin` checks one. Look at its `type` to know
  * which fields it has.
  */
-export function loadPlugin(plugin: unknown): DefinedPlugin {
+export function loadPlugin(plugin: unknown): LoadedPlugin {
   return addMethods(parsePlugin(plugin));
 }

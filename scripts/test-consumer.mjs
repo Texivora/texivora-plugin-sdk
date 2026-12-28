@@ -78,11 +78,11 @@ const external: FeaturePlugin<{onboarding: {readonly mode: 'form'; readonly prom
 // @ts-expect-error registry identity is not author-provided
 definePlugin({type: 'feature', name: 'Invalid', id: 'manual'});
 definePlugin({type: 'assets', name: 'Icons', icons: {file: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}});
-const editable = definePlugin({type: 'assets', name: 'Icons', editable: ['name'], icons: {file: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}});
+const editable = definePlugin({type: 'assets', name: 'Icons', icons: {file: './icons.json', license: {name: 'MIT', url: 'https://example.com'}}}).withEdits({name: true, icons: {count: true}});
 const renamed: string = editable.edit({name: 'Mine'}).editForm().values.name;
-const loaded: string | undefined = loadPlugin(editable).editForm().values.name;
+const loaded: string = loadPlugin(editable).edit({icons: {count: 2}}).name;
 // @ts-expect-error its license is not editable
-editable.edit({license: {name: 'ISC', url: 'https://example.com'}});
+editable.edit({icons: {license: {name: 'ISC', url: 'https://example.com'}}});
 definePlugin({...editable, name: 'Copy'});
 void [renamed, loaded];
 // @ts-expect-error every plugin has a type
@@ -138,7 +138,7 @@ const {PluginPage,PluginSources}=createPluginRenderer({text:()=>null,gallery:()=
 const shapes=describePlugin(definePlugin({type:'assets',name:'Shapes',about:{description:'Shapes.',sources:{website:{label:'Website',url:'https://example.com'}}},icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}));
 if(renderToStaticMarkup(createElement(PluginPage,{plugin:shapes}))!=='<p>MIT</p>') throw new Error('Packed plugin renderer failed');
 if(renderToStaticMarkup(createElement(PluginSources,{plugin:shapes}))!=='<a href="https://example.com">Website</a>') throw new Error('Packed plugin sources failed');
-const stored=JSON.stringify(definePlugin({type:'assets',name:'Shapes',editable:['name'],icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}).edit({name:'Figures'}));
+const stored=JSON.stringify(definePlugin({type:'assets',name:'Shapes',icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}).withEdits({name:true}).edit({name:'Figures'}));
 if(loadPlugin(JSON.parse(stored)).editForm().values.name!=='Figures') throw new Error('Packed plugin edit failed');
 const contract=definePlugin({type:'feature',name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});

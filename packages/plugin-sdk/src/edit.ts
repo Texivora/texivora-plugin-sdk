@@ -1,254 +1,148 @@
-import { z } from 'zod';
-import type { PluginLicense } from './assets.js';
-import {
-  authorLabel,
-  authorName,
-  authorOf,
-  namesOf,
-  type PluginAuthor,
-  type PluginAuthors,
-} from './author.js';
-import { generatedDescription } from './describe.js';
-import type { EditableAssetsField } from './editable.js';
+import type { AboutFields } from './about.js';
+import type { IconAssets } from './assets.js';
+import { namesOf, type PluginAuthor } from './author.js';
+import type { AssetEdits, PluginEdits } from './edits.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
 import { LockedFieldError } from './errors/locked-field.js';
-import { httpsUrl } from './https-url.js';
-import { issueProperty } from './issue-property.js';
 import type { Plugin } from './plugin.js';
+import { isRecord } from './utils.js';
 
-const values = z.strictObject({
-  name: z.string().trim().min(1, 'Enter a name.').max(100),
-  /** Left empty, the plugin's generated description takes its place. */
-  description: z.string().trim().max(300),
-  /** A part that names nobody can be left empty. */
-  author: authorOf(authorName),
-  license: z.strictObject({
-    name: z.string().trim().min(1, 'Say how it can be used.').max(100),
-    url: httpsUrl('Enter an address with https://.'),
-  }),
-});
-
-/** Who made each part, which a form asks for. It always asks for the plugin. */
-function shownNames({ author }: Plugin): PluginAuthors {
-  return author === undefined ? { plugin: '' } : { ...namesOf(author) };
+/** The parts of a plugin that can be allowed to change. */
+interface EditableParts {
+  name: string;
+  author: PluginAuthor;
+  about: AboutFields;
+  icons: IconAssets;
 }
 
-/** Checks who made each part. A name can be corrected, but not taken away. */
-function shownNamesSchema(plugin: Plugin) {
-  return z.strictObject(
-    Object.fromEntries(
-      Object.entries(shownNames(plugin)).map(([part, name]) => [
-        part,
-        name ? authorName.min(1, `Say who made the ${part}.`) : authorName,
-      ]),
-    ),
-  );
+type Leaf = string | number | boolean | readonly unknown[];
+
+/** Changes to any part of `T`. What is left out stays as it is. */
+type ChangesTo<T> = T extends Leaf
+  ? T
+  : { [Key in keyof T]?: ChangesTo<NonNullable<T[Key]>> | undefined };
+
+/** Changes to the parts of `T` that are `true` in `Edits`. */
+type AllowedChanges<Edits, T> = Edits extends true
+  ? ChangesTo<T>
+  : Edits extends object
+    ? {
+        [Key in keyof Edits & keyof T as Edits[Key] extends false
+          ? never
+          : Key]?:
+          | AllowedChanges<
+              NonNullable<Edits[Key]>,
+              Key extends 'author' ? AuthorFor<Edits[Key]> : NonNullable<T[Key]>
+            >
+          | undefined;
+      }
+    : never;
+
+/** A name on its own is only for a plugin that lets any author change. */
+type AuthorFor<Edits> = Edits extends object
+  ? Extract<PluginAuthor, object>
+  : PluginAuthor;
+
+/** The changes that `edit` takes for a plugin with these `Edits`. */
+export type PluginChanges<Edits extends PluginEdits = AssetEdits> =
+  AllowedChanges<Edits, EditableParts>;
+
+/** The path of a change to something that is not `true` in the edits. */
+function findLocked(
+  edits: unknown,
+  changes: Readonly<Record<string, unknown>>,
+): string[] | undefined {
+  for (const [key, change] of Object.entries(changes)) {
+    const allowed =
+      isRecord(edits) && Object.hasOwn(edits, key) ? edits[key] : false;
+
+    if (change === undefined || allowed === true) {
+      continue;
+    }
+
+    if (!isRecord(allowed) || !isRecord(change)) {
+      return [key];
+    }
+
+    const locked = findLocked(allowed, change);
+
+    if (locked) {
+      return [key, ...locked];
+    }
+  }
+
+  return undefined;
 }
 
 /**
- * Checks changes to a plugin that a host receives, before it knows which
- * plugin they are for. That plugin's `edit` decides which of them it takes.
+ * A part of a plugin with changes made to it. What the changes leave out stays
+ * as it is, and an empty text removes the part it is for.
  */
-export const pluginChangesSchema = values.partial();
-
-/** Each part of a plugin that can change, with what it changes to. */
-export interface PluginValues {
-  name: string;
-  description: string;
-  /** Who made each part of it. */
-  author: PluginAuthors;
-  license: PluginLicense;
-}
-
-/** Changes to the `Field`s of a plugin. What is left out stays as it is. */
-export type PluginChanges<
-  Field extends EditableAssetsField = EditableAssetsField,
-> = [Field] extends [never]
-  ? Record<string, never>
-  : {
-      [Key in Field]?:
-        | (Key extends 'author' ? PluginAuthor : PluginValues[Key])
-        | undefined;
-    };
-
-/** Where each value of a form is, such as `name` or `license.url`. */
-export type EditFieldName<
-  Values extends Partial<PluginValues> = Partial<PluginValues>,
-> = {
-  [Key in keyof Values & string]-?: NonNullable<Values[Key]> extends string
-    ? Key
-    : `${Key}.${keyof NonNullable<Values[Key]> & string}`;
-}[keyof Values & string];
-
-/** One input of the form that edits a plugin, as plain data. */
-export interface EditField<Name extends string = EditFieldName> {
-  /** Where its value is in the form's `values`. */
-  name: Name;
-  label: string;
-  type: 'text' | 'url';
-  required: boolean;
-  /** What the plugin shows when this is left empty. */
-  placeholder?: string;
-}
-
-/** Everything a form needs to edit a plugin, without what it looks like. */
-export interface EditForm<
-  Values extends Partial<PluginValues> = Partial<PluginValues>,
-  Name extends string = EditFieldName<Values>,
-> {
-  /** The inputs, in order. There are none for a plugin that is not editable. */
-  fields: readonly EditField<Name>[];
-  /** What the inputs start with, to be passed to `edit` when they changed. */
-  values: Values;
-  /** Checks the values, with messages for people. */
-  schema: z.ZodType<Values, Values>;
-}
-
-function editableOf({ editable = [] }: Plugin): readonly EditableAssetsField[] {
-  return editable;
-}
-
-/** What a plugin has for each of its parts that can change. */
-function currentValues(plugin: Plugin): PluginValues {
-  const license = plugin.type === 'assets' ? plugin.icons?.license : undefined;
-
-  return {
-    name: plugin.name,
-    description: plugin.about?.description ?? '',
-    author: shownNames(plugin),
-    license: { name: license?.name ?? '', url: license?.url ?? '' },
-  };
-}
-
-function fieldsOf(field: EditableAssetsField, plugin: Plugin): EditField[] {
-  switch (field) {
-    case 'name':
-      return [{ name: 'name', label: 'Name', type: 'text', required: true }];
-
-    case 'description': {
-      const placeholder = generatedDescription(plugin);
-
-      return [
-        {
-          name: 'description',
-          label: 'Description',
-          type: 'text',
-          required: false,
-          ...(placeholder && { placeholder }),
-        },
-      ];
-    }
-
-    case 'author':
-      return Object.entries(shownNames(plugin)).map(([part, name]) => ({
-        name: `author.${part}`,
-        label: authorLabel(part),
-        type: 'text',
-        required: name !== '',
-      }));
-    case 'license':
-      return [
-        {
-          name: 'license.name',
-          label: 'License',
-          type: 'text',
-          required: true,
-        },
-        {
-          name: 'license.url',
-          label: 'License website',
-          type: 'url',
-          required: true,
-        },
-      ];
+function merge(before: unknown, change: unknown): unknown {
+  if (change === undefined) {
+    return before;
   }
-}
 
-/** The form for what a plugin lets its owner change. */
-export function editForm(plugin: Plugin): EditForm {
-  const editable = editableOf(plugin);
-  const shown = values
-    .keyof()
-    .options.filter((field) => editable.includes(field));
-  const current = currentValues(plugin);
-  const shape = { ...values.shape, author: shownNamesSchema(plugin) };
+  if (!isRecord(change)) {
+    return typeof change === 'string' && !change.trim() ? undefined : change;
+  }
 
-  return {
-    fields: shown.flatMap((field) => fieldsOf(field, plugin)),
-    values: Object.fromEntries(shown.map((field) => [field, current[field]])),
-    schema: z.strictObject(
-      Object.fromEntries(shown.map((field) => [field, shape[field]])),
-    ) as unknown as EditForm['schema'],
-  };
+  const parts = isRecord(before) ? before : {};
+  const changed = Object.entries(change).map(([key, value]) => [
+    key,
+    merge(Object.hasOwn(parts, key) ? parts[key] : undefined, value),
+  ]);
+  const kept = Object.entries({
+    ...parts,
+    ...Object.fromEntries(changed),
+  }).filter(([, value]) => value !== undefined);
+
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
 /** The names with changes made to them, as briefly as they were written. */
-function editAuthor({ author }: Plugin, changes: PluginAuthor | undefined) {
+function mergeAuthor({ author }: Plugin, changes: unknown) {
   const before = namesOf(author);
-  const names = { ...before };
+  const merged = merge(before, changes);
+  const after = isRecord(merged) ? merged : {};
 
-  for (const [part, name] of Object.entries(namesOf(changes))) {
-    if (name) {
-      names[part] = name;
-    } else if (Object.hasOwn(before, part)) {
-      throw new InvalidPluginError({ property: `author.${part}` });
-    }
+  // Who made something can be corrected, but not taken away.
+  const lost = Object.keys(before).find((part) => !Object.hasOwn(after, part));
+
+  if (lost !== undefined) {
+    throw new InvalidPluginError({ property: `author.${lost}` });
   }
 
-  const { plugin, ...others } = names;
-
-  return typeof author !== 'object' && Object.keys(others).length === 0
-    ? plugin
-    : names;
-}
-
-function editAbout({ about }: Plugin, description: string | undefined) {
-  const { description: before = '', ...rest } = about ?? {};
-
-  if (description === undefined || description === before) {
-    return about;
-  }
-
-  return description ? { ...rest, description } : rest;
+  return typeof author !== 'object' &&
+    Object.keys(after).every((part) => part === 'plugin')
+    ? after['plugin']
+    : after;
 }
 
 /**
- * The plugin with changes made to it, as plain data. It refuses to change what
- * the plugin does not name in `editable`, and that list itself.
+ * The plugin with changes made to it, as data that is not checked yet. It
+ * refuses to change what is not `true` in the plugin's `edits`.
  */
-export function applyChanges(plugin: Plugin, changes: unknown): Plugin {
-  const result = pluginChangesSchema.safeParse(changes);
-
-  if (!result.success) {
-    throw new InvalidPluginError({
-      property: issueProperty(result.error.issues[0]),
-    });
+export function applyChanges(plugin: Plugin, changes: unknown) {
+  if (!isRecord(changes)) {
+    throw new InvalidPluginError({ property: '' });
   }
 
-  const { name, description, license } = result.data;
-  const author = editAuthor(plugin, result.data.author);
-  const editable = editableOf(plugin);
-
-  for (const field of values.keyof().options) {
-    if (result.data[field] !== undefined && !editable.includes(field)) {
-      throw new LockedFieldError({ property: field });
-    }
-  }
-
-  const about = editAbout(plugin, description);
-  const base = {
-    ...(name !== undefined && { name }),
-    ...(author && { author }),
-    ...(about && { about }),
+  const { author } = changes;
+  const named = {
+    ...changes,
+    author: typeof author === 'string' ? { plugin: author } : author,
   };
+  const locked = findLocked(plugin.edits, named);
 
-  if (plugin.type === 'feature') {
-    return { ...plugin, ...base };
+  if (locked) {
+    throw new LockedFieldError({ property: locked.join('.') });
   }
 
-  return {
-    ...plugin,
-    ...base,
-    ...(license && plugin.icons && { icons: { ...plugin.icons, license } }),
-  };
+  return merge(
+    plugin,
+    author === undefined
+      ? named
+      : { ...named, author: mergeAuthor(plugin, named.author) },
+  );
 }

@@ -1,0 +1,69 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+import { z } from 'zod';
+
+/** An address that people can open to read more. */
+export function httpsUrl(error?: string) {
+  return z
+    .url({ protocol: /^https$/, ...(error && { error }) })
+    .trim()
+    .max(500);
+}
+
+const packagePath =
+  /^(?:\.\/|@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*\/|[a-z0-9][\w.-]*\/)(?:\w[\w.-]*\/)*\w[\w.-]*$/i;
+
+/**
+ * Where a file is, as an import specifier: `./icons.json` in the plugin's own
+ * package, or `@scope/package/icons.json` in one it depends on. Parent
+ * directories, absolute paths and web addresses are refused.
+ */
+export function packageFile(extension: RegExp) {
+  return z.string().max(200).regex(packagePath).regex(extension);
+}
+
+/** The path of the field an issue is about, never its value. */
+export function issueProperty(issue: z.core.$ZodIssue | undefined) {
+  const field =
+    issue?.code === 'unrecognized_keys' ? issue.keys.slice(0, 1) : [];
+
+  return [...(issue?.path ?? []), ...field].map(String).join('.');
+}
+
+/** Whether a value is an object with fields, rather than a list. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Freezes plain data and everything in it. */
+export function freezeDeep(value: unknown) {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(freezeDeep);
+    Object.freeze(value);
+  }
+}
+
+type Keys<Shape> = Shape extends unknown ? keyof Shape : never;
+type At<Shape, Key> = Shape extends unknown
+  ? Key extends keyof Shape
+    ? Shape[Key]
+    : never
+  : never;
+type Leaf =
+  | StandardSchemaV1
+  | readonly unknown[]
+  | string
+  | number
+  | boolean
+  | undefined;
+
+/**
+ * `T` with every field `Shape` does not have turned into `never`. A generic
+ * parameter that only extends a type takes any extra field, at every depth.
+ */
+export type Strict<T, Shape> = T extends Leaf
+  ? T
+  : {
+      [Key in keyof T]: Key extends Keys<Shape>
+        ? Strict<T[Key], NonNullable<At<Shape, Key>>>
+        : never;
+    };

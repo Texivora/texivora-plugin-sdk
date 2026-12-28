@@ -1,69 +1,141 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  type DefinedPlugin,
   definePlugin,
-  type EditableField,
   type EditForm,
   InvalidPluginError,
+  type LoadedPlugin,
   LockedFieldError,
   loadPlugin,
   type Plugin,
-  pluginChangesSchema,
 } from '../src/index.js';
 
 const license = { name: 'MIT', url: 'https://example.com/license' } as const;
-const shapes = definePlugin({
+const plain = definePlugin({
   type: 'assets',
   name: 'Shapes',
   author: 'Harbor',
-  editable: ['license', 'name', 'description'],
   about: { category: 'Icons' },
   icons: { file: './icons.json', license, count: 1200 },
 });
+const shapes = plain.withEdits({
+  name: true,
+  about: { description: true, sections: true },
+  icons: { license: true, count: true },
+});
 
 it('makes a new plugin of the changes and keeps the rest', () => {
+  const sections = [{ type: 'text', text: 'Now with stars.' }] as const;
   const edited = shapes.edit({
     name: ' Figures ',
-    license: { name: 'ISC', url: 'https://example.com/isc' },
+    about: { sections },
+    icons: { count: 40 },
   });
 
   expect(edited).toEqual({
     ...shapes,
     name: 'Figures',
-    icons: {
-      ...shapes.icons,
-      license: { name: 'ISC', url: 'https://example.com/isc' },
-    },
+    about: { category: 'Icons', sections },
+    icons: { ...shapes.icons, count: 40 },
   });
+  expect(edited.describe().description).toBe('40 icons by Harbor.');
   expect(shapes.name).toBe('Shapes');
   expect(edited.edit({ name: 'Forms' }).name).toBe('Forms');
+  expect(shapes.edit({})).toEqual({ ...shapes });
 });
 
-it('changes only what the plugin lets its owner change', () => {
-  const locked = definePlugin({ type: 'feature', name: 'Notes' });
+it('changes only what is true, at any depth', () => {
+  for (const [changes, property] of [
+    [{ author: 'Me' }, 'author'],
+    [{ about: { category: 'Mine' } }, 'about.category'],
+    [{ about: { sections: [], icon: './mine.svg' } }, 'about.icon'],
+    [{ icons: { file: './mine.json' } }, 'icons.file'],
+    [{ about: '' }, 'about'],
+    [{ type: 'feature' }, 'type'],
+    // What can change is not part of what can.
+    [{ edits: { author: true } }, 'edits'],
+    [{ toString: 'mine' }, 'toString'],
+  ] as const) {
+    expect(() => shapes.edit(changes as never), property).toThrow(
+      new LockedFieldError({ property }),
+    );
+  }
 
-  expect(() => shapes.edit({ author: 'Me' } as never)).toThrow(
-    new LockedFieldError({ property: 'author' }),
+  const turnedOff = plain.withEdits({ name: true, author: { plugin: false } });
+
+  expect(() => turnedOff.edit({ author: 'Me' } as never)).toThrow(
+    new LockedFieldError({ property: 'author.plugin' }),
   );
-  expect(() => locked.edit({ name: 'Mine' } as never)).toThrow(
-    LockedFieldError,
-  );
-  // The list of what can change is not part of what can.
-  expect(() => shapes.edit({ editable: ['author'] } as never)).toThrow(
-    InvalidPluginError,
-  );
-  expect(locked.editForm().fields).toEqual([]);
-  expect(() => Object.assign(locked, { editable: ['name'] })).toThrow(
+  expect(() => Object.assign(shapes.edits, { author: true })).toThrow(
     TypeError,
   );
 });
 
-it('changes other fields of a plugin that has no author', () => {
-  const plugin = definePlugin({
-    type: 'feature',
-    name: 'Notes',
-    editable: ['name', 'description', 'author'],
+it('changes nothing without edits', () => {
+  expect(() => loadPlugin(plain).edit({ name: 'Mine' })).toThrow(
+    new LockedFieldError({ property: 'name' }),
+  );
+  expect(loadPlugin(plain).editForm().fields).toEqual([]);
+  // Other edits take the place of the ones it had.
+  expect(() =>
+    shapes.withEdits({ author: true }).edit({ name: 'Mine' } as never),
+  ).toThrow(LockedFieldError);
+});
+
+it('lets a whole part change, or only some of it', () => {
+  const whole = plain.withEdits({ author: true, icons: true });
+  const credited = definePlugin({
+    ...plain,
+    author: { plugin: 'Texivora', icons: 'Harbor' },
+  }).withEdits({ author: { plugin: true } });
+
+  expect(whole.edit({ author: 'Me', icons: { brands: true } })).toMatchObject({
+    author: 'Me',
+    icons: { ...plain.icons, brands: true },
+  });
+  expect(whole.edit({ author: { icons: 'Harbor North' } }).author).toEqual({
+    plugin: 'Harbor',
+    icons: 'Harbor North',
+  });
+  // A name on its own is the plugin's, so the other names stay.
+  expect(credited.edit({ author: { plugin: 'Me' } }).author).toEqual({
+    plugin: 'Me',
+    icons: 'Harbor',
+  });
+  expect(() => credited.edit({ author: { icons: 'Me' } } as never)).toThrow(
+    new LockedFieldError({ property: 'author.icons' }),
+  );
+});
+
+it('names the change that is wrong', () => {
+  for (const [changes, property] of [
+    [{ name: '' }, 'name'],
+    [{ name: 'a'.repeat(101) }, 'name'],
+    [{ icons: { count: -1 } }, 'icons.count'],
+    [
+      { icons: { license: { name: 'ISC', url: 'http://example.com' } } },
+      'icons.license.url',
+    ],
+  ] as const) {
+    expect(() => shapes.edit(changes), property).toThrow(
+      `Invalid plugin property: ${property}`,
+    );
+  }
+
+  expect(() => shapes.edit('Mine' as never)).toThrow(InvalidPluginError);
+  expect(() => plain.withEdits({ licence: true } as never)).toThrow(
+    'Invalid plugin property: edits.licence',
+  );
+  expect(() => plain.withEdits({ name: 'yes' } as never)).toThrow(
+    'Invalid plugin property: edits.name',
+  );
+});
+
+it('keeps whoever is named, once someone is', () => {
+  const plugin = definePlugin({ type: 'feature', name: 'Notes' }).withEdits({
+    name: true,
+    about: { description: true },
+    author: true,
   });
   const { schema, values } = plugin.editForm();
 
@@ -73,7 +145,6 @@ it('changes other fields of a plugin that has no author', () => {
     name: 'Mine',
   });
 
-  // Once someone is named, they stay named.
   const authored = plugin.edit({ author: 'Harbor' });
 
   expect(authored.author).toBe('Harbor');
@@ -82,81 +153,89 @@ it('changes other fields of a plugin that has no author', () => {
   );
 });
 
-it('tells who made its icons apart from who made the plugin', () => {
-  const plugin = definePlugin({
-    ...shapes,
-    author: { plugin: 'Texivora', icons: 'Harbor' },
-    editable: ['author'],
-  });
-  const { fields, schema, values } = plugin.editForm();
-  const edited = plugin.edit({ author: { icons: 'Harbor North' } });
-
-  expect(fields.map(({ name, label }) => [name, label])).toEqual([
-    ['author.plugin', 'Plugin by'],
-    ['author.icons', 'Icons by'],
-  ]);
-  expect(plugin.edit(schema.parse(values))).toEqual({ ...plugin });
-  expect(edited.author).toEqual({ plugin: 'Texivora', icons: 'Harbor North' });
-  expect(edited.describe()).toMatchObject({
-    authors: [
-      { id: 'plugin', label: 'Plugin by', name: 'Texivora' },
-      { id: 'icons', label: 'Icons by', name: 'Harbor North' },
-    ],
-    description: '1,200 icons by Harbor North.',
-  });
-  // Filling in a form does not change the plugin.
-  Object.assign(values.author, { icons: '' });
-  expect(plugin.author).toEqual({ plugin: 'Texivora', icons: 'Harbor' });
-  // Nobody loses their credit.
-  expect(plugin.edit({ author: 'Me' }).author).toEqual({
-    plugin: 'Me',
-    icons: 'Harbor',
-  });
-  expect(() => plugin.edit({ author: { icons: '' } })).toThrow(
-    'Invalid plugin property: author.icons',
-  );
-  expect(schema.safeParse(values).success).toBe(false);
-});
-
-it('names the change that is wrong', () => {
-  expect(() =>
-    shapes.edit({ license: { name: 'ISC', url: 'http://example.com' } }),
-  ).toThrow('Invalid plugin property: license.url');
-});
-
 it('writes a description until someone does', () => {
-  const described = shapes.edit({ description: 'Simple shapes.' });
+  const described = shapes.edit({ about: { description: 'Simple shapes.' } });
 
   expect(shapes.describe().description).toBe('1,200 icons by Harbor.');
   expect(described.describe().description).toBe('Simple shapes.');
-  expect(described.edit({ description: ' ' })).toEqual({ ...shapes });
+  expect(described.edit({ about: { description: ' ' } })).toEqual({
+    ...shapes,
+  });
 });
 
-it('says what a form for it needs', () => {
+it('says what a form for its texts needs', () => {
   const { fields, schema, values } = shapes.editForm();
 
-  expect(fields.map(({ name }) => name)).toEqual([
-    'name',
-    'description',
-    'license.name',
-    'license.url',
+  // Its sections and how many icons it has are not texts to type.
+  expect(fields).toEqual([
+    { name: 'name', label: 'Name', type: 'text', required: true },
+    {
+      name: 'about.description',
+      label: 'Description',
+      type: 'text',
+      required: false,
+      placeholder: '1,200 icons by Harbor.',
+    },
+    {
+      name: 'icons.license.name',
+      label: 'License',
+      type: 'text',
+      required: true,
+    },
+    {
+      name: 'icons.license.url',
+      label: 'License website',
+      type: 'url',
+      required: true,
+    },
   ]);
-  expect(fields[1]?.placeholder).toBe('1,200 icons by Harbor.');
-  expect(values).toEqual({ name: 'Shapes', description: '', license });
+  expect(values).toEqual({
+    name: 'Shapes',
+    about: { description: '' },
+    icons: { license },
+  });
   // What a form starts with can be saved as it is.
   expect(shapes.edit(schema.parse(values))).toEqual({ ...shapes });
   expect(schema.safeParse({ ...values, name: '' }).success).toBe(false);
+  // It takes nothing that it does not ask for.
+  expect(
+    schema.safeParse({ ...values, icons: { license, count: 9 } }).success,
+  ).toBe(false);
+});
+
+it('asks for the names of the parts that can change', () => {
+  const credited = definePlugin({
+    ...plain,
+    author: { plugin: 'Texivora', icons: 'Harbor' },
+  });
+  const names = (plugin: { editForm(): EditForm }) =>
+    plugin.editForm().fields.map(({ name, label }) => [name, label]);
+
+  expect(names(credited.withEdits({ author: true }))).toEqual([
+    ['author.plugin', 'Plugin by'],
+    ['author.icons', 'Icons by'],
+  ]);
+  expect(names(credited.withEdits({ author: { icons: true } }))).toEqual([
+    ['author.icons', 'Icons by'],
+  ]);
+  // Nobody is named for them yet.
+  expect(names(plain.withEdits({ author: { icons: true } }))).toEqual([
+    ['author.icons', 'Icons by'],
+  ]);
 });
 
 it('stays plain data that can be stored, copied and loaded', () => {
   const stored = JSON.stringify(shapes);
+  const loaded = loadPlugin(JSON.parse(stored));
 
   expect(Object.keys(shapes)).not.toContain('edit');
   expect(structuredClone(shapes)).toEqual(JSON.parse(stored));
-  expect(loadPlugin(JSON.parse(stored)).edit({ name: 'Figures' }).name).toBe(
+  // What can change is stored with it.
+  expect(loaded.edit({ name: 'Figures' }).name).toBe('Figures');
+  expect(() => loaded.edit({ author: 'Me' })).toThrow(LockedFieldError);
+  expect(definePlugin({ ...shapes }).edit({ name: 'Figures' }).name).toBe(
     'Figures',
   );
-  expect(definePlugin({ ...shapes, name: 'Figures' }).name).toBe('Figures');
   expect(() => loadPlugin({ ...shapes, id: 'manual' })).toThrow();
   // What is returned is what was checked.
   expect(
@@ -172,23 +251,32 @@ it('stays plain data that can be stored, copied and loaded', () => {
 });
 
 function typeContracts() {
-  // @ts-expect-error its author is not editable
+  // @ts-expect-error nothing about it can change without edits
+  plain.edit({ name: 'Mine' });
+  // @ts-expect-error its author cannot change
   shapes.edit({ author: 'Me' });
-  // @ts-expect-error a feature has no license
-  definePlugin({ type: 'feature', name: 'Invalid', editable: ['license'] });
+  // @ts-expect-error only some parts of its about can
+  shapes.edit({ about: { category: 'Mine' } });
+  // @ts-expect-error it is turned off
+  plain.withEdits({ name: true, author: false }).edit({ author: 'Me' });
+  // @ts-expect-error a plugin has no such part
+  plain.withEdits({ icons: { licence: true } });
 
   const notes = definePlugin({
     type: 'feature',
     name: 'Notes',
-    editable: ['name'],
     queries: { list: { permission: 'read', output: z.string() } },
   });
-  // @ts-expect-error only its name is editable
-  notes.edit({ description: 'Mine' });
+  // @ts-expect-error a feature has no icons
+  notes.withEdits({ icons: true });
+
+  const editable = notes.withEdits({ name: true, author: { plugin: true } });
+  // @ts-expect-error only the name of the plugin's author can change
+  editable.edit({ author: { icons: 'Me' } });
   // An edit keeps what the plugin can do.
-  const permission: 'read' = notes.edit({ name: 'Mine' }).queries.list
+  const permission: 'read' = editable.edit({ name: 'Mine' }).queries.list
     .permission;
-  const name: string = notes.editForm().values.name;
+  const name: string = editable.editForm().values.name;
   // Checking a plugin trims its texts, so they are not the ones it was given.
   // @ts-expect-error any text
   const before: 'https://example.com/license' = shapes.icons.license.url;
@@ -196,65 +284,31 @@ function typeContracts() {
   const count: number = shapes.edit({ name: 'Figures' }).icons.count;
   // @ts-expect-error only an edit changes it
   shapes.name = 'Figures';
-  // Every input has a value to start with.
-  const path: 'name' | 'description' | 'license.name' | 'license.url' =
-    shapes.editForm().fields[0]!.name;
-
-  function chosen(field: 'name' | 'description') {
-    const plugin = definePlugin({
-      type: 'feature',
-      name: 'Chosen',
-      editable: [field, 'author'],
-    });
-
-    // @ts-expect-error it can be the other one
-    plugin.editForm().values.description.length;
-
-    return plugin.editForm().values.author['plugin'];
-  }
-
-  function either(first: boolean) {
-    const plugin = definePlugin({
-      type: 'feature',
-      name: 'Either',
-      editable: first ? (['name'] as const) : (['description'] as const),
-    });
-
-    // @ts-expect-error it can be the other list
-    return plugin.editForm().values.description.length;
-  }
-
-  const fields: EditableField[] = ['name'];
-  const listed = definePlugin({
-    type: 'feature',
-    name: 'Listed',
-    editable: fields,
-  });
-  // @ts-expect-error the list is frozen
-  listed.editable.push('description');
+  // Every input has a text to start with, and nothing else has an input.
+  const path:
+    | 'name'
+    | 'about.description'
+    | 'icons.license.name'
+    | 'icons.license.url' = shapes.editForm().fields[0]!.name;
+  const description: string = shapes.editForm().values.about.description;
+  // @ts-expect-error a number has no input
+  shapes.editForm().values.icons.count;
   // One component can draw the form of any plugin.
-  const form: EditForm = notes.editForm();
-
-  const locked = definePlugin({ type: 'feature', name: 'Locked' });
-  // @ts-expect-error nothing about it is editable
-  locked.edit({ name: 'Mine' });
-
+  const forms: EditForm[] = [editable.editForm(), shapes.editForm()];
   const general: Plugin<'assets'> = shapes;
-  const loaded: DefinedPlugin = loadPlugin(general);
-  // @ts-expect-error a loaded plugin may not let its license change
-  loaded.editForm().values.license.url;
+  const loaded: LoadedPlugin = loadPlugin(general);
 
   return [
     permission,
     name,
-    chosen,
-    either,
-    form,
     before,
     count,
     path,
-    loaded.edit(pluginChangesSchema.parse({})),
+    description,
+    forms,
+    loaded.edit({ author: { plugin: 'Me' }, icons: { count: 3 } }),
     loaded.type === 'assets' && loaded.icons?.count,
+    loaded.type === 'assets' && loaded.withEdits({ icons: true }),
   ];
 }
 
