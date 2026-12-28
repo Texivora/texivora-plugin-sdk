@@ -260,7 +260,7 @@ function defineShapes(author: string, isOwn: boolean) {
 }
 ```
 
-The condition is read once, when the plugin is defined, and the plugin keeps its result. TypeScript accepts a change that only a condition allows, and `edit` refuses it when the condition was `false`.
+The plugin that `withEdits` returns stores the condition's result, not the condition. TypeScript accepts a change that only a condition allows, and `edit` refuses it when the condition was `false`.
 
 `edit` returns a new plugin and leaves this one as it is. The new one can be edited in the same way. The changes have the shape of the plugin too:
 
