@@ -347,6 +347,11 @@ function typeContracts() {
   const always: string = texts.name + texts.about.description;
   // @ts-expect-error the form only asks for it under a condition
   const sometimes: string = texts.icons.license.name;
+  const either = plain.withEdits({
+    icons: Math.random() > 0.5 ? { license: true } : { count: true },
+  });
+  // @ts-expect-error only one of the two asks for the license
+  const inOne: string = either.editForm().values.icons.license.name;
   // One component can draw the form of any plugin.
   const forms: EditForm[] = [editable.editForm(), shapes.editForm()];
   const general: Plugin<'assets'> = shapes;
@@ -361,6 +366,7 @@ function typeContracts() {
     description,
     always,
     sometimes,
+    inOne,
     forms,
     loaded.edit({ author: { plugin: 'Me' }, icons: { count: 3 } }),
     loaded.type === 'assets' && loaded.icons?.count,

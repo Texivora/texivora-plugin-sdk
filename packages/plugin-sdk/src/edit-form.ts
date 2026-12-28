@@ -29,16 +29,17 @@ type AskedFor<Edits, Texts> = Edits extends true
         : FormValues<Edits, Texts>
     : never;
 
+/** Whether each thing a condition can give asks for any of these texts. */
+type AsksEach<Edits, Texts> = Edits extends true
+  ? true
+  : Edits extends object
+    ? [SureKey<Edits, Texts>] extends [never]
+      ? false
+      : true
+    : false;
+
 /** Whether a form asks for any of these texts, whatever a condition gives. */
-type IsSure<Edits, Texts> = [Extract<Edits, false>] extends [never]
-  ? Edits extends true
-    ? true
-    : Edits extends object
-      ? [SureKey<Edits, Texts>] extends [never]
-        ? false
-        : true
-      : false
-  : false;
+type IsSure<Edits, Texts> = false extends AsksEach<Edits, Texts> ? false : true;
 
 type SureKey<Edits, Texts> = Texts extends string
   ? never
