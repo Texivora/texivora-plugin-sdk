@@ -5,6 +5,7 @@
       "!.agents",
       "!.claude/skills",
       "!jfdevelops.json",
+      "!.github/workflows/pullfrog.yml",
       "!pnpm-lock.yaml",
       "!package-lock.json",
       "!yarn.lock",
