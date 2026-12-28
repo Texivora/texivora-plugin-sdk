@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { httpsUrl } from './https-url.js';
-import { packageFile } from './package-file.js';
+import { httpsUrl, packageFile } from './utils.js';
 
 interface SectionBase {
   title?: string;

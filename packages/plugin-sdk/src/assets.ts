@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { type EditableAssetsField, editableAssetsFields } from './editable.js';
-import { httpsUrl } from './https-url.js';
-import { packageFile } from './package-file.js';
+import { type AssetEdits, assetEditsSchema } from './edits.js';
 import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
+import { httpsUrl, packageFile } from './utils.js';
 
 /** Under which terms people can use what a plugin brings. */
 export interface PluginLicense {
@@ -25,13 +24,15 @@ export interface IconAssets {
 /** What an `assets` plugin can hold. It needs at least one kind. */
 export interface AssetsFields {
   icons?: IconAssets;
-  /** What its owner can change. Without it, nothing. */
-  editable?: readonly EditableAssetsField[];
 }
 
 /** A plugin that brings `Assets`: any, or exactly those it was defined with. */
 export type AssetPlugin<Assets extends AssetsFields = AssetsFields> =
-  PluginBase & { type: 'assets' } & Assets;
+  PluginBase & {
+    type: 'assets';
+    /** What `withEdits` lets change. Without it, nothing can. */
+    edits?: AssetEdits;
+  } & Assets;
 
 const icons = z.strictObject({
   file: packageFile(/\.json$/i),
@@ -49,7 +50,7 @@ export const assetsPluginSchema = pluginBaseSchema
   .extend({
     type: z.literal('assets'),
     ...kinds,
-    editable: editableAssetsFields,
+    edits: assetEditsSchema.optional(),
   })
   .refine((plugin) =>
     Object.keys(kinds).some(

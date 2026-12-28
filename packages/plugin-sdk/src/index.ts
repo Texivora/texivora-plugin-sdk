@@ -34,15 +34,15 @@ export type {
   PluginDescription,
 } from './describe.js';
 export { describePlugin } from './describe.js';
+export type { PluginChanges } from './edit.js';
 export type {
+  AnyFormValues,
   EditField,
   EditFieldName,
   EditForm,
-  PluginChanges,
-  PluginValues,
-} from './edit.js';
-export { pluginChangesSchema } from './edit.js';
-export type { EditableAssetsField, EditableField } from './editable.js';
+  FormValues,
+} from './edit-form.js';
+export type { AssetEdits, PluginEdits } from './edits.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
@@ -71,6 +71,8 @@ export type {
   DefinedAssetPlugin,
   DefinedFeaturePlugin,
   DefinedPlugin,
+  EditMethods,
+  LoadedPlugin,
   Plugin,
   PluginMethods,
   PluginType,
