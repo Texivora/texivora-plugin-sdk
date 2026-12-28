@@ -29,14 +29,56 @@ type AskedFor<Edits, Texts> = Edits extends true
         : FormValues<Edits, Texts>
     : never;
 
-/** The texts that a form asks for when these `Edits` can be made. */
-export type FormValues<Edits = PluginEdits, Texts = FormTexts> = {
-  [Key in keyof Edits & keyof Texts as [
+/** Whether a form asks for any of these texts, whatever a condition gives. */
+type IsSure<Edits, Texts> = [Extract<Edits, false>] extends [never]
+  ? Edits extends true
+    ? true
+    : Edits extends object
+      ? [SureKey<Edits, Texts>] extends [never]
+        ? false
+        : true
+      : false
+  : false;
+
+type SureKey<Edits, Texts> = Texts extends string
+  ? never
+  : {
+      [Key in keyof Edits & keyof Texts]-?: true extends IsSure<
+        Edits[Key],
+        Texts[Key]
+      >
+        ? Key
+        : never;
+    }[keyof Edits & keyof Texts];
+
+/** The parts with a text that a form asks for, or can under a condition. */
+type AskedKey<Edits, Texts> = {
+  [Key in keyof Edits & keyof Texts]-?: [
     AskedFor<Edits[Key], Texts[Key]>,
   ] extends [never]
     ? never
-    : Key]: AskedFor<Edits[Key], Texts[Key]>;
-};
+    : Key;
+}[keyof Edits & keyof Texts];
+
+type Flat<T> = { [Key in keyof T]: T[Key] };
+
+/**
+ * The texts that a form asks for when these `Edits` can be made. One that only
+ * a condition allows can be missing.
+ */
+export type FormValues<Edits = PluginEdits, Texts = FormTexts> = Flat<
+  {
+    [Key in Extract<AskedKey<Edits, Texts>, SureKey<Edits, Texts>>]: AskedFor<
+      Edits[Key],
+      Texts[Key]
+    >;
+  } & {
+    [Key in Exclude<AskedKey<Edits, Texts>, SureKey<Edits, Texts>>]?: AskedFor<
+      Edits[Key],
+      Texts[Key]
+    >;
+  }
+>;
 
 type SomeOf<Texts> = Texts extends string
   ? Texts

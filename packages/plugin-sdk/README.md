@@ -237,6 +237,31 @@ shapes.name; // Shapes
 
 `withEdits` takes an object with the shape of the plugin. It can have `name`, `author` and `about`, and `icons` for an `assets` plugin. `true` lets all of a part change, and an object only the parts in it that are `true`, at any depth. Above, the author of the icons can change, but not who made the plugin. What you leave out or set to `false` can't change. Calling `withEdits` again replaces the edits.
 
+When something can only change in some cases, put the condition in its place:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+
+function defineShapes(author: string, isOwn: boolean) {
+  return definePlugin({
+    type: 'assets',
+    name: 'Shapes',
+    author,
+    icons: {
+      file: './icons.json',
+      license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+      count: 1200,
+    },
+  }).withEdits({
+    name: true,
+    author: isOwn,
+    icons: isOwn && { license: true, count: true },
+  });
+}
+```
+
+The condition is read once, when the plugin is defined, and the plugin keeps its result. TypeScript accepts a change that only a condition allows, and `edit` refuses it when the condition was `false`.
+
 `edit` returns a new plugin and leaves this one as it is. The new one can be edited in the same way. The changes have the shape of the plugin too:
 
 - What you leave out stays the same, at any depth. Above, the icons keep their file and license.
@@ -270,7 +295,7 @@ What a loaded plugin lets change is only known when it runs. TypeScript accepts 
 `editForm()` returns what a form needs for the texts that can change, without saying what it looks like. One form can then edit every plugin. It can ask for the name, `about.description`, the names in `author`, and the name and address of the icons' license. Other changes, such as the number of icons, are for your application to make.
 
 - `fields`: the inputs, in order, as plain data. Each has a `name`, a `label`, a `type` of `text` or `url`, and whether it is `required`. For `author`, there is one for each part that can change and that has a name or is in the edits. A plugin without an author gets one for the plugin. They are only required when they already have a name. An input can have a `placeholder`, which is what the plugin shows when it is left empty.
-- `values`: what the inputs start with, such as `{ name: 'Shapes', about: { description: '' } }`. Names in `author` are always by part here, such as `{ plugin: 'Harbor' }`. A field's `name` is the path of its value, such as `icons.license.url`.
+- `values`: what the inputs start with, such as `{ name: 'Shapes', about: { description: '' } }`. Names in `author` are always by part here, such as `{ plugin: 'Harbor' }`. A field's `name` is the path of its value, such as `icons.license.url`. In TypeScript, a value that only a [condition](#edit-a-plugin) allows is optional, because the form doesn't ask for it when the condition was `false`.
 - `schema`: a Zod schema for the values, with messages for people. Unlike `edit`, it needs all of them, so submit an empty description as `''`. It refuses anything that the form doesn't ask for. It is also a Standard Schema v1 validator, which form libraries accept.
 
 ```ts
