@@ -44,8 +44,6 @@ export type {
 } from './edit-form.js';
 export type { AssetEdits, PluginEdits } from './edits.js';
 export type {
-  ColorScheme,
-  ColorSchemeAction,
   ElementAction,
   ElementActionOption,
 } from './element-actions.js';

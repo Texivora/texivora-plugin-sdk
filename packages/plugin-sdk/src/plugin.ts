@@ -59,7 +59,9 @@ type Widened<T> = T extends string
       : T;
 
 /** A field of a plugin as it is once the plugin is checked and frozen. */
-type CheckedField<Key, Value> = Key extends 'icons' ? Widened<Value> : Value;
+type CheckedField<Key, Value> = Key extends 'elementActions' | 'icons'
+  ? Widened<Value>
+  : Value;
 
 /**
  * What every defined plugin can do. It is a class only for its type: a spread

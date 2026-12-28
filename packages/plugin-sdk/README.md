@@ -391,31 +391,30 @@ const themeToggle = definePlugin({
     toggleTheme: {
       label: 'Toggle theme',
       description: 'Switches between light and dark.',
-      changes: 'colorScheme',
+      setting: 'colorScheme',
       options: [
         { value: 'light', label: 'Light', icon: './light.svg' },
         { value: 'dark', label: 'Dark', icon: './dark.svg' },
-        { value: 'system', label: 'System', icon: './system.svg' },
       ],
     },
   },
 });
 ```
 
-An action says what changes, and the application makes it work. The plugin adds no code to a page, so an action can be stored as JSON.
+An action names a setting of the application and the values it chooses, and the application makes it work. The SDK knows no settings: `colorScheme` above is an example, so look up which settings and values your application has. The plugin adds no code to a page, and an action can be stored as JSON.
 
 - The key, such as `toggleTheme`, is a name of your own. It has 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A plugin has at most 20 element actions.
 - `label` is what people choose it by, with 1 to 40 characters. Labels must be unique within a plugin.
 - `description` is one sentence on what it does for visitors, with 1 to 300 characters.
-- `changes` is what it changes for the visitor who presses the element. `colorScheme`, how the site looks, is the only kind so far.
-- `options` are what it switches between, at least two. Pressing goes through them in the order you write them.
-  - `value` is `light`, `dark` or `system`, each at most once. `system` follows the visitor's device.
+- `setting` is the application's name for the setting that changes for the visitor who presses the element. It has the same format as the key: 1 to 40 letters and digits, starting with a letter. Several actions can change the same setting.
+- `options` are the values it chooses, at least one. Pressing goes through them in the order you write them; with a single option, it chooses that one.
+  - `value` is what the setting becomes. It has 1 to 40 letters from `a` to `z` in either case, digits and hyphens, not starting with a hyphen. Values must be unique within an action.
   - `label` is what people see, with 1 to 40 characters.
   - `icon`, optional, is the import specifier of an SVG file, which an element can show while the option is chosen. It follows the same path rules as [`icons.file`](#assets).
 
-Texts are trimmed. The SDK does not read the icons, so a host must check them before drawing them.
+Texts are trimmed. The SDK does not read the icons or know the settings. A host must check the icons before drawing them, and refuse a setting or value that it does not have.
 
-The types are `ElementAction`, its only kind `ColorSchemeAction`, `ElementActionOption` and `ColorScheme`.
+The types are `ElementAction` and `ElementActionOption`.
 
 ## Custom errors
 

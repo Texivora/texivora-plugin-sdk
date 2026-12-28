@@ -4,7 +4,7 @@ import { definePlugin, loadPlugin } from '../src/index.js';
 const toggleTheme = {
   label: 'Toggle theme',
   description: 'Switches between light and dark.',
-  changes: 'colorScheme',
+  setting: 'colorScheme',
   options: [
     { value: 'light', label: 'Light', icon: './light.svg' },
     { value: 'dark', label: 'Dark' },
@@ -38,20 +38,29 @@ it('refuses an action that is not only a declaration', () => {
   for (const [elementActions, property] of [
     [{ '1': toggleTheme }, 'elementActions.1'],
     [
-      { toggleTheme: { ...toggleTheme, changes: 'cookies' } },
-      'elementActions.toggleTheme.changes',
+      { toggleTheme: { ...toggleTheme, setting: 'document.cookie' } },
+      'elementActions.toggleTheme.setting',
     ],
     [
       { toggleTheme: { ...toggleTheme, run: 'alert(1)' } },
       'elementActions.toggleTheme.run',
     ],
     [
-      { toggleTheme: { ...toggleTheme, options: [light] } },
+      { toggleTheme: { ...toggleTheme, options: [] } },
       'elementActions.toggleTheme.options',
     ],
     [
       { toggleTheme: { ...toggleTheme, options: [light, light] } },
       'elementActions.toggleTheme.options',
+    ],
+    [
+      {
+        toggleTheme: {
+          ...toggleTheme,
+          options: [light, { value: '"><script>', label: 'Dark' }],
+        },
+      },
+      'elementActions.toggleTheme.options.1.value',
     ],
     [
       {
@@ -75,14 +84,25 @@ it('refuses an action that is not only a declaration', () => {
 });
 
 function typeContracts() {
+  const spaced = definePlugin({
+    type: 'feature',
+    name: 'Theme toggle',
+    elementActions: { toggleTheme: { ...toggleTheme, label: ' Toggle ' } },
+  });
+  // Checking trims it, so its type cannot be the text that was written.
+  const label: 'Toggle' extends typeof spaced.elementActions.toggleTheme.label
+    ? true
+    : false = true;
+
+  void label;
   definePlugin({
     type: 'feature',
     name: 'Theme toggle',
     elementActions: {
       toggleTheme: {
         ...toggleTheme,
-        // @ts-expect-error a plugin cannot change anything else for visitors
-        changes: 'cookies',
+        // @ts-expect-error an action only declares what it changes
+        run: 'alert(1)',
       },
     },
   });
