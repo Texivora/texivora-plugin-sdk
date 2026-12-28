@@ -1,6 +1,11 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 
+/** A text that people read, without spaces around it. */
+export function text(maximum: number) {
+  return z.string().trim().min(1).max(maximum);
+}
+
 /** An address that people can open to read more. */
 export function httpsUrl(error?: string) {
   return z

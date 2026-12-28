@@ -10,6 +10,7 @@ import type {
 import type { IconAssets } from './assets.js';
 import { authorLabel, namesOf } from './author.js';
 import type { Permission, PermissionDefinition } from './capability.js';
+import type { ElementAction } from './element-actions.js';
 import type { Plugin, PluginType } from './plugin.js';
 
 export interface DescribedGalleryItem extends GalleryItem {
@@ -139,13 +140,28 @@ function permissionSections(
     : [];
 }
 
+function elementActionSections(
+  actions: Readonly<Record<string, ElementAction>>,
+): DescribedSection[] {
+  const items = Object.values(actions).map(
+    ({ label, description }): Fact => ({ label, value: description }),
+  );
+
+  return items.length > 0
+    ? [{ type: 'facts', title: 'What elements can do', items }]
+    : [];
+}
+
 /** What follows from the plugin's own fields, so no author has to repeat it. */
 function ownSections(plugin: Plugin, options: DescribeOptions) {
   switch (plugin.type) {
     case 'assets':
       return plugin.icons ? iconSections(plugin.icons, options) : [];
     case 'feature':
-      return permissionSections(plugin.permissions ?? {});
+      return [
+        ...elementActionSections(plugin.elementActions ?? {}),
+        ...permissionSections(plugin.permissions ?? {}),
+      ];
   }
 }
 

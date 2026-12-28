@@ -43,6 +43,10 @@ export type {
   FormValues,
 } from './edit-form.js';
 export type { AssetEdits, PluginEdits } from './edits.js';
+export type {
+  ElementAction,
+  ElementActionOption,
+} from './element-actions.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
