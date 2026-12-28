@@ -3,10 +3,13 @@ import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
 import type { Condition, Onboarding } from './definition.js';
 import { type PluginEdits, pluginEditsSchema } from './edits.js';
+import { type ElementAction, elementActionsSchema } from './element-actions.js';
 import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
+  /** What elements of a page can do with it, by a name of your own. */
+  elementActions?: Readonly<Record<string, ElementAction>>;
   onboarding?: Onboarding;
 }
 
@@ -82,6 +85,7 @@ const featureSchema = pluginBaseSchema.extend({
     .optional(),
   queries: z.record(z.string(), capability).optional(),
   actions: z.record(z.string(), capability).optional(),
+  elementActions: elementActionsSchema.optional(),
   onboarding: z
     .discriminatedUnion('mode', [
       z.strictObject({ mode: z.literal('form'), prompts }),

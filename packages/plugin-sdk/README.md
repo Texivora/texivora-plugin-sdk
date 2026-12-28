@@ -4,10 +4,10 @@
 
 `definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and say [what can change](#edit-a-plugin) about it. The type is a general category, which decides the other fields:
 
-| `type`    | What it adds                                         | Fields                                            |
-| --------- | ---------------------------------------------------- | ------------------------------------------------- |
-| `assets`  | Content for the builder. It is data and runs no code | `icons`                                           |
-| `feature` | Something an application can do                      | `permissions`, `queries`, `actions`, `onboarding` |
+| `type`    | What it adds                                         | Fields                                                              |
+| --------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| `assets`  | Content for the builder. It is data and runs no code | `icons`                                                             |
+| `feature` | Something an application can do                      | `permissions`, `queries`, `actions`, `elementActions`, `onboarding` |
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
@@ -16,6 +16,7 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - An `assets` plugin has at least one kind of asset.
 - The format and length of the icon file's path, the license's name and its address, and the number of icons follow the rules under [Assets](#assets).
 - An `about` follows the rules under [Present a plugin](#present-a-plugin), and its sections have no extra fields.
+- The `elementActions` follow the rules under [Element actions](#element-actions).
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
@@ -169,7 +170,7 @@ Lengths are counted after trimming. An icon can be in a gallery once, and a labe
 - `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
 - `sources`: a list with the `id`, `label` and `url` of each, where `id` is its key in `about.sources`. One that has an `icon` also gets an `iconUrl`, when you pass where you serve it. The list is empty without any.
 - `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
-- `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature that describes its `permissions` gets one `facts` section, titled `What it can do`, with each description. Authors don't repeat these.
+- `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature with `elementActions` gets a `facts` section titled `What elements can do`, with the description of each. One that describes its `permissions` gets a section titled `What it can do` in the same way. Authors don't repeat these.
 - `preview`: the first gallery, to show where there is little room. It is left out when there is none.
 
 Gallery items always have a `label` here, which is the icon's name unless the author gave one. When the application serves a plugin's files itself, say where in the same call:
@@ -338,7 +339,7 @@ The SDK does not read the icon file, so a host must check the icons themselves b
 
 ## Features
 
-A `feature` can declare `permissions`, `queries`, `actions` and `onboarding`; all are optional. Queries and actions are its capabilities. Each one requires an output Standard Schema v1 validator and a `permission` of `read` or `write`; an input validator is optional. `permissions` describes what `read` and `write` mean for this plugin, and a capability can use either without a description. `permissionSchema` is the exported Zod enum of the permissions. This example uses Zod as an author dependency.
+A `feature` can declare `permissions`, `queries`, `actions`, [`elementActions`](#element-actions) and `onboarding`; all are optional. Queries and actions are its capabilities. Each one requires an output Standard Schema v1 validator and a `permission` of `read` or `write`; an input validator is optional. `permissions` describes what `read` and `write` mean for this plugin, and a capability can use either without a description. `permissionSchema` is the exported Zod enum of the permissions. This example uses Zod as an author dependency.
 
 ```ts
 import { createClient, definePlugin, defineServer } from '@texivora/plugin-sdk';
@@ -375,6 +376,46 @@ The server's `execute(request, host)` accepts an unknown wire request. A trusted
 `createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
 
 Boundary failures use concrete classes such as `InvalidInputError` and `PermissionDeniedError`, with codes: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
+
+### Element actions
+
+`elementActions` are what people can have an element of a page do when a visitor presses it. The builder offers them beside its own actions, such as opening a page, once the plugin is installed:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+
+const themeToggle = definePlugin({
+  type: 'feature',
+  name: 'Theme toggle',
+  elementActions: {
+    toggleTheme: {
+      label: 'Toggle theme',
+      description: 'Switches between light and dark.',
+      changes: 'colorScheme',
+      options: [
+        { value: 'light', label: 'Light', icon: './light.svg' },
+        { value: 'dark', label: 'Dark', icon: './dark.svg' },
+        { value: 'system', label: 'System', icon: './system.svg' },
+      ],
+    },
+  },
+});
+```
+
+An action says what changes, and the application makes it work. The plugin adds no code to a page, so an action can be stored as JSON.
+
+- The key, such as `toggleTheme`, is a name of your own. It has 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A plugin has at most 20 element actions.
+- `label` is what people choose it by, with 1 to 40 characters. Labels must be unique within a plugin.
+- `description` is one sentence on what it does for visitors, with 1 to 300 characters.
+- `changes` is what it changes for the visitor who presses the element. `colorScheme`, how the site looks, is the only kind so far.
+- `options` are what it switches between, at least two. Pressing goes through them in the order you write them.
+  - `value` is `light`, `dark` or `system`, each at most once. `system` follows the visitor's device.
+  - `label` is what people see, with 1 to 40 characters.
+  - `icon`, optional, is the import specifier of an SVG file, which an element can show while the option is chosen. It follows the same path rules as [`icons.file`](#assets).
+
+Texts are trimmed. The SDK does not read the icons, so a host must check them before drawing them.
+
+The types are `ElementAction`, its only kind `ColorSchemeAction`, `ElementActionOption` and `ColorScheme`.
 
 ## Custom errors
 

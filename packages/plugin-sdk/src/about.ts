@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { httpsUrl, packageFile } from './utils.js';
+import { httpsUrl, packageFile, text } from './utils.js';
 
 interface SectionBase {
   title?: string;
@@ -70,10 +70,6 @@ export interface AboutFields {
   sources?: Readonly<Record<string, AboutSource>>;
   /** What its own page shows, in order. */
   sections?: readonly AboutSection[];
-}
-
-function text(maximum: number) {
-  return z.string().trim().min(1).max(maximum);
 }
 
 /** Up to 50 items, each with its own `key`, so that a host can tell them apart. */
