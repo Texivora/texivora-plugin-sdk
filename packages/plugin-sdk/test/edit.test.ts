@@ -131,6 +131,52 @@ it('names the change that is wrong', () => {
   );
 });
 
+/** The license and the author can only change when the maker has the plugin. */
+function definePack(isOwn: boolean) {
+  return plain.withEdits({
+    name: true,
+    author: isOwn,
+    about: { description: true, sections: isOwn },
+    icons: isOwn && { license: true, count: true },
+  });
+}
+
+it('lets a condition decide what can change', () => {
+  const own = definePack(true);
+  const other = definePack(false);
+
+  function names({ fields }: EditForm) {
+    return fields.map(({ name }) => name);
+  }
+
+  expect(own.edit({ author: 'Me', icons: { count: 4 } })).toMatchObject({
+    author: 'Me',
+    icons: { count: 4 },
+  });
+  expect(other.edit({ name: 'Mine' }).name).toBe('Mine');
+  expect(() => other.edit({ author: 'Me' })).toThrow(
+    new LockedFieldError({ property: 'author' }),
+  );
+  expect(() => other.edit({ icons: { count: 4 } })).toThrow(
+    new LockedFieldError({ property: 'icons' }),
+  );
+  expect(names(own.editForm())).toEqual([
+    'name',
+    'about.description',
+    'author.plugin',
+    'icons.license.name',
+    'icons.license.url',
+  ]);
+  expect(names(other.editForm())).toEqual(['name', 'about.description']);
+  // What the condition gave is stored, not the condition.
+  expect(JSON.parse(JSON.stringify(other)).edits).toEqual({
+    name: true,
+    author: false,
+    about: { description: true, sections: false },
+    icons: false,
+  });
+});
+
 it('keeps whoever is named, once someone is', () => {
   const plugin = definePlugin({ type: 'feature', name: 'Notes' }).withEdits({
     name: true,
@@ -293,6 +339,19 @@ function typeContracts() {
   const description: string = shapes.editForm().values.about.description;
   // @ts-expect-error a number has no input
   shapes.editForm().values.icons.count;
+  const pack = definePack(Math.random() > 0.5);
+  pack.edit({ author: { plugin: 'Me' }, icons: { count: 4 } });
+  // @ts-expect-error no condition lets its file change
+  pack.edit({ icons: { file: './other.json' } });
+  const texts = pack.editForm().values;
+  const always: string = texts.name + texts.about.description;
+  // @ts-expect-error the form only asks for it under a condition
+  const sometimes: string = texts.icons.license.name;
+  const either = plain.withEdits({
+    icons: Math.random() > 0.5 ? { license: true } : { count: true },
+  });
+  // @ts-expect-error only one of the two asks for the license
+  const inOne: string = either.editForm().values.icons.license.name;
   // One component can draw the form of any plugin.
   const forms: EditForm[] = [editable.editForm(), shapes.editForm()];
   const general: Plugin<'assets'> = shapes;
@@ -305,6 +364,9 @@ function typeContracts() {
     count,
     path,
     description,
+    always,
+    sometimes,
+    inOne,
     forms,
     loaded.edit({ author: { plugin: 'Me' }, icons: { count: 3 } }),
     loaded.type === 'assets' && loaded.icons?.count,
