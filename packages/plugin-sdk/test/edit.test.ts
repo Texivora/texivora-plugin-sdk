@@ -8,7 +8,6 @@ import {
   LockedFieldError,
   loadPlugin,
   type Plugin,
-  query,
 } from '../src/index.js';
 
 const license = { name: 'MIT', url: 'https://example.com/license' } as const;
@@ -330,7 +329,7 @@ function typeContracts() {
   const notes = definePlugin({
     type: 'feature',
     name: 'Notes',
-    queries: { list: query({ label: 'See notes', output: z.string() }) },
+    queries: { list: { label: 'See notes', output: z.string() } },
   });
   // @ts-expect-error a feature has no icons
   notes.withEdits({ icons: true });
@@ -339,7 +338,7 @@ function typeContracts() {
   // @ts-expect-error only the name of the plugin's author can change
   editable.edit({ author: { icons: 'Me' } });
   // An edit keeps what the plugin can do.
-  const kind: 'query' = editable.edit({ name: 'Mine' }).queries.list.kind;
+  const kept: string = editable.edit({ name: 'Mine' }).queries.list.label;
   const name: string = editable.editForm().values.name;
   // Checking a plugin trims its texts, so they are not the ones it was given.
   // @ts-expect-error any text
@@ -376,7 +375,7 @@ function typeContracts() {
   const loaded: LoadedPlugin = loadPlugin(general);
 
   return [
-    kind,
+    kept,
     name,
     before,
     count,

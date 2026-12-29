@@ -2,14 +2,10 @@
 
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import {
-  action,
-  component,
   contributionsTo,
   definePlugin,
   type FeaturePlugin,
   type PluginObserver,
-  placeholder,
-  query,
   view,
 } from '@texivora/plugin-sdk';
 import { useEffect, useState } from 'react';
@@ -31,18 +27,20 @@ afterEach(() => {
 const core = definePlugin({
   type: 'feature',
   name: 'Core',
-  offers: {
-    greeting: query({
+  queries: {
+    greeting: {
       label: 'Greet someone',
       input: z.strictObject({ name: z.string() }),
       output: z.string(),
-    }),
-    bar: placeholder({
+    },
+  },
+  actions: { reset: { label: 'Start again', internal: true } },
+  placeholders: {
+    bar: {
       label: 'Bar',
       accepts: z.strictObject({ view: view({ name: z.string() }) }),
-    }),
+    },
   },
-  actions: { reset: action({ label: 'Start again' }) },
 });
 
 const stranger = definePlugin({ type: 'feature', name: 'Stranger' });
@@ -52,9 +50,9 @@ const greeter = definePlugin({
   name: 'Greeter',
   uses: { core },
   components: {
-    greeting: component({ props: { name: z.string() } }),
-    broken: component(),
-    nosy: component(),
+    greeting: { props: { name: z.string() } },
+    broken: {},
+    nosy: {},
   },
   contributes: ({ core }, own) => [
     core.bar.add({ key: 'nosy', view: own.nosy() }),

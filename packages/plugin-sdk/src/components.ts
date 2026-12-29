@@ -14,41 +14,34 @@ import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
 
 export const componentSchema = z.strictObject({
-  kind: z.literal('component'),
   /**
    * A schema for each prop. They have to check without waiting. React keeps
-   * `key` to itself, and `ref` for a class.
+   * `key` to itself, and `ref` for a class. Without any, it takes none.
    */
-  props: z.record(
-    keySchema.refine((name) => name !== 'key' && name !== 'ref'),
-    standardSchema,
-  ),
+  props: z
+    .record(
+      keySchema.refine((name) => name !== 'key' && name !== 'ref'),
+      standardSchema,
+    )
+    .optional(),
+  /** Only its own plugin can draw it. */
+  internal: z.literal(true).optional(),
 });
 
-type AnyComponent = z.infer<typeof componentSchema>;
-
 /** Something that a plugin can draw. How it does is in the plugin's views. */
-export type Component<Props extends PropDefinitions = AnyComponent['props']> =
-  Omit<AnyComponent, 'props'> & { props: Props };
+export type Component = z.infer<typeof componentSchema>;
+
+/** The schemas of the props that a component takes. */
+export type PropsOf<C extends Component> = C extends {
+  props: infer Props extends PropDefinitions;
+}
+  ? Props
+  : {};
 
 /** The props that a component is drawn with. */
 export type ComponentProps<C extends Component> = ResolvePropsAsDefined<
-  C['props']
+  PropsOf<C>
 >;
-
-/**
- * A component of a plugin. In `offers` other plugins can use it, and in
- * `components` only its own plugin can.
- */
-export function component(options?: { props?: never }): Component<{}>;
-
-export function component<const Props extends PropDefinitions>(options: {
-  props: Props;
-}): Component<Props>;
-
-export function component({ props = {} }: { props?: PropDefinitions } = {}) {
-  return { kind: 'component', props };
-}
 
 const filledViewSchema = z.strictObject({
   type: z.literal('component'),
@@ -117,7 +110,7 @@ export function view<const Gives extends PropDefinitions = {}>(
 
 /** These props as the component's schemas read them, and nothing else. */
 function checkProps(
-  { props: definitions }: Component,
+  { props: definitions = {} }: Component,
   props: unknown,
   fail: (...path: string[]) => never,
 ) {
@@ -144,11 +137,11 @@ function checkProps(
   }
 }
 
-export function componentHandle(offer: Component, to: View['component']) {
+export function componentHandle(component: Component, to: View['component']) {
   const place = (props: unknown = {}): FilledView => ({
     type: 'component',
     component: to,
-    props: checkProps(offer, props, (...path) =>
+    props: checkProps(component, props, (...path) =>
       refuse('contributes', to.uses ?? 'own', to.name, ...path),
     ),
   });
@@ -172,17 +165,18 @@ export function resolveView(
   view: View,
   given: Readonly<Record<string, unknown>> = {},
 ): ResolvedView {
-  const { owner, found: component } = find(plugin, view.component) ?? {};
+  const found = find(plugin, view.component);
 
-  if (!owner || component?.kind !== 'component') {
+  if (found?.kind !== 'component') {
     throw new InvalidViewError({ property: 'component' });
   }
 
+  const { owner, part: component } = found;
   const props =
     view.props ??
     Object.fromEntries(
       Object.entries(given).filter(([name]) =>
-        Object.hasOwn(component.props, name),
+        Object.hasOwn(component.props ?? {}, name),
       ),
     );
 

@@ -75,9 +75,9 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { action, query, component, placeholder, resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
+  `import { resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import { createPluginRenderer, defineViews, useOnboarding } from '@texivora/plugin-sdk-react';
+import { createPluginRenderer, defineViews, useOnboarding, usePlugin } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
 import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
 import { fromDrizzle, toDrizzle } from '@texivora/plugin-sdk-drizzle/sqlite';
@@ -89,10 +89,10 @@ const plugin = definePlugin({type: 'feature', name: 'External', onboarding: {mod
 void describePlugin(plugin).category;
 // @ts-expect-error every type of section needs a component
 createPluginRenderer({text:()=>null});
-export const spots = definePlugin({type: 'feature', name: 'Spots', offers: {spot: placeholder({label: 'Spot', accepts: z.strictObject({view: view({label: z.string()})})})}});
-export const guest = definePlugin({type: 'feature', name: 'Guest', uses: {spots}, components: {tag: component({props: {label: z.string()}})}, contributes: ({spots}, own) => [spots.spot.add({key: 'tag', view: own.tag})]});
+export const spots = definePlugin({type: 'feature', name: 'Spots', placeholders: {spot: {label: 'Spot', accepts: z.strictObject({view: view({label: z.string()})})}}});
+export const guest = definePlugin({type: 'feature', name: 'Guest', uses: {spots}, components: {tag: {props: {label: z.string()}}}, contributes: ({spots}, own) => [spots.spot.add({key: 'tag', view: own.tag})]});
 void resolveView;
-export const card = definePlugin({type: 'feature', name: 'Card', offers: {card: component({props: {label: z.string()}})}});
+export const card = definePlugin({type: 'feature', name: 'Card', components: {card: {props: {label: z.string()}}}});
 defineViews(card, {card: ({label}) => label.trim()});
 // @ts-expect-error every component needs a view
 defineViews(card, {});
@@ -116,17 +116,18 @@ definePlugin({type: 'assets', name: 'Invalid', icons: {file: './icons.json'}});
 // @ts-expect-error unsupported prompt kind
 definePlugin({type: 'feature', name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
 void [external, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
-export const notes = definePlugin({type:'feature',name:'Notes',offers:{list:query({label:'See notes',output:z.array(z.string())})},actions:{create:action({label:'Write notes',input:z.object({title:z.string()}),output:z.string()})}});
+export const notes = definePlugin({type:'feature',name:'Notes',queries:{list:{label:'See notes',output:z.array(z.string())}},actions:{create:{label:'Write notes',input:z.object({title:z.string()}),output:z.string()}}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{workspaceId:'workspace',applicationId:'application',installationId:'installation'}},authorize:()=>true}));
 const result:Promise<string> = client.action('create',{title:'Hello'});
 const list:Promise<string[]> = client.query('list');
+export function useNotes(): Promise<string[]> { return usePlugin(notes).query('list'); }
 // @ts-expect-error capability name must be declared
 client.query('missing');
 // @ts-expect-error wrong input type
 client.action('create',{title:123});
 // @ts-expect-error a query has a label
-query({output:z.string()});
+definePlugin({type:'feature',name:'Invalid',queries:{list:{output:z.string()}}});
 // @ts-expect-error all declared handlers must be implemented
 defineServer(notes,{queries:{},actions:{}});
 void [result,list];
@@ -140,7 +141,7 @@ void [code,familyMatch,SetupFailedError];
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {action,table,createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
+  `import {createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-sdk-devtools';
 import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
@@ -165,7 +166,7 @@ if(renderToStaticMarkup(createElement(PluginPage,{plugin:shapes}))!=='<p>MIT</p>
 if(renderToStaticMarkup(createElement(PluginSources,{plugin:shapes}))!=='<a href="https://example.com">Website</a>') throw new Error('Packed plugin sources failed');
 const stored=JSON.stringify(definePlugin({type:'assets',name:'Shapes',icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}).withEdits({name:true}).edit({name:'Figures'}));
 if(loadPlugin(JSON.parse(stored)).editForm().values.name!=='Figures') throw new Error('Packed plugin edit failed');
-const contract=definePlugin({type:'feature',name:'Notes',actions:{create:action({label:'Write notes',input:z.object({title:z.string()}),output:z.string()})}});
+const contract=definePlugin({type:'feature',name:'Notes',actions:{create:{label:'Write notes',input:z.object({title:z.string()}),output:z.string()}}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
 const host={context:{executionId:'fixture',actor:{id:'user'},scope:{workspaceId:'workspace',installationId:'install'}},authorize:()=>true};
 const client=createClient(contract,request=>server.execute(request,host));
@@ -173,7 +174,7 @@ if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Pac
 let rejected=false;
 try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input';}
 if(!rejected) throw new Error('Packed schema validation failed');
-const kept=toDrizzle('notes',table({belongsTo:'project',columns:{title:z.string()}}));
+const kept=toDrizzle('notes',{belongsTo:'project',columns:{title:z.string()}});
 if(Object.keys(getTableColumns(kept)).join()!=='id,applicationId,title') throw new Error('Packed Drizzle table failed');
 // Drizzle Kit loads a schema this way.
 createRequire(import.meta.url)('@texivora/plugin-sdk-drizzle/sqlite');

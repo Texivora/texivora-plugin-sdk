@@ -4,10 +4,10 @@
 
 `definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and say [what can change](#edit-a-plugin) about it. The type is a general category, which decides the other fields:
 
-| `type`    | What it adds                                         | Fields                                                                            |
-| --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `assets`  | Content for the builder. It is data and runs no code | `icons`                                                                           |
-| `feature` | Something an application can do                      | `queries`, `actions`, `components`, `offers`, `uses`, `contributes`, `onboarding` |
+| `type`    | What it adds                                         | Fields                                                                                              |
+| --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `assets`  | Content for the builder. It is data and runs no code | `icons`                                                                                             |
+| `feature` | Something an application can do                      | `queries`, `actions`, `components`, `placeholders`, `settings`, `uses`, `contributes`, `onboarding` |
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
@@ -16,11 +16,11 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - An `assets` plugin has at least one kind of asset.
 - The format and length of the icon file's path, the license's name and its address, and the number of icons follow the rules under [Assets](#assets).
 - An `about` follows the rules under [Present a plugin](#present-a-plugin), and its sections have no extra fields.
-- `offers`, `uses` and `contributes` follow the rules under [Build on other plugins](#build-on-other-plugins).
+- `components`, `placeholders`, `settings`, `uses` and `contributes` follow the rules under [Build on other plugins](#build-on-other-plugins).
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
-A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
+A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` throws comes through as it is. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
 `definePlugin` returns the plugin with two methods. TypeScript offers two more after `withEdits`:
 
@@ -31,7 +31,7 @@ A plugin that breaks a rule throws `InvalidPluginError`. Its message names the f
 | `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`              |
 | `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits` |
 
-The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author`, `edits`, `queries`, `actions` and the lists in `about` and `onboarding` are frozen too, but not every object deeper in it, such as `icons.license`. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
+The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author`, `edits`, `queries`, `actions`, `components`, `placeholders`, `settings` and the lists in `about` and `onboarding` are frozen too, but not every object deeper in it, such as `icons.license`. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
 
 ### Say who made it
 
@@ -84,13 +84,13 @@ if (plugin.type === 'assets') {
 }
 ```
 
-Parse the JSON yourself first. A feature with a query, or with an action that has a schema, can't be stored as JSON, or copied with `structuredClone`, because schemas have functions. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`.
+Parse the JSON yourself first. A feature with a query, or with an action that has a schema, can't be stored as JSON, or copied with `structuredClone`, because schemas have functions. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`. Only an error that its own `contributes` or schemas throw still comes through.
 
 ### Types of a plugin
 
 `definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `LoadedPlugin` is a plugin of either type, which is what `loadPlugin` returns.
 
-`AssetPlugin`, `FeaturePlugin` and `Plugin` are the same without the methods: what you pass to `definePlugin`. A defined plugin can be used wherever one of these is asked for.
+`AssetPlugin`, `FeaturePlugin` and `Plugin` are the same without the methods. They are what you pass to `definePlugin`, except that you can write `contributes` as a function there. A defined plugin can be used wherever one of these is asked for.
 
 These types are exported for parts of a plugin:
 
@@ -342,13 +342,7 @@ The SDK does not read the icon file, so a host must check the icons themselves b
 A `feature` can have `queries`, `actions`, `components`, `onboarding`, and what it needs to [build on other plugins](#build-on-other-plugins); all are optional. A **query** looks something up, and an **action** does something. The definition says what each one takes and gives back, and the code for it stays on the server. This example uses Zod for the schemas:
 
 ```ts
-import {
-  action,
-  createClient,
-  definePlugin,
-  defineServer,
-  query,
-} from '@texivora/plugin-sdk';
+import { createClient, definePlugin, defineServer } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const note = z.object({ id: z.string(), title: z.string() });
@@ -356,18 +350,17 @@ const note = z.object({ id: z.string(), title: z.string() });
 const notes = definePlugin({
   type: 'feature',
   name: 'Notes',
-  offers: {
-    // Other plugins can build on these.
-    list: query({ label: 'See notes', output: z.array(note) }),
-    create: action({
+  queries: {
+    list: { label: 'See notes', output: z.array(note) },
+  },
+  actions: {
+    create: {
       label: 'Write notes',
       input: z.object({ title: z.string().min(1) }),
       output: note,
-    }),
-  },
-  actions: {
+    },
     // Only Notes builds on this one.
-    tidy: action({ label: 'Tidy up notes' }),
+    tidy: { label: 'Tidy up notes', internal: true },
   },
 });
 
@@ -391,29 +384,24 @@ const server = defineServer(notes, {
 
 - Each query and action is a permission of its own. Its `label`, of 1 to 100 characters after trimming, says what it lets someone do, for whoever decides who can use it.
 - `input` and `output` are Standard Schema v1 validators. Without an `input`, it takes nothing. A query always has an `output`. An action without one gives nothing back.
-- Another plugin can say that something [is for](#say-what-a-contribution-is-for) one in `offers`, and not for one in `queries` or `actions`. The plugin's own client and server have all of them. A name is used once in `offers`, `components`, `queries` and `actions` together.
-- `defineServer` takes a function for each query and each action, offered or not.
+- Other plugins can [build on](#build-on-other-plugins) each one. With `internal: true`, only its own plugin can. That is no permission: the plugin's client and server have the internal ones too, and the server checks who can use them.
+- A plugin uses a name once in all of its `queries`, `actions`, `components`, `placeholders` and `settings` together.
+- `defineServer` takes a function for each query and each action, internal or not.
 
 Handlers infer validated input types and the output schema's input type. Both query and action handler maps must be supplied, including empty maps. Missing or extra handlers are rejected at binding time; invalid validators are rejected when defining or binding a plugin. Output validation produces the final result type. Input and output schema validation may be asynchronous; keep schema transformations free of side effects.
 
 The server's `execute(request, host)` accepts an unknown wire request. A trusted host provides the execution ID, the actor and the scope, plus an authorization callback that must return exactly true. The scope has the workspace and the installation, and the application too unless the plugin runs for the whole workspace. `execute` refuses malformed requests and unknown capabilities, then copies the host's context with `structuredClone`, and only then calls the callback. Input validation and the handler come after it. A context that can't be copied is refused as a denied permission, without calling the callback. That callback gets the `kind` and `name` of the query or action, and must enforce authenticated identity, enabled installation state, current scope, revocation and whether the actor can use it. Context is never taken from request properties. This library supplies a boundary, not the platform's authorization policy or persistence implementation.
 
-`createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
+`createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. Its type is `Client`. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
 
 Boundary failures use concrete classes such as `InvalidInputError` and `PermissionDeniedError`, with codes: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
 
 ### Keep data in tables
 
-A plugin describes the rows it keeps with `table`, and gives its tables to `defineServer`. It never names a database. The host decides where and how the rows are stored.
+A plugin describes the rows it keeps, and gives its tables to `defineServer`. It never names a database. The host decides where and how the rows are stored.
 
 ```ts
-import {
-  action,
-  definePlugin,
-  defineServer,
-  query,
-  table,
-} from '@texivora/plugin-sdk';
+import { definePlugin, defineServer } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const task = z.object({
@@ -425,22 +413,22 @@ const task = z.object({
 const tasks = definePlugin({
   type: 'feature',
   name: 'Tasks',
-  queries: { list: query({ label: 'See tasks', output: z.array(task) }) },
+  queries: { list: { label: 'See tasks', output: z.array(task) } },
   actions: {
-    create: action({ label: 'Add tasks', input: z.string(), output: task }),
-    rename: action({ label: 'Change tasks', input: task }),
+    create: { label: 'Add tasks', input: z.string(), output: task },
+    rename: { label: 'Change tasks', input: task },
   },
 });
 
 const tasksServer = defineServer(tasks, {
   tables: {
-    tasks: table({
+    tasks: {
       belongsTo: 'project',
       columns: {
         title: z.string().trim().min(1).max(200),
         revision: z.number().int(),
       },
-    }),
+    },
   },
   queries: {
     list: ({ tables }) => tables.tasks.find({ orderBy: 'title', limit: 100 }),
@@ -491,7 +479,7 @@ const tasksServer = defineServer(tasks, {
 - If the function does not catch it, the first ends the call with a `PermissionDeniedError`, and the second with an `ExecutionFailedError`. An earlier `commit` of the same call stays, so put changes that belong together in one.
 - `tables` and `commit` only work until the function is done. They are of no use in a later call.
 
-`defineServer` throws an `InvalidPluginError` for a table that is not described well.
+`defineServer` throws an `InvalidPluginError` for a table that is not described well. Outside of the call, add `satisfies Table` to one table, or `satisfies PluginTables` to an object of them. TypeScript then checks them there and knows their exact types.
 
 A host needs `storage` to run a plugin with tables. It is a function that gets the tables, the `kind` and `name` of the query or action, and the context, once the call is authorized. Without it, the call ends with an `ExecutionFailedError`. It returns two functions:
 
@@ -504,45 +492,43 @@ The host has to keep both to rows of this plugin and of the scope: of its applic
 
 A `feature` can build on others through these optional fields:
 
-| Field         | What it says                                                                                                          |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `offers`      | What others can build on: settings, placeholders, [components](#draw-something-in-a-placeholder), queries and actions |
-| `components`  | Components that only the plugin itself uses                                                                           |
-| `uses`        | The defined features it builds on, by names of your own                                                               |
-| `contributes` | What it puts in the placeholders of the plugins it uses                                                               |
+| Field          | What it says                                                                    |
+| -------------- | ------------------------------------------------------------------------------- |
+| `settings`     | Values that the plugin owns and others can change                               |
+| `placeholders` | Spots that others put things in                                                 |
+| `components`   | [What it can draw](#draw-something-in-a-placeholder), for itself and for others |
+| `uses`         | The defined features it builds on, by names of your own                         |
+| `contributes`  | What it puts in the placeholders of the plugins it uses                         |
+
+Others can also use its [queries and actions](#say-what-a-contribution-is-for). `internal: true` keeps a query, an action or a component to its own plugin.
 
 The examples here build on each other. Each one shows what it imports, and takes the plugins from the ones before it.
 
-The first plugins use nothing and only offer. A **setting** is a value that the plugin owns and others can change. A **placeholder** is a spot that others put things in, with a schema of what it accepts:
+The first plugins use nothing. One has a **setting**, with the values that others can choose from. The other has a **placeholder**, with a schema of what it accepts:
 
 ```ts
-import {
-  definePlugin,
-  placeholder,
-  setting,
-  settingChangeSchema,
-} from '@texivora/plugin-sdk';
+import { definePlugin, settingChangeSchema } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const theme = definePlugin({
   type: 'feature',
   name: 'Theme',
-  offers: {
-    colorScheme: setting({
+  settings: {
+    colorScheme: {
       label: 'Color scheme',
       options: [
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
       ],
-    }),
+    },
   },
 });
 
 const editor = definePlugin({
   type: 'feature',
   name: 'Editor',
-  offers: {
-    elementActions: placeholder({
+  placeholders: {
+    elementActions: {
       label: 'What elements can do',
       accepts: z.strictObject({
         label: z.string(),
@@ -550,12 +536,12 @@ const editor = definePlugin({
         does: settingChangeSchema,
       }),
       describe: ({ label, description }) => ({ label, value: description }),
-    }),
+    },
   },
 });
 ```
 
-Another plugin uses both. `contributes` is given what the used plugins offer, and nothing else of them:
+Another plugin uses both. `contributes` is given everything of the used plugins that is not internal:
 
 ```ts
 import { definePlugin } from '@texivora/plugin-sdk';
@@ -580,25 +566,20 @@ const themeToggle = definePlugin({
 
 TypeScript checks the fields that a placeholder takes and the values that a setting has. `definePlugin` calls `contributes` once and checks everything again, so a defined plugin has a frozen list of contributions there instead of the function.
 
-- Names in `offers`, `components`, `queries`, `actions` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
-- A `setting` has a `label` of 1 to 40 characters and at least one option. A `value` has 1 to 40 letters, digits and hyphens, not starting with a hyphen, and is unique in its setting. An option's `label` has 1 to 40 characters.
-- A `placeholder` has a `label` of 1 to 100 characters and `accepts`, a Standard Schema v1 validator of an object that answers without a promise. It returns plain data, which is frozen. That is checked again when the plugin is edited, so checking its own output must change nothing: trimming a text is fine, and adding one to a number is not. It has no field named `key` or `needs`, because `add` takes those for itself.
+- Names in `queries`, `actions`, `components`, `placeholders`, `settings` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
+- A setting has a `label` of 1 to 40 characters and at least one option. A `value` has 1 to 40 letters, digits and hyphens, not starting with a hyphen, and is unique in its setting. An option's `label` has 1 to 40 characters.
+- A placeholder has a `label` of 1 to 100 characters and `accepts`, a Standard Schema v1 validator of an object that answers without a promise. It returns plain data, which is frozen. That is checked again when the plugin is edited, so checking its own output must change nothing: trimming a text is fine, and adding one to a number is not. It has no field named `key` or `needs`, because `add` takes those for itself.
 - `describe`, optional, is how a contribution shows on the page of the plugin that made it: a fact under the placeholder's `label`. Without it, nothing shows there.
 - `cycle` takes at least one value of the setting, each once. Pressing or choosing goes through them in the order you write them. Each can have an `icon`, the import specifier of an SVG file, which follows the same path rules as [`icons.file`](#assets).
 
-`uses` takes the defined plugin itself, so it has to be defined first, and two plugins cannot use each other. If both need something of the other, move that into a third one that both use. JSON keeps neither the used plugins nor the schema of a placeholder, so `loadPlugin` refuses a JSON copy of a plugin that `uses` others or offers a placeholder, a query, or an action with a schema. Keep such a plugin as code.
+`uses` takes the defined plugin itself, so it has to be defined first, and two plugins cannot use each other. If both need something of the other, move that into a third one that both use. JSON keeps neither the used plugins nor the schema of a placeholder, so `loadPlugin` refuses a JSON copy of a plugin that `uses` others or has a placeholder, a query, or an action with a schema. Keep such a plugin as code.
 
 #### Draw something in a placeholder
 
-A **component** is something that a plugin can draw. The definition says which props it takes and nothing about how it looks, so a server can read it without loading any UI code. In `offers` other plugins can use it. In `components` only its own plugin can.
+A **component** is something that a plugin can draw. The definition says which props it takes and nothing about how it looks, so a server can read it without loading any UI code. With `internal: true`, only its own plugin can use it.
 
 ```ts
-import {
-  component,
-  definePlugin,
-  placeholder,
-  view,
-} from '@texivora/plugin-sdk';
+import { definePlugin, view } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const person = z.strictObject({ id: z.string(), name: z.string() });
@@ -606,21 +587,21 @@ const person = z.strictObject({ id: z.string(), name: z.string() });
 export const card = definePlugin({
   type: 'feature',
   name: 'Card',
-  offers: { card: component({ props: { label: z.string() } }) },
+  components: { card: { props: { label: z.string() } } },
 });
 
 const workspace = definePlugin({
   type: 'feature',
   name: 'Workspace',
-  offers: {
-    settings: placeholder({
+  placeholders: {
+    settings: {
       label: 'Settings',
       accepts: z.strictObject({ view: view() }),
-    }),
-    personAccess: placeholder({
+    },
+    personAccess: {
       label: 'What a person can do',
       accepts: z.strictObject({ view: view({ person }) }),
-    }),
+    },
   },
 });
 
@@ -629,8 +610,8 @@ const roles = definePlugin({
   name: 'Roles',
   uses: { card, workspace },
   components: {
-    screen: component(),
-    choice: component({ props: { person } }),
+    screen: {},
+    choice: { props: { person } },
   },
   contributes: ({ card, workspace }, own) => [
     workspace.settings.add({ key: 'roles', view: own.screen() }),
@@ -640,7 +621,7 @@ const roles = definePlugin({
 });
 ```
 
-`view` is the schema of a component to draw, for a placeholder to accept. The second argument of `contributes` has the plugin's own components, those it offers included, and its [queries and actions](#say-what-a-contribution-is-for). There are two ways to use a component:
+`view` is the schema of a component to draw, for a placeholder to accept. The second argument of `contributes` has the plugin's own components, internal or not, and its [queries and actions](#say-what-a-contribution-is-for). There are two ways to use a component:
 
 | Written as                | Who gives the props                           |
 | ------------------------- | --------------------------------------------- |
@@ -650,7 +631,7 @@ const roles = definePlugin({
 - `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
 - `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
 - The name of a prop follows the rule for names above, and is not `key` or `ref`, which React keeps to itself.
-- `component()` is one without props.
+- A component without props is `{}`.
 - A component that is called refuses a prop that it does not have. `definePlugin` checks those props, and throws an `InvalidPluginError`.
 - The schemas in `view({ person })` are only for TypeScript. The host gives the values, and the schemas of the component check them.
 - A view can be stored as JSON. The definition of a component with props cannot, because of its schemas, so keep that plugin as code.
@@ -662,16 +643,16 @@ To draw a component, see [`defineViews`](../react/README.md#draw-the-components-
 Someone who can't use an action has no use for its button. `needs` says which query or action a contribution is for, so a host can leave it out for them. `notes` is the one from [Features](#features):
 
 ```ts
-import { component, definePlugin, query } from '@texivora/plugin-sdk';
+import { definePlugin } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const drafts = definePlugin({
   type: 'feature',
   name: 'Drafts',
   uses: { notes, workspace },
-  components: { screen: component() },
+  components: { screen: {} },
   queries: {
-    unfinished: query({ label: 'See drafts', output: z.array(z.string()) }),
+    unfinished: { label: 'See drafts', output: z.array(z.string()) },
   },
   contributes: ({ notes, workspace }, own) => [
     workspace.settings.add({
@@ -688,19 +669,14 @@ const drafts = definePlugin({
 });
 ```
 
-It takes one of the plugin's own, or one that a plugin in `uses` offers. `definePlugin` refuses any other. `needs` only decides what to show: the server still checks every call.
+It takes one of the plugin's own, or one of a plugin in `uses` that is not internal. `definePlugin` refuses any other. `needs` only decides what to show: the server still checks every call.
 
 #### Let a plugin answer something
 
 A placeholder can ask for a query, which the host then runs to get an answer. `answeredBy` says what the query is given and what it has to give back:
 
 ```ts
-import {
-  answeredBy,
-  definePlugin,
-  placeholder,
-  query,
-} from '@texivora/plugin-sdk';
+import { answeredBy, definePlugin } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const member = z.strictObject({ id: z.string() });
@@ -708,13 +684,13 @@ const member = z.strictObject({ id: z.string() });
 const access = definePlugin({
   type: 'feature',
   name: 'Access',
-  offers: {
-    checkpoint: placeholder({
+  placeholders: {
+    checkpoint: {
       label: 'Who can do what',
       accepts: z.strictObject({
         decides: answeredBy({ input: member, output: z.boolean() }),
       }),
-    }),
+    },
   },
 });
 
@@ -723,11 +699,11 @@ const guests = definePlugin({
   name: 'Guests',
   uses: { access },
   queries: {
-    mayEnter: query({
+    mayEnter: {
       label: 'See who may enter',
       input: member,
       output: z.boolean(),
-    }),
+    },
   },
   contributes: ({ access }, own) => [
     access.checkpoint.add({ key: 'guests', decides: own.mayEnter }),
@@ -759,14 +735,14 @@ A defined plugin keeps each contribution as `{ to, key, value }`, with its `need
 
 ```json
 {
-  "to": { "uses": "editor", "offer": "elementActions" },
+  "to": { "uses": "editor", "name": "elementActions" },
   "key": "toggleTheme",
   "value": {
     "label": "Toggle theme",
     "description": "Switches between light and dark.",
     "does": {
       "type": "cycle",
-      "setting": { "uses": "theme", "offer": "colorScheme" },
+      "setting": { "uses": "theme", "name": "colorScheme" },
       "options": [
         { "value": "light", "label": "Light", "icon": "./light.svg" },
         { "value": "dark", "label": "Dark" }
@@ -812,7 +788,7 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 
 `capability` is the query or action itself. `resolveCapability` throws an `UnknownCapabilityError` when the plugin has no such query or action and cannot use it either.
 
-The types are `Offer`, `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
+The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
 
 ## Custom errors
 

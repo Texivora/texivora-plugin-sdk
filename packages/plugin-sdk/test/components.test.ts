@@ -1,11 +1,9 @@
 import { expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  component,
   contributionsTo,
   definePlugin,
   InvalidViewError,
-  placeholder,
   resolveView,
   view,
 } from '../src/index.js';
@@ -15,29 +13,29 @@ const person = z.strictObject({ id: z.string() });
 const workspace = definePlugin({
   type: 'feature',
   name: 'Workspace',
-  offers: {
-    settings: placeholder({
+  placeholders: {
+    settings: {
       label: 'Settings',
       accepts: z.strictObject({ label: z.string(), view: view() }),
-    }),
-    personAccess: placeholder({
+    },
+    personAccess: {
       label: 'What a person can do',
       accepts: z.strictObject({
         view: view({ person, compact: z.boolean() }),
       }),
-    }),
+    },
   },
 });
 
 const card = definePlugin({
   type: 'feature',
   name: 'Card',
-  offers: {
-    card: component({
+  components: {
+    card: {
       props: { label: z.string().trim(), icon: z.string().optional() },
-    }),
+    },
+    shadow: { internal: true },
   },
-  components: { shadow: component() },
 });
 
 const permissions = definePlugin({
@@ -45,8 +43,8 @@ const permissions = definePlugin({
   name: 'Permissions',
   uses: { workspace, card },
   components: {
-    rolesScreen: component(),
-    roleChoice: component({ props: { person } }),
+    rolesScreen: {},
+    roleChoice: { props: { person } },
   },
   contributes: ({ workspace, card }, own) => [
     workspace.settings.add({
@@ -151,10 +149,10 @@ it('refuses props that a component does not take', () => {
   const slow = definePlugin({
     type: 'feature',
     name: 'Slow',
-    offers: {
-      card: component({
+    components: {
+      card: {
         props: { label: z.string().refine(async () => true) },
-      }),
+      },
     },
   });
 
@@ -171,11 +169,11 @@ it('uses a placeholder from another copy of the SDK', async () => {
   const host = other.definePlugin({
     type: 'feature',
     name: 'Host',
-    offers: {
-      spot: other.placeholder({
+    placeholders: {
+      spot: {
         label: 'Spot',
         accepts: z.strictObject({ view: other.view({ person }) }),
-      }),
+      },
     },
   });
 
@@ -185,7 +183,7 @@ it('uses a placeholder from another copy of the SDK', async () => {
       type: 'feature',
       name: 'Guest',
       uses: { host },
-      components: { choice: component({ props: { person } }) },
+      components: { choice: { props: { person } } },
       contributes: ({ host }, own) => [
         host.spot.add({ key: 'choice', view: own.choice }),
       ],
@@ -197,7 +195,7 @@ it('refuses a prop that React would keep', () => {
   for (const name of ['key', 'ref']) {
     expect(
       contribute(undefined, {
-        components: { card: component({ props: { [name]: z.string() } }) },
+        components: { card: { props: { [name]: z.string() } } },
       }),
     ).toThrow(`Invalid plugin property: components.card.props.${name}`);
   }
@@ -209,7 +207,7 @@ it('gives a prop its default when every object inherits its name', () => {
     name: 'Defaults',
     uses: { workspace },
     components: {
-      card: component({ props: { constructor: z.string().default('none') } }),
+      card: { props: { constructor: z.string().default('none') } },
     },
     contributes: ({ workspace }, own) => [
       // Every object has a `constructor`, so its type is of no use here.
@@ -226,25 +224,29 @@ it('gives a prop its default when every object inherits its name', () => {
   });
 });
 
-it('has one name for each component of a plugin', () => {
+it('has one name for each part of a plugin', () => {
   expect(
     contribute(undefined, {
-      offers: { card: component() },
-      components: { card: component() },
+      queries: { card: { label: 'See cards', output: z.string() } },
+      components: { card: {} },
     }),
   ).toThrow('Invalid plugin property: components.card');
 });
 
 function typeContracts() {
-  // @ts-expect-error a prop needs its schema
-  component<{ label: z.ZodString }>();
+  definePlugin({
+    type: 'feature',
+    name: 'Other',
+    // @ts-expect-error a prop needs its schema
+    components: { card: { props: { label: 'text' } } },
+  });
   definePlugin({
     type: 'feature',
     name: 'Other',
     uses: { workspace, card },
     components: {
-      roleChoice: component({ props: { person } }),
-      role: component({ props: { role: z.string() } }),
+      roleChoice: { props: { person } },
+      role: { props: { role: z.string() } },
     },
     contributes: ({ workspace, card }, own) => [
       // @ts-expect-error nothing gives its person here

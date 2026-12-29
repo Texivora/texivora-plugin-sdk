@@ -10,25 +10,31 @@ import {
 import { onboardingSchema } from './definition.js';
 import { pluginEditsSchema } from './edits.js';
 import { keySchema } from './key.js';
-import { type Offer, offersSchema } from './offers.js';
 import { pluginBaseSchema } from './plugin-base.js';
 import { RefusedContribution } from './refusal.js';
+import {
+  type Placeholder,
+  placeholderSchema,
+  settingSchema,
+} from './settings-and-placeholders.js';
 
 const featureFieldsSchema = z.strictObject({
-  /** Queries that only this plugin uses, by their names. */
+  /** What it can look up, by their names. */
   queries: z.record(keySchema, querySchema).readonly().optional(),
-  /** Actions that only this plugin uses, by their names. */
+  /** What it can do, by their names. */
   actions: z.record(keySchema, actionSchema).readonly().optional(),
-  /** Components that only this plugin uses, by their names. */
+  /** What it can draw, by their names. */
   components: z.record(keySchema, componentSchema).readonly().optional(),
+  /** Values that it owns and that other plugins can change, by their names. */
+  settings: z.record(keySchema, settingSchema).readonly().optional(),
   onboarding: onboardingSchema.optional(),
 });
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 // An interface, because a plugin can use plugins and a type cannot name itself.
 export interface FeatureFields extends z.infer<typeof featureFieldsSchema> {
-  /** What others can build on, by their names. */
-  offers?: Readonly<Record<string, Offer>> | undefined;
+  /** Where other plugins put things in, by their names. */
+  placeholders?: Readonly<Record<string, Placeholder>> | undefined;
   /** The plugins it builds on, by names of its own. */
   uses?: UsedPlugins | undefined;
   /** What it puts in the placeholders of those plugins. */
@@ -47,23 +53,27 @@ export type FeaturePlugin<Feature extends FeatureFields = FeatureFields> =
 
 const featureSchema = featureBaseSchema.extend({
   ...featureFieldsSchema.shape,
-  offers: offersSchema.optional(),
+  placeholders: z.record(keySchema, placeholderSchema).readonly().optional(),
   uses: usesSchema.optional(),
   // Checked with the placeholders it goes in, once the rest is.
   contributes: z.unknown().optional(),
 });
 
 export const featurePluginSchema = featureSchema
-  .superRefine(({ about, offers, components, queries, actions }, context) => {
-    const names = new Set(Object.keys(offers ?? {}));
+  .superRefine((feature, context) => {
+    const { about, queries, actions, components, placeholders, settings } =
+      feature;
+    const names = new Set<string>();
 
-    // Each has one name, as the plugin itself uses them all the same way.
-    for (const [field, things = {}] of Object.entries({
-      components,
+    // Each has one name, as plugins use them all the same way.
+    for (const [field, parts = {}] of Object.entries({
       queries,
       actions,
+      components,
+      placeholders,
+      settings,
     })) {
-      for (const name of Object.keys(things)) {
+      for (const name of Object.keys(parts)) {
         if (names.has(name)) {
           context.addIssue({ code: 'custom', path: [field, name] });
         }

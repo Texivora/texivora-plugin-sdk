@@ -1,11 +1,9 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  action,
   definePlugin,
   describePlugin,
   InvalidPluginError,
-  query,
 } from '../src/index.js';
 
 const icons = {
@@ -114,11 +112,11 @@ it('says what a feature may do, and never how', () => {
     type: 'feature',
     name: 'Notes',
     about: { description: 'Keeps notes.', category: 'Writing' },
-    offers: {
-      list: query({ label: 'See notes', output: z.array(z.string()) }),
-      create: action({ label: 'Write notes' }),
+    queries: { list: { label: 'See notes', output: z.array(z.string()) } },
+    actions: {
+      create: { label: 'Write notes' },
+      tidy: { label: 'Tidy up notes', internal: true },
     },
-    actions: { tidy: action({ label: 'Tidy up notes' }) },
   });
 
   expect(describePlugin(notes)).toEqual({

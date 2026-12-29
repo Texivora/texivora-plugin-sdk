@@ -3,24 +3,25 @@ import { z } from 'zod';
 import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidOutputError } from './errors/invalid-output.js';
 import type { FeaturePlugin } from './feature.js';
+import type { PartsIn } from './find.js';
 import { keySchema } from './key.js';
-import { type Strict, standardSchema, text } from './utils.js';
+import { standardSchema, text } from './utils.js';
 
 export const querySchema = z.strictObject({
-  kind: z.literal('query'),
   /** What it lets someone do, such as `See notes`. */
   label: text(100),
   /** What it takes. Without it, it takes nothing. */
   input: standardSchema.optional(),
   /** What it gives back. */
   output: standardSchema,
+  /** Only its own plugin can build on it. */
+  internal: z.literal(true).optional(),
 });
 
 /** Something that a plugin can look up. */
 export type Query = z.infer<typeof querySchema>;
 
 export const actionSchema = querySchema.extend({
-  kind: z.literal('action'),
   /** What it gives back. Without it, it gives nothing. */
   output: standardSchema.optional(),
 });
@@ -29,27 +30,6 @@ export const actionSchema = querySchema.extend({
 export type Action = z.infer<typeof actionSchema>;
 
 export type Capability = Query | Action;
-
-/** The same fields. Checking a plugin trims a label, so it is any text. */
-type Labelled<Fields> = {
-  [Key in keyof Fields]: Key extends 'label' ? string : Fields[Key];
-};
-
-/** A query for a plugin to have. It is a permission of its own. */
-export function query<const Fields extends Omit<Query, 'kind'>>(
-  fields: Fields & Strict<Fields, Omit<Query, 'kind'>>,
-): Labelled<Fields> & { kind: 'query' } {
-  return { ...fields, kind: 'query' } as Labelled<Fields> & { kind: 'query' };
-}
-
-/** An action for a plugin to have. It is a permission of its own. */
-export function action<const Fields extends Omit<Action, 'kind'>>(
-  fields: Fields & Strict<Fields, Omit<Action, 'kind'>>,
-): Labelled<Fields> & { kind: 'action' } {
-  return { ...fields, kind: 'action' } as Labelled<Fields> & {
-    kind: 'action';
-  };
-}
 
 export const capabilityRefSchema = z.strictObject({
   kind: z.enum(['query', 'action']),
@@ -61,60 +41,20 @@ export const capabilityRefSchema = z.strictObject({
 /** Which query or action, as plain data. */
 export type CapabilityRef = z.infer<typeof capabilityRefSchema>;
 
-type CapabilityKinds = { queries: Query; actions: Action };
+type CapabilityField = 'queries' | 'actions';
 
-/** What `P` has in a field, or nothing. */
-type In<P extends FeaturePlugin, Field extends keyof FeaturePlugin> = [
-  NonNullable<P[Field]>,
-] extends [never]
-  ? Record<never, never>
-  : NonNullable<P[Field]>;
-
-/** Everything that `P` offers, and what it keeps to itself of this kind. */
-export type Declared<
-  P extends FeaturePlugin,
-  K extends keyof CapabilityKinds,
-> = In<P, 'offers'> & In<P, K>;
-
-/** The names in `Things` that are, or can be, of this kind. */
-type NamesOf<Things, Kind> = {
-  [Name in keyof Things]: [Extract<Things[Name], Kind>] extends [never]
-    ? never
-    : Name;
-}[keyof Things] &
-  string;
-
-type Named<Things, Name, Kind> = Name extends keyof Things
-  ? Extract<Things[Name], Kind>
-  : never;
-
-/** The names of the queries or actions that `P` has, offered or its own. */
+/** The names of the queries or actions that `P` has. */
 export type CapabilityName<
   P extends FeaturePlugin,
-  K extends keyof CapabilityKinds,
-> =
-  | NamesOf<In<P, 'offers'>, CapabilityKinds[K]>
-  | NamesOf<In<P, K>, CapabilityKinds[K]>;
+  Field extends CapabilityField,
+> = keyof PartsIn<P, Field> & string;
 
-/** The names in `Things` that are written out, rather than any text. */
-type ExactNames<Things> = string extends keyof Things ? never : keyof Things;
-
-/**
- * One query or action of `P`, by its name. A plugin uses a name once, so where
- * it is written out is the one it means.
- */
+/** One query or action of `P`, by its name. */
 export type CapabilityOf<
   P extends FeaturePlugin,
-  K extends keyof CapabilityKinds,
-  Name extends CapabilityName<P, K>,
-> =
-  Name extends ExactNames<In<P, K>>
-    ? Named<In<P, K>, Name, CapabilityKinds[K]>
-    : Name extends ExactNames<In<P, 'offers'>>
-      ? Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
-      :
-          | Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
-          | Named<In<P, K>, Name, CapabilityKinds[K]>;
+  Field extends CapabilityField,
+  Name extends CapabilityName<P, Field>,
+> = Extract<PartsIn<P, Field>[Name], Capability>;
 
 /** The schema in a field, `undefined` without one, or both if it may have one. */
 type SchemaIn<C, Field extends 'input' | 'output'> = C extends unknown
@@ -167,9 +107,13 @@ type Takes<Schema> = Schema extends StandardSchemaV1
   : (given: undefined) => void;
 
 /** What `contributes` gets for a query or an action: which one it is. */
-export type CapabilityHandle<C extends Capability> = CapabilityRef & {
-  kind: C['kind'];
-} & Runs<Takes<SchemaIn<C, 'input'>>, CapabilityOutput<C>>;
+export type CapabilityHandle<
+  C extends Capability,
+  Kind extends CapabilityRef['kind'] = CapabilityRef['kind'],
+> = CapabilityRef & { kind: Kind } & Runs<
+    Takes<SchemaIn<C, 'input'>>,
+    CapabilityOutput<C>
+  >;
 
 const queryRefSchema = capabilityRefSchema.extend({ kind: z.literal('query') });
 
@@ -203,20 +147,12 @@ export function answeredBy<
   >;
 }
 
-/** Every query or every action of a plugin, offered or its own. */
+/** Every query or every action of a plugin. */
 export function capabilitiesOf(
-  { offers, queries, actions }: FeaturePlugin,
-  kind: Capability['kind'],
-) {
-  return new Map(
-    Object.entries({ ...offers, ...queries, ...actions }).flatMap(
-      ([name, offer]): [string, Capability][] =>
-        (offer.kind === 'query' || offer.kind === 'action') &&
-        offer.kind === kind
-          ? [[name, offer]]
-          : [],
-    ),
-  );
+  { queries = {}, actions = {} }: FeaturePlugin,
+  kind: CapabilityRef['kind'],
+): ReadonlyMap<string, Capability> {
+  return new Map(Object.entries(kind === 'query' ? queries : actions));
 }
 
 export async function validateValue(

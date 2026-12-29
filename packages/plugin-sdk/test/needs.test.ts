@@ -1,12 +1,9 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  action,
   type CapabilityRef,
   contributionsTo,
   definePlugin,
-  placeholder,
-  query,
   resolveCapability,
   UnknownCapabilityError,
 } from '../src/index.js';
@@ -14,27 +11,29 @@ import {
 const workspace = definePlugin({
   type: 'feature',
   name: 'Workspace',
-  offers: {
-    buttons: placeholder({
+  placeholders: {
+    buttons: {
       label: 'Buttons',
       accepts: z.strictObject({ label: z.string() }),
-    }),
+    },
   },
 });
 
 const notes = definePlugin({
   type: 'feature',
   name: 'Notes',
-  offers: { create: action({ label: 'Write notes' }) },
-  actions: { tidy: action({ label: 'Tidy up notes' }) },
+  actions: {
+    create: { label: 'Write notes' },
+    tidy: { label: 'Tidy up notes', internal: true },
+  },
 });
 
 const drafts = definePlugin({
   type: 'feature',
   name: 'Drafts',
   uses: { notes, workspace },
-  offers: { list: query({ label: 'See drafts', output: z.string() }) },
-  actions: { clear: action({ label: 'Remove drafts' }) },
+  queries: { list: { label: 'See drafts', output: z.string() } },
+  actions: { clear: { label: 'Remove drafts' } },
   contributes: ({ notes, workspace }, own) => [
     workspace.buttons.add({ key: 'list', label: 'Drafts', needs: own.list }),
     workspace.buttons.add({ key: 'clear', label: 'Clear', needs: own.clear }),
@@ -98,7 +97,7 @@ it('refuses to need what the plugin cannot use', () => {
         type: 'feature',
         name: 'Other',
         uses: { notes, workspace },
-        offers: { list: query({ label: 'See', output: z.string() }) },
+        queries: { list: { label: 'See', output: z.string() } },
         contributes: ({ workspace }) => [
           workspace.buttons.add({ key: 'one', label: 'One', needs }),
         ],

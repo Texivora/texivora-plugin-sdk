@@ -1,13 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import type { Fact } from './about.js';
-import {
-  type Action,
-  actionSchema,
-  type Query,
-  querySchema,
-} from './capability.js';
-import { type Component, componentSchema } from './components.js';
 import { keySchema } from './key.js';
 import { packageFile, standardSchema, text } from './utils.js';
 
@@ -23,8 +16,7 @@ function haveOwnValues(options: readonly { value: string }[]) {
   return new Set(options.map(({ value }) => value)).size === options.length;
 }
 
-const settingSchema = z.strictObject({
-  kind: z.literal('setting'),
+export const settingSchema = z.strictObject({
   /** What people see, such as `Color scheme`. */
   label: text(40),
   options: z.array(settingOptionSchema).min(1).refine(haveOwnValues).readonly(),
@@ -38,8 +30,7 @@ export type Setting<Value extends string = string> = Omit<
   'options'
 > & { options: readonly Readonly<SettingOption & { value: Value }>[] };
 
-const placeholderSchema = z.strictObject({
-  kind: z.literal('placeholder'),
+export const placeholderSchema = z.strictObject({
   /** What people read above what is in it, such as `What elements can do`. */
   label: text(100),
   /**
@@ -66,47 +57,15 @@ export type Placeholder<
     | undefined;
 };
 
-/** What a plugin has for others to build on. */
-export type Offer = Setting | Placeholder | Component | Query | Action;
-
-export const offersSchema = z.record(
-  keySchema,
-  z.discriminatedUnion('kind', [
-    settingSchema,
-    placeholderSchema,
-    componentSchema,
-    querySchema,
-    actionSchema,
-  ]),
-);
-
-/** A setting for a plugin to offer. Others choose which of its values to use. */
-export function setting<const Value extends string>({
-  label,
-  options,
-}: {
-  label: string;
-  options: readonly { value: Value; label: string }[];
-}): Setting<Value> {
-  return { kind: 'setting', label, options };
-}
-
-/** A placeholder for a plugin to offer. Others put in it what it accepts. */
-export function placeholder<Accepts extends StandardSchemaV1<object>>(
-  fields: Omit<Placeholder<Accepts>, 'kind'>,
-): Placeholder<Accepts> {
-  return { kind: 'placeholder', ...fields };
-}
-
-/** Something that a used plugin offers, by the names its user has for both. */
-export const offerRefSchema = z.strictObject({
+/** A setting or a placeholder of a used plugin. */
+export const partRefSchema = z.strictObject({
   /** The name in `uses`. */
   uses: keySchema,
-  /** The name in the `offers` of that plugin. */
-  offer: keySchema,
+  /** The name that it has in that plugin. */
+  name: keySchema,
 });
 
-export type OfferRef = z.infer<typeof offerRefSchema>;
+export type PartRef = z.infer<typeof partRefSchema>;
 
 /**
  * What a setting's `cycle` returns, for a placeholder to accept. It says which
@@ -114,7 +73,7 @@ export type OfferRef = z.infer<typeof offerRefSchema>;
  */
 export const settingChangeSchema = z.strictObject({
   type: z.literal('cycle'),
-  setting: offerRefSchema,
+  setting: partRefSchema,
   /** The values it chooses, in the order it goes through them. */
   options: z
     .array(

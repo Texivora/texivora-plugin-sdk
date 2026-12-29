@@ -2,10 +2,8 @@
 
 import { cleanup, render } from '@testing-library/react';
 import {
-  component,
   contributionsTo,
   definePlugin,
-  placeholder,
   resolveView,
   view,
 } from '@texivora/plugin-sdk';
@@ -20,11 +18,11 @@ const person = z.strictObject({ name: z.string() });
 const workspace = definePlugin({
   type: 'feature',
   name: 'Workspace',
-  offers: {
-    personAccess: placeholder({
+  placeholders: {
+    personAccess: {
       label: 'What a person can do',
       accepts: z.strictObject({ view: view({ person }) }),
-    }),
+    },
   },
 });
 
@@ -32,8 +30,10 @@ const roles = definePlugin({
   type: 'feature',
   name: 'Roles',
   uses: { workspace },
-  offers: { badge: component({ props: { label: z.string() } }) },
-  components: { choice: component({ props: { person } }) },
+  components: {
+    badge: { props: { label: z.string() } },
+    choice: { props: { person }, internal: true },
+  },
   contributes: ({ workspace }, own) => [
     workspace.personAccess.add({ key: 'choice', view: own.choice }),
     workspace.personAccess.add({
@@ -89,7 +89,7 @@ it('needs a view for each component, and no others', () => {
   const inherited = definePlugin({
     type: 'feature',
     name: 'Inherited',
-    components: { toString: component() },
+    components: { toString: {} },
   });
 
   expect(() => defineViews(inherited, { badge } as never)).toThrow(

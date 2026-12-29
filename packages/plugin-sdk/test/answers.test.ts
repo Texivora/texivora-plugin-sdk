@@ -1,12 +1,9 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
-  action,
   answeredBy,
   contributionsTo,
   definePlugin,
-  placeholder,
-  query,
   resolveCapability,
 } from '../src/index.js';
 
@@ -16,13 +13,13 @@ const rules = z.array(z.string());
 const core = definePlugin({
   type: 'feature',
   name: 'Core',
-  offers: {
-    checkpoint: placeholder({
+  placeholders: {
+    checkpoint: {
       label: 'Who can do what',
       accepts: z.strictObject({
         decides: answeredBy({ input: person, output: rules }),
       }),
-    }),
+    },
   },
 });
 
@@ -31,7 +28,7 @@ const permissions = definePlugin({
   name: 'Permissions',
   uses: { core },
   queries: {
-    rulesOf: query({ label: 'See rules', input: person, output: rules }),
+    rulesOf: { label: 'See rules', input: person, output: rules },
   },
   contributes: ({ core }, own) => [
     core.checkpoint.add({ key: 'rules', decides: own.rulesOf }),
@@ -53,7 +50,7 @@ it('refuses an action as an answer', () => {
       type: 'feature',
       name: 'Other',
       uses: { core },
-      actions: { change: action({ label: 'Change' }) },
+      actions: { change: { label: 'Change' } },
       contributes: ({ core }, own) => [
         core.checkpoint.add({ key: 'rules', decides: own.change as never }),
       ],
@@ -67,16 +64,16 @@ function typeContracts() {
     name: 'Other',
     uses: { core },
     queries: {
-      any: query({ label: 'Any', output: rules }),
-      wrong: query({ label: 'Wrong', input: person, output: z.number() }),
-      either: query({
+      any: { label: 'Any', output: rules },
+      wrong: { label: 'Wrong', input: person, output: z.number() },
+      either: {
         label: 'Either',
         input: Math.random() > 0.5 ? person : z.number(),
         output: rules,
-      }),
-      more: query({ label: 'More', input: z.number(), output: rules }),
+      },
+      more: { label: 'More', input: z.number(), output: rules },
     },
-    actions: { change: action({ label: 'Change', output: rules }) },
+    actions: { change: { label: 'Change', output: rules } },
     contributes: ({ core }, own) => [
       // @ts-expect-error one of the two does not take it
       core.checkpoint.add({ key: 'either', decides: own.either }),

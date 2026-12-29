@@ -19,7 +19,7 @@ export type {
   QueryRef,
   QueryRefSchema,
 } from './capability.js';
-export { action, answeredBy, query } from './capability.js';
+export { answeredBy } from './capability.js';
 export * from './client.js';
 export type {
   Component,
@@ -29,7 +29,7 @@ export type {
   View,
   ViewSchema,
 } from './components.js';
-export { component, resolveView, view } from './components.js';
+export { resolveView, view } from './components.js';
 export type {
   Contribution,
   Handles,
@@ -106,14 +106,6 @@ export type {
   ObservedView,
   PluginObserver,
 } from './observer.js';
-export type {
-  Offer,
-  OfferRef,
-  Placeholder,
-  Setting,
-  SettingChange,
-} from './offers.js';
-export { placeholder, setting, settingChangeSchema } from './offers.js';
 export * from './onboarding.js';
 export type {
   DefinedAssetPlugin,
@@ -139,6 +131,13 @@ export type {
 } from './server.js';
 export { defineServer } from './server.js';
 export type {
+  PartRef,
+  Placeholder,
+  Setting,
+  SettingChange,
+} from './settings-and-placeholders.js';
+export { settingChangeSchema } from './settings-and-placeholders.js';
+export type {
   PluginStorage,
   StoredChange,
   StoredFind,
@@ -156,4 +155,3 @@ export type {
   TableWriter,
   Where,
 } from './tables.js';
-export { table } from './tables.js';
