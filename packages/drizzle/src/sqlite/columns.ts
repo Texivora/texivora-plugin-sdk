@@ -1,5 +1,5 @@
 import { getTableColumns } from 'drizzle-orm';
-import { toSnakeCase } from 'drizzle-orm/casing';
+import { toCamelCase, toSnakeCase } from 'drizzle-orm/casing';
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 /** The columns that say whose a row is. The host fills them in. */
@@ -25,25 +25,34 @@ export function ownColumns(columns: Columns): Columns {
 }
 
 /**
+ * Every name that this column can have in the database, as SQLite compares them.
+ * The host can let Drizzle change one that was not given.
+ */
+function storedNames({ name, keyAsName }: SQLiteColumn) {
+  const names = keyAsName
+    ? [name, toSnakeCase(name), toCamelCase(name)]
+    : [name];
+
+  return new Set(names.map((one) => one.toLowerCase()));
+}
+
+/**
  * Refuses two columns that are one in the database. A plugin could otherwise
  * reach a column of the host, such as with `applicationID`.
  */
 export function withOwnNames<T extends SQLiteTable>(table: T): T {
   const taken = new Map<string, string>();
 
-  for (const [key, { name, keyAsName }] of Object.entries(
-    getTableColumns(table),
-  )) {
-    // Drizzle can still change a name that was not given, and SQLite does not
-    // tell capitals apart.
-    const stored = (keyAsName ? toSnakeCase(name) : name).toLowerCase();
-    const other = taken.get(stored);
+  for (const [key, column] of Object.entries(getTableColumns(table))) {
+    for (const stored of storedNames(column)) {
+      const other = taken.get(stored);
 
-    if (other) {
-      throw new Error(`Columns ${other} and ${key} have the same name`);
+      if (other) {
+        throw new Error(`Columns ${other} and ${key} have the same name`);
+      }
+
+      taken.set(stored, key);
     }
-
-    taken.set(stored, key);
   }
 
   return table;

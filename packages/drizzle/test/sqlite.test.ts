@@ -312,6 +312,17 @@ it('keeps a plugin away from the columns of the host', async () => {
     },
     write,
   });
+  // Named by Drizzle, which can make it `applicationId`.
+  expect(() =>
+    fromDrizzle(
+      sqliteTable('sneaky', {
+        id: text().notNull(),
+        applicationId: text('applicationId').notNull(),
+        application_id: text().notNull(),
+      }),
+    ),
+  ).toThrow('same name');
+
   // Drizzle would run this, though it no longer looks like SQL.
   const hidden = Object.assign(sql`(SELECT title FROM notes)`, {
     getSQL: undefined,
@@ -336,6 +347,49 @@ it('keeps a plugin away from the columns of the host', async () => {
       after: { id: hidden },
     }),
   ).rejects.toThrow('not plain data');
+});
+
+it('keeps a row where it is when a column sets itself on an update', async () => {
+  const storageWith = (kind: () => string | SQL) =>
+    drizzleStorage({
+      db,
+      tables: {
+        notes: sqliteTable('notes', {
+          id: text().notNull(),
+          applicationId: text('application_id')
+            .notNull()
+            .$onUpdateFn(() => 'victim'),
+          title: text().notNull(),
+          kind: text().notNull().$onUpdateFn(kind),
+        }),
+      },
+      scope: {
+        workspaceId: 'workspace',
+        applicationId: 'project',
+        installationId: 'installation',
+      },
+      write,
+    });
+  const change = {
+    type: 'update',
+    table: 'notes',
+    where: { id: ['a'] },
+    values: { title: 'B' },
+  } as const;
+  await run(({ commit }) =>
+    commit((tables) => [tables.notes.insert({ id: 'a', title: 'A' })]),
+  );
+
+  expect(await storageWith(() => 'changed').commit([change])).toEqual([
+    [{ id: 'a', title: 'B', kind: 'changed' }],
+  ]);
+  await expect(
+    storageWith(() => sql`(SELECT 1)`).commit([change]),
+  ).rejects.toThrow('not plain data');
+  // It is still in its own project.
+  expect(
+    await run(({ tables }) => tables.notes.find({ limit: 9 })),
+  ).toHaveLength(1);
 });
 
 it('goes through every row once, page by page', async () => {

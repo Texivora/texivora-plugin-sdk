@@ -64,6 +64,10 @@ function schemaOf(name: string, column: Column): StandardSchemaV1 {
     throw new Error(`Column ${name} has a default in SQL`);
   }
 
+  if (column.generated) {
+    throw new Error(`Column ${name} is made by the database`);
+  }
+
   return {
     '~standard': {
       version: 1,

@@ -71,6 +71,15 @@ function bind(column: SQLiteColumn, value: unknown) {
   return sql`${sql.param(plain(column, value))}`;
 }
 
+/** What the columns with an `$onUpdateFn` get in an update. */
+function updated(columns: Columns): Values {
+  return Object.fromEntries(
+    Object.entries(columns).flatMap(([name, { onUpdateFn }]) =>
+      onUpdateFn ? [[name, onUpdateFn()]] : [],
+    ),
+  );
+}
+
 /** Where a value is one of these. SQL never finds `null` as a value. */
 function isAnyOf(column: SQLiteColumn, values: StoredWhere[string]) {
   const stored = values
@@ -200,7 +209,12 @@ export function drizzleStorage<Result, Schema extends Values>({
           ),
           statement: db
             .update(table)
-            .set(bound(change.values))
+            // With a value for all that have an `$onUpdateFn`, Drizzle uses none
+            // of what those return, which could be SQL or another scope.
+            .set({
+              ...bound({ ...updated(columns), ...change.values }),
+              ...owner,
+            })
             .where(within(change.where))
             .returning(columns),
         };

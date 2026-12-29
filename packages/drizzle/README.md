@@ -44,7 +44,7 @@ export const tables = { tasks: fromDrizzle(tasksTable) };
 - A plugin can choose the `id` of a row, so make it unique within the project or workspace. With `id` alone as the primary key, an id that one project uses is taken in all others.
 - The plugin does not see `workspaceId`, `applicationId` and `installationId`. The host fills them in, and only finds rows where all of them fit.
 - Defaults from `.default(value)`, `.$defaultFn()` and `.$onUpdateFn()` work, and the last also sets a value on an update that has none. Both functions have to return a plain value and not SQL. A column that can be empty is `null` without a value.
-- A column has to hold a text, a number, a boolean or JSON. `fromDrizzle` throws an error for any other, such as a date or a blob, and for a default in SQL.
+- A column has to hold a text, a number, a boolean or JSON. `fromDrizzle` throws an error for any other, such as a date or a blob, for a default in SQL, and for a column that the database generates.
 - Give a JSON column a type with `.$type<...>()`. Without one, TypeScript lets a plugin leave out a value that is required.
 - It checks the type of a value and the choices of an `enum`. It does not check what is in a JSON column, or a length. Use `table` with a schema for that.
 
