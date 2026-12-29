@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  type Action,
   type CapabilityName,
   type CapabilityOf,
   capabilitiesOf,
@@ -55,9 +56,12 @@ type Handler<C> = (
   input: HandlerInput<C>,
 ) => HandlerOutput<C> | Promise<HandlerOutput<C>>;
 
-/** A handler of which the schemas are not known. A method can take less. */
-interface AnyHandler {
-  call(context: ExecutionContext, input: unknown): unknown;
+/**
+ * A handler for any other name. It is a method, as those may take less, and the
+ * handlers of the names that are written out have to fit it too.
+ */
+interface OtherHandler<C> {
+  call(...args: Parameters<Handler<C>>): ReturnType<Handler<C>>;
 }
 
 // It goes over the fields themselves, as a union of their names loses the
@@ -67,9 +71,12 @@ type Handlers<P extends FeaturePlugin, K extends 'queries' | 'actions'> = [
 ] extends [never]
   ? Readonly<Record<string, never>>
   : {
-      [Name in keyof Declared<P, K> as Name &
-        CapabilityName<P, K>]: string extends Name
-        ? AnyHandler['call']
+      [Name in keyof Declared<P, K> as [
+        CapabilityOf<P, K, Name & CapabilityName<P, K>>,
+      ] extends [never]
+        ? never
+        : Name & CapabilityName<P, K>]: string extends Name
+        ? OtherHandler<CapabilityOf<P, K, Name & CapabilityName<P, K>>>['call']
         : Handler<CapabilityOf<P, K, Name & CapabilityName<P, K>>>;
     };
 
@@ -99,7 +106,7 @@ export function defineServer<const P extends Plugin<'feature'>>(
   const implemented = {
     query: new Map(Object.entries(handlers.queries)),
     action: new Map(Object.entries(handlers.actions)),
-  } as Record<CapabilityRequest['kind'], Map<string, AnyHandler['call']>>;
+  } as Record<CapabilityRequest['kind'], Map<string, Handler<Action>>>;
 
   for (const kind of ['query', 'action'] as const) {
     if (

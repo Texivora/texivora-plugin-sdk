@@ -339,6 +339,30 @@ function typeContracts() {
       rename: () => 123,
     },
   });
+  // Any name can be used, and all of them are the same action.
+  const renames: Record<string, typeof several.actions.rename> = {};
+  const renaming = definePlugin({
+    type: 'feature',
+    name: 'Renaming',
+    actions: renames,
+  });
+  defineServer(renaming, {
+    queries: {},
+    actions: { any: (_context, name) => void name.trim() },
+  });
+  defineServer(renaming, {
+    queries: {},
+    // @ts-expect-error it takes a text
+    actions: { any: (_context, name: number) => void name },
+  });
+  // A query that is written out is not one of the other actions.
+  const count = query({ label: 'Count', output: z.number() });
+  const counting = definePlugin({
+    type: 'feature',
+    name: 'Counting',
+    offers: { count } as Record<string, Offer> & { count: typeof count },
+  });
+  defineServer(counting, { queries: { count: () => 1 }, actions: {} });
   const server = createNotes();
   const client = createClient(notes, (request) =>
     server.execute(request, host()),
