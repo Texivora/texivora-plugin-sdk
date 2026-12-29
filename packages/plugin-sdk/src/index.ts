@@ -29,6 +29,7 @@ export type {
   ComponentProps,
   ResolvedView,
   View,
+  ViewSchema,
 } from './components.js';
 export { component, resolveView, view } from './components.js';
 export type {

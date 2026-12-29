@@ -1,4 +1,4 @@
-import { expect, it } from 'vite-plus/test';
+import { expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   component,
@@ -165,6 +165,42 @@ it('refuses props that a component does not take', () => {
   ).toThrow('Invalid plugin property: contributes.card.card.props');
 });
 
+it('uses a placeholder from another copy of the SDK', async () => {
+  vi.resetModules();
+  const other = await import('../src/index.js');
+  const host = other.definePlugin({
+    type: 'feature',
+    name: 'Host',
+    offers: {
+      spot: other.placeholder({
+        label: 'Spot',
+        accepts: z.strictObject({ view: other.view({ person }) }),
+      }),
+    },
+  });
+
+  expect(other.view).not.toBe(view);
+  expect(
+    definePlugin({
+      type: 'feature',
+      name: 'Guest',
+      uses: { host },
+      components: { choice: component({ props: { person } }) },
+      contributes: ({ host }, own) => [
+        host.spot.add({ key: 'choice', view: own.choice }),
+      ],
+    }).contributes,
+  ).toHaveLength(1);
+});
+
+it('refuses a prop that React would keep', () => {
+  expect(
+    contribute(undefined, {
+      components: { card: component({ props: { key: z.string() } }) },
+    }),
+  ).toThrow('Invalid plugin property: components.card.props.key');
+});
+
 it('has one name for each component of a plugin', () => {
   expect(
     contribute(undefined, {
@@ -175,6 +211,8 @@ it('has one name for each component of a plugin', () => {
 });
 
 function typeContracts() {
+  // @ts-expect-error a prop needs its schema
+  component<{ label: z.ZodString }>();
   definePlugin({
     type: 'feature',
     name: 'Other',

@@ -453,7 +453,7 @@ const themeToggle = definePlugin({
 
 TypeScript checks the fields that a placeholder takes and the values that a setting has. `definePlugin` calls `contributes` once and checks everything again, so a defined plugin has a frozen list of contributions there instead of the function.
 
-- Names in `offers` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
+- Names in `offers`, `components` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
 - A `setting` has a `label` of 1 to 40 characters and at least one option. A `value` has 1 to 40 letters, digits and hyphens, not starting with a hyphen, and is unique in its setting. An option's `label` has 1 to 40 characters.
 - A `placeholder` has a `label` of 1 to 100 characters and `accepts`, a Standard Schema v1 validator of an object that answers without a promise. It returns plain data, which is frozen. That is checked again when the plugin is edited, so checking its own output must change nothing: trimming a text is fine, and adding one to a number is not. It has no field named `key`, because `add` takes that for itself.
 - `describe`, optional, is how a contribution shows on the page of the plugin that made it: a fact under the placeholder's `label`. Without it, nothing shows there.
@@ -476,7 +476,7 @@ import { z } from 'zod';
 
 const person = z.strictObject({ id: z.string(), name: z.string() });
 
-const card = definePlugin({
+export const card = definePlugin({
   type: 'feature',
   name: 'Card',
   offers: { card: component({ props: { label: z.string() } }) },
@@ -522,9 +522,12 @@ const roles = definePlugin({
 
 - `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
 - `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
-- `component()` and `component({})` take no props.
-- A prop that a component does not have is refused.
+- The name of a prop follows the rule for names above, and is not `key`, which React keeps to itself.
+- `component()` is one without props.
+- A component that is called refuses a prop that it does not have. `definePlugin` checks those props, and throws an `InvalidPluginError`.
+- The schemas in `view({ person })` are only for TypeScript. The host gives the values, and the schemas of the component check them.
 - A name is in `offers` or in `components`, and never in both.
+- A view can be stored as JSON. The definition of a component with props cannot, because of its schemas, so keep that plugin as code.
 
 To draw a component, see [`defineViews`](../react/README.md#draw-the-components-of-a-plugin) in `@texivora/plugin-sdk-react`.
 
@@ -585,9 +588,9 @@ for (const { value } of contributionsTo(roles, workspace, 'personAccess')) {
 }
 ```
 
-Its third argument is what the placeholder gives. The component gets only the props that it takes, and none of them when the view has props already. It throws an `InvalidViewError` when the plugin cannot use the component or a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
+Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component or a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
 
-The types are `Offer`, `Setting`, `Placeholder`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
+The types are `Offer`, `Setting`, `Placeholder`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
 
 ## Custom errors
 
@@ -595,7 +598,7 @@ SDK-owned error definition/context schemas use Zod. Plugin capability schemas st
 
 Core uses `@jfdevelops/create-error` to define its shared blueprint. Each failure is a named class extending the configured factory directly, such as `InvalidInputError`, `InvalidOrderError` or `SetupFailedError`. Code and category are class-level definition metadata. Catch a concrete class for a specific failure, or catch `SdkError` to recognize any SDK failure.
 
-Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'icons.license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
+Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError`, `InvalidViewError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'icons.license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
 
 ## Onboarding proof
 

@@ -26,19 +26,25 @@ export interface Component<Props extends PropDefinitions = PropDefinitions> {
 
 export const componentSchema = z.strictObject({
   kind: z.literal('component'),
-  props: z.record(z.string(), standardSchema),
+  // React keeps a prop named `key` to itself.
+  props: z.record(
+    keySchema.refine((name) => name !== 'key'),
+    standardSchema,
+  ),
 });
 
 /**
  * A component of a plugin. In `offers` other plugins can use it, and in
  * `components` only its own plugin can.
  */
-export function component<const Props extends PropDefinitions = {}>({
-  props,
-}: {
-  props?: Props;
-} = {}): Component<Props> {
-  return { kind: 'component', props: props ?? ({} as Props) };
+export function component(options?: { props?: never }): Component<{}>;
+
+export function component<const Props extends PropDefinitions>(options: {
+  props: Props;
+}): Component<Props>;
+
+export function component({ props = {} }: { props?: PropDefinitions } = {}) {
+  return { kind: 'component', props };
 }
 
 const viewSchema = z.strictObject({
@@ -77,7 +83,15 @@ export type ComponentHandle<Props extends PropDefinitions> = ((
 ) => FilledView) &
   DrawableWith<PropsInput<Props>>;
 
-const referred = Symbol('component');
+// Shared by every copy of the SDK, as plugins can be on different versions.
+const referred = Symbol.for('@texivora/plugin-sdk/component');
+
+/** The schema of a component to draw, where the placeholder gives `Gives`. */
+export interface ViewSchema<Gives extends PropDefinitions = PropDefinitions>
+  extends z.ZodType<
+    View,
+    FilledView | DrawableWith<ResolvePropsAsDefined<Gives>>
+  > {}
 
 /**
  * What a placeholder accepts to draw a component in it. `gives` has the props
@@ -86,17 +100,14 @@ const referred = Symbol('component');
 export function view<const Gives extends PropDefinitions = {}>(
   // Only its type is used. The component checks what it gets.
   _gives?: Gives,
-) {
+): ViewSchema<Gives> {
   return z.preprocess(
     (value) =>
       typeof value === 'function' && referred in value
         ? { type: 'component', component: value[referred] }
         : value,
     viewSchema,
-  ) as unknown as z.ZodType<
-    View,
-    FilledView | DrawableWith<ResolvePropsAsDefined<Gives>>
-  >;
+  ) as unknown as ViewSchema<Gives>;
 }
 
 /** These props as the component's schemas read them, and nothing else. */
