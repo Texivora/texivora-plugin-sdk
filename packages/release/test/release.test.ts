@@ -122,6 +122,10 @@ it('is a major one when something that others use stops working', () => {
 
   for (const [changed, path] of [
     [
+      { notes: { ...offers.notes, output: z.array(note).optional() } },
+      'offers.notes.output',
+    ],
+    [
       {
         create: {
           ...offers.create,
@@ -197,6 +201,39 @@ it('keeps what a plugin puts in others', () => {
       { what: 'added', path: 'contributes.Host.menu.two' },
     ],
   });
+});
+
+it('tells two used plugins with one name apart', () => {
+  const one = definePlugin({ type: 'feature', name: 'Host', offers });
+  const two = definePlugin({ type: 'feature', name: 'Host', offers });
+  const filling = (uses: object) =>
+    definePlugin({ type: 'feature', name: 'Filling', uses } as never) as Plugin;
+  const { release } = nextRelease(filling({ one }));
+
+  expect(nextRelease(filling({ one, two }), release).release.version).toBe(
+    '1.1.0',
+  );
+});
+
+it('compares patterns where they are, and names that mean something else', () => {
+  const save = (input: z.ZodType) => ({
+    save: action({ label: 'Save', input }),
+  });
+  const slug = z.string().regex(/^[a-z]+$/);
+  const { release } = nextRelease(
+    notes({
+      offers: save(z.strictObject({ title: slug, link: z.string() })),
+    }),
+  );
+
+  for (const input of [
+    z.strictObject({ title: z.string(), link: slug }),
+    z.strictObject({ link: z.string() }),
+  ]) {
+    expect(
+      nextRelease(notes({ offers: save(input) }), release).release.version,
+    ).toBe('2.0.0');
+  }
 });
 
 it('lets the author go further, and never back', () => {

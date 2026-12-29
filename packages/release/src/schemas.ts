@@ -13,12 +13,17 @@ const annotations = new Set([
   'title',
   'description',
   'examples',
-  'default',
   'deprecated',
 ]);
 
 /** The fields whose names were chosen by whoever wrote the schema. */
-const namedByAuthor = new Set(['properties', '$defs', 'definitions']);
+const namedByAuthor = new Set([
+  'properties',
+  'patternProperties',
+  'dependencies',
+  '$defs',
+  'definitions',
+]);
 
 function mapFields(
   value: unknown,
@@ -61,18 +66,26 @@ export function withOtherFields(schema: JsonSchema) {
   ) as JsonSchema;
 }
 
-function patternsIn(schema: JsonSchema) {
-  const patterns = new Set<unknown>();
+/** The fields with choices, which say nothing about where something is. */
+const choices = new Set(['anyOf', 'oneOf', 'allOf']);
 
-  mapFields(schema, (field, value) => {
-    if (field === 'pattern') {
-      patterns.add(value);
+/** Every pattern in a schema, with the place that it is for. */
+function patternsIn(value: unknown, place = ''): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => patternsIn(item, place));
+  }
+
+  if (typeof value !== 'object' || value === null) {
+    return [];
+  }
+
+  return Object.entries(value).flatMap(([field, item]) => {
+    if (field === 'pattern' && typeof item === 'string') {
+      return [`${place}: ${item}`];
     }
 
-    return [[field, value]];
+    return patternsIn(item, choices.has(field) ? place : `${place}/${field}`);
   });
-
-  return patterns;
 }
 
 /** Whether they are the same, apart from what they say to people. */
@@ -86,11 +99,11 @@ export function covers(wide: JsonSchema, narrow: JsonSchema) {
     return true;
   }
 
-  const known = patternsIn(narrow);
+  const known = new Set(patternsIn(narrow));
 
   // The library tries random texts to compare two patterns, so it could find
   // another answer each time.
-  if ([...patternsIn(wide)].some((pattern) => !known.has(pattern))) {
+  if (patternsIn(wide).some((pattern) => !known.has(pattern))) {
     return false;
   }
 

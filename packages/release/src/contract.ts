@@ -61,23 +61,17 @@ function toRecord(value: object): Contract['presents'] {
   return JSON.parse(JSON.stringify(value));
 }
 
-/**
- * The JSON Schema that the library of `schema` makes, if it can. One that reads
- * its input in a way that JSON Schema has no words for may know its output.
- */
+/** The JSON Schema that the library of `schema` makes, if it can. */
 function jsonSchemaOf(schema: StandardSchemaV1, side: 'input' | 'output') {
   const { jsonSchema }: Partial<StandardJSONSchemaV1.Props> =
     schema['~standard'];
 
-  for (const known of new Set([side, 'output'] as const)) {
-    try {
-      return jsonSchema?.[known]({ target: 'draft-07' });
-    } catch {
-      // The other side, or nothing.
-    }
+  try {
+    return jsonSchema?.[side]({ target: 'draft-07' });
+  } catch {
+    // It has a part that JSON Schema has no words for.
+    return undefined;
   }
-
-  return undefined;
 }
 
 function isOptional(schema: StandardSchemaV1) {
@@ -146,6 +140,20 @@ function contractOffer(offer: Offer): ContractOffer {
   }
 }
 
+/** The name of each used plugin, with its name in `uses` if two are the same. */
+function namesOf(uses: NonNullable<Plugin<'feature'>['uses']>) {
+  const names = Object.values(uses).map(({ name }) => name);
+
+  return new Map(
+    Object.entries(uses).map(([key, { name }]) => [
+      key,
+      names.filter((other) => other === name).length > 1
+        ? `${name} (${key})`
+        : name,
+    ]),
+  );
+}
+
 /** What others can see of `plugin`. What it keeps to itself is left out. */
 export function contractOf(plugin: Plugin): Contract {
   const { type, name, author, about } = plugin;
@@ -162,6 +170,7 @@ export function contractOf(plugin: Plugin): Contract {
   }
 
   const { offers = {}, uses = {}, contributes = [], onboarding } = plugin;
+  const names = namesOf(uses);
 
   return {
     type,
@@ -173,15 +182,13 @@ export function contractOf(plugin: Plugin): Contract {
     ),
     contributes: toRecord(
       Object.fromEntries(
-        contributes.map(({ to, key, value }) => [
-          `${uses[to.uses]?.name}.${to.offer}.${key}`,
-          value,
+        contributes.map(({ to, key, needs, value }) => [
+          `${names.get(to.uses)}.${to.offer}.${key}`,
+          { ...(needs && { needs }), value },
         ]),
       ),
     ),
-    uses: Object.values(uses)
-      .map(({ name }) => name)
-      .sort(),
+    uses: [...names.values()].sort(),
     presents: toRecord({ ...presents, onboarding }),
   };
 }

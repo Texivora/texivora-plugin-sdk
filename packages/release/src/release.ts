@@ -21,9 +21,12 @@ export type PluginRelease = z.infer<typeof releaseSchema>;
 export interface NextRelease {
   /** The last release itself when nothing changed. */
   release: PluginRelease;
-  /** Why it has this version. Empty for the first one. */
+  /** What changed since the last release. Empty for the first one. */
   changes: readonly Change[];
-  /** Where the SDK can't tell what changed, such as `offers.save.input`. */
+  /**
+   * Where a change can't be noticed, such as `offers.save.input`, because its
+   * schema can't say what it takes or gives.
+   */
   unknown: readonly string[];
 }
 

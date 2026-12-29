@@ -38,13 +38,18 @@ function compareSchemas(
     { level, what: 'changed', path },
   ];
 
-  if (side === 'takes' && last.optional && !next.optional) {
+  // Others left it out, or count on getting something.
+  if (
+    side === 'takes'
+      ? last.optional && !next.optional
+      : !last.optional && next.optional
+  ) {
     return changed('major');
   }
 
   if (!last.schema || !next.schema) {
-    // One that says what it is again is not a change that breaks something.
-    return !last.schema && !next.schema ? [] : changed('minor');
+    // What changed is not known when only one says what it is.
+    return last.schema || next.schema ? changed('major') : [];
   }
 
   if (isEqual(last.schema, next.schema)) {
@@ -153,6 +158,19 @@ function compareNamed(
   });
 }
 
+/** Whether what is in both is in another order, which a host shows it in. */
+function compareOrder(
+  last: Contract['contributes'],
+  next: Contract['contributes'],
+): Change[] {
+  const before = Object.keys(last).filter((name) => Object.hasOwn(next, name));
+  const after = Object.keys(next).filter((name) => Object.hasOwn(last, name));
+
+  return isEqual(before, after)
+    ? []
+    : [{ level: 'patch', what: 'changed', path: 'contributes' }];
+}
+
 /** Everything that changed between two versions of a plugin. */
 export function compareContracts(last: Contract, next: Contract): Change[] {
   if (last.type !== next.type) {
@@ -174,6 +192,7 @@ export function compareContracts(last: Contract, next: Contract): Change[] {
       },
     ),
     ...compareNamed('contributes', last.contributes, next.contributes, 'minor'),
+    ...compareOrder(last.contributes, next.contributes),
     // Whoever has the plugin has to get these with it.
     ...next.uses
       .filter((name) => !last.uses.includes(name))
