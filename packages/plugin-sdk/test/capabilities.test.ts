@@ -355,6 +355,30 @@ function typeContracts() {
     // @ts-expect-error it takes a text
     actions: { any: (_context, name: number) => void name },
   });
+  // It may have schemas, and these are the ones it can have.
+  const maybe: Action & { input?: z.ZodString; output?: z.ZodString } = {
+    kind: 'action',
+    label: 'Maybe',
+  };
+  const possible = definePlugin({
+    type: 'feature',
+    name: 'Possible',
+    actions: { maybe },
+  });
+  const possibly = createClient(possible, async () => undefined);
+  const text: Promise<string | undefined> = possibly.action('maybe', 'Name');
+  void possibly.action('maybe');
+  // @ts-expect-error it takes no number
+  void possibly.action('maybe', 123);
+  defineServer(possible, {
+    queries: {},
+    actions: { maybe: (_context, name) => name?.trim() ?? '' },
+  });
+  defineServer(possible, {
+    queries: {},
+    // @ts-expect-error it gives no number
+    actions: { maybe: () => 123 },
+  });
   // A query that is written out is not one of the other actions.
   const count = query({ label: 'Count', output: z.number() });
   const counting = definePlugin({
@@ -418,7 +442,7 @@ function typeContracts() {
     },
   });
 
-  return [result, nothing, lost, kept];
+  return [result, nothing, lost, kept, text];
 }
 
 void typeContracts;

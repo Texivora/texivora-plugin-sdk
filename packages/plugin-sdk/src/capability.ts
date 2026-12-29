@@ -116,19 +116,12 @@ export type CapabilityOf<
           | Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
           | Named<In<P, K>, Name, CapabilityKinds[K]>;
 
-/**
- * The schema in a field, or `undefined` without one. When only the general type
- * is known, there may be one, so it is any schema.
- */
-type SchemaIn<C, Field extends 'input' | 'output'> = C extends {
-  [Key in Field]: infer Schema extends StandardSchemaV1;
-}
-  ? Schema
-  : Field extends keyof C
-    ? [C[Field]] extends [undefined]
-      ? undefined
-      : StandardSchemaV1
-    : undefined;
+/** The schema in a field, `undefined` without one, or both if it may have one. */
+type SchemaIn<C, Field extends 'input' | 'output'> = C extends unknown
+  ? Field extends keyof C
+    ? C[Field]
+    : undefined
+  : never;
 
 // These take the schema as a type parameter, so that each one of a union counts.
 type Taken<Schema, None> = Schema extends StandardSchemaV1
