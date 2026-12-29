@@ -17,3 +17,10 @@ Read each skill before the work it describes:
 - [jf-naming-conventions](.agents/skills/jf-naming-conventions/SKILL.md): Choose names for files, directories, packages, functions, types, and public APIs in jfdevelops projects. Read before adding or renaming these elements.
 
 <!-- jfdevelops:end -->
+
+## Types and schemas
+
+Anything that is checked when it runs has a Zod schema, and its type is `z.infer` of that schema. Never write an interface beside a schema, and never check a value by hand where a schema can. Put the comments for each field in the schema.
+
+- A generic type takes its fields from the schema and replaces only the generic one, as `Setting`, `Placeholder` and `Component` do.
+- Write a type by hand only for what no schema checks: results, functions, methods and what a trusted host passes in. A type that contains itself may need one too, with a comment that says so.
