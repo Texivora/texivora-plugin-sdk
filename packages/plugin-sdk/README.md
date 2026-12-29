@@ -379,13 +379,14 @@ Boundary failures use concrete classes such as `InvalidInputError` and `Permissi
 
 ### Build on other plugins
 
-A `feature` can build on others through three optional fields:
+A `feature` can build on others through these optional fields:
 
-| Field         | What it says                                            |
-| ------------- | ------------------------------------------------------- |
-| `offers`      | What others can build on: settings and placeholders     |
-| `uses`        | The defined features it builds on, by names of your own |
-| `contributes` | What it puts in the placeholders of the plugins it uses |
+| Field         | What it says                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `offers`      | What others can build on: settings, placeholders and [components](#draw-something-in-a-placeholder) |
+| `components`  | Components that only the plugin itself uses                                                         |
+| `uses`        | The defined features it builds on, by names of your own                                             |
+| `contributes` | What it puts in the placeholders of the plugins it uses                                             |
 
 The first plugins use nothing and only offer. A **setting** is a value that the plugin owns and others can change. A **placeholder** is a spot that others put things in, with a schema of what it accepts:
 
@@ -460,6 +461,73 @@ TypeScript checks the fields that a placeholder takes and the values that a sett
 
 `uses` takes the defined plugin itself, so it has to be defined first, and two plugins cannot use each other. If both need something of the other, move that into a third one that both use. JSON keeps neither the used plugins nor the schema of a placeholder, so `loadPlugin` refuses a JSON copy of a plugin that `uses` others or offers a placeholder. Keep such a plugin as code.
 
+#### Draw something in a placeholder
+
+A **component** is something that a plugin can draw. The definition says which props it takes and nothing about how it looks, so a server can read it without loading any UI code. In `offers` other plugins can use it. In `components` only its own plugin can.
+
+```ts
+import {
+  component,
+  definePlugin,
+  placeholder,
+  view,
+} from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const person = z.strictObject({ id: z.string(), name: z.string() });
+
+const card = definePlugin({
+  type: 'feature',
+  name: 'Card',
+  offers: { card: component({ props: { label: z.string() } }) },
+});
+
+const workspace = definePlugin({
+  type: 'feature',
+  name: 'Workspace',
+  offers: {
+    settings: placeholder({
+      label: 'Settings',
+      accepts: z.strictObject({ view: view() }),
+    }),
+    personAccess: placeholder({
+      label: 'What a person can do',
+      accepts: z.strictObject({ view: view({ person }) }),
+    }),
+  },
+});
+
+const roles = definePlugin({
+  type: 'feature',
+  name: 'Roles',
+  uses: { card, workspace },
+  components: {
+    screen: component(),
+    choice: component({ props: { person } }),
+  },
+  contributes: ({ card, workspace }, own) => [
+    workspace.settings.add({ key: 'roles', view: own.screen() }),
+    workspace.settings.add({ key: 'help', view: card.card({ label: 'Help' }) }),
+    workspace.personAccess.add({ key: 'role', view: own.choice }),
+  ],
+});
+```
+
+`view` is the schema of a component to draw, for a placeholder to accept. The second argument of `contributes` has the plugin's own components, those it offers included. There are two ways to use a component:
+
+| Written as                | Who gives the props                           |
+| ------------------------- | --------------------------------------------- |
+| `card.card({ label: … })` | The plugin that contributes it                |
+| `own.choice`, not called  | The placeholder, when the host draws the view |
+
+- `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
+- `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
+- `component()` and `component({})` take no props.
+- A prop that a component does not have is refused.
+- A name is in `offers` or in `components`, and never in both.
+
+To draw a component, see [`defineViews`](../react/README.md#draw-the-components-of-a-plugin) in `@texivora/plugin-sdk-react`.
+
 #### In a host
 
 Contributions are data. The SDK does not run them or know what a placeholder is for, so the application makes them work:
@@ -503,7 +571,23 @@ A defined plugin keeps each contribution as `{ to, key, value }`. This is the on
 
 `contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells whether a change is of one setting, to values that the setting has. `settingChangeSchema` checks only the form of a change, so ask `changesSetting` before you apply one. Both functions compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A plugin that was changed with `withEdits` or `edit` is still the same one, but one that is defined or loaded again is not. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
 
-The types are `Offer`, `Setting`, `Placeholder`, `Contribution`, `SettingChange`, `OfferRef`, `UsedPlugins` and `Handles`.
+A view is data too. `own.choice` is kept as `{ "type": "component", "component": { "name": "choice" } }`, and one that was called also has its `props`. One of another plugin has the name in `uses` as well: `{ "uses": "card", "name": "card" }`. `resolveView` finds the plugin it belongs to and checks its props:
+
+```ts
+import { contributionsTo, resolveView } from '@texivora/plugin-sdk';
+
+for (const { value } of contributionsTo(roles, workspace, 'personAccess')) {
+  const { owner, name, props } = resolveView(roles, value.view, {
+    person: { id: '1', name: 'Robin' },
+  });
+
+  console.log(owner.name, name, props);
+}
+```
+
+Its third argument is what the placeholder gives. The component gets only the props that it takes, and none of them when the view has props already. It throws an `InvalidViewError` when the plugin cannot use the component or a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
+
+The types are `Offer`, `Setting`, `Placeholder`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
 
 ## Custom errors
 

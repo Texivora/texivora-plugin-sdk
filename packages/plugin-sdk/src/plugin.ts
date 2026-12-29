@@ -4,11 +4,13 @@ import {
   type AssetsFields,
   assetsPluginSchema,
 } from './assets.js';
+import type { Component } from './components.js';
 import {
   type Contribution,
   type Handles,
   identityOf,
   markDefined,
+  type OwnHandles,
   type UsedPlugins,
 } from './contributions.js';
 import {
@@ -32,6 +34,7 @@ import {
   type FeaturePlugin,
   featurePluginSchema,
 } from './feature.js';
+import type { Offer } from './offers.js';
 import { freezeDeep, issueProperty, type Strict } from './utils.js';
 
 /**
@@ -244,15 +247,21 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
   if (plugin.type === 'feature') {
     freezeDeep(plugin.contributes);
 
-    for (const offer of Object.values(plugin.offers ?? {})) {
-      // The schema of a placeholder belongs to its library.
+    for (const offer of Object.values({
+      ...plugin.offers,
+      ...plugin.components,
+    })) {
+      // Schemas, as in the other kinds, belong to their library.
       if (offer.kind === 'setting') {
         freezeDeep(offer);
+      } else if (offer.kind === 'component') {
+        Object.freeze(offer.props);
       }
 
       Object.freeze(offer);
     }
 
+    Object.freeze(plugin.components);
     Object.freeze(plugin.offers);
     Object.freeze(plugin.uses);
   }
@@ -275,11 +284,21 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
 export function definePlugin<
   const T extends PluginInput,
   const Uses extends UsedPlugins = Record<never, never>,
+  const Offers extends Readonly<Record<string, Offer>> = Record<never, never>,
+  const Components extends Readonly<Record<string, Component>> = Record<
+    never,
+    never
+  >,
 >(
   plugin: T &
     Strict<T, Plugin<T['type']>> & {
       uses?: Uses;
-      contributes?: (used: Handles<Uses>) => readonly Contribution[];
+      offers?: Offers;
+      components?: Components;
+      contributes?: (
+        used: Handles<Uses>,
+        own: OwnHandles<Offers, Components>,
+      ) => readonly Contribution[];
     },
 ): DefinedPlugin<T> {
   return loadPlugin(plugin) as unknown as DefinedPlugin<T>;

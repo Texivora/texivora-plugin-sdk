@@ -23,8 +23,25 @@ export type {
 } from './capability.js';
 export { permissionSchema } from './capability.js';
 export * from './client.js';
-export type { Contribution, Handles, UsedPlugins } from './contributions.js';
-export { changesSetting, contributionsTo } from './contributions.js';
+export type {
+  Component,
+  ComponentHandle,
+  ComponentProps,
+  ResolvedView,
+  View,
+} from './components.js';
+export { component, resolveView, view } from './components.js';
+export type {
+  Contribution,
+  Handles,
+  OwnHandles,
+  UsedPlugins,
+} from './contributions.js';
+export {
+  changesSetting,
+  contributionsTo,
+  isSamePlugin,
+} from './contributions.js';
 export * from './definition.js';
 export type {
   DescribedAuthor,
@@ -57,6 +74,8 @@ export { InvalidOutputError } from './errors/invalid-output.js';
 export { InvalidPluginError } from './errors/invalid-plugin.js';
 export { InvalidPromptKeysError } from './errors/invalid-prompt-keys.js';
 export { InvalidRequestError } from './errors/invalid-request.js';
+export { InvalidViewError } from './errors/invalid-view.js';
+export { InvalidViewsError } from './errors/invalid-views.js';
 export { LockedFieldError } from './errors/locked-field.js';
 export { MissingSourceError } from './errors/missing-source.js';
 export { NotEditableError } from './errors/not-editable.js';

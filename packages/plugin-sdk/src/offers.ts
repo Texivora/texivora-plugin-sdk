@@ -1,10 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import type { Fact } from './about.js';
+import { type Component, componentSchema } from './components.js';
+import { keySchema } from './key.js';
 import { packageFile, standardSchema, text } from './utils.js';
-
-/** Starts with a letter, because an object moves numbers to its front. */
-export const keySchema = z.string().regex(/^[a-z][a-z0-9]{0,39}$/i);
 
 const settingOptionSchema = z.strictObject({
   /** What the setting becomes, such as `dark`. */
@@ -59,11 +58,15 @@ const placeholderSchema = z.strictObject({
 });
 
 /** What a plugin has for others to build on. */
-export type Offer = Setting | Placeholder;
+export type Offer = Setting | Placeholder | Component;
 
 export const offersSchema = z.record(
   keySchema,
-  z.discriminatedUnion('kind', [settingSchema, placeholderSchema]),
+  z.discriminatedUnion('kind', [
+    settingSchema,
+    placeholderSchema,
+    componentSchema,
+  ]),
 );
 
 /** A setting for a plugin to offer. Others choose which of its values to use. */
