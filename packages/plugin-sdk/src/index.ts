@@ -8,12 +8,7 @@ export type {
   GallerySection,
   TextSection,
 } from './about.js';
-export type {
-  AssetPlugin,
-  AssetsFields,
-  IconAssets,
-  PluginLicense,
-} from './assets.js';
+export type { AssetPlugin, AssetsFields } from './assets.js';
 export type { PluginAuthor, PluginAuthors } from './author.js';
 export type {
   Capability,
@@ -43,7 +38,16 @@ export {
   contributionsTo,
   isSamePlugin,
 } from './contributions.js';
-export * from './definition.js';
+export type {
+  Condition,
+  Onboarding,
+  Option,
+  Ordered,
+  Prompt,
+  Source,
+  Step,
+} from './definition.js';
+export { matches, ordered } from './definition.js';
 export type {
   DescribedAuthor,
   DescribedGallery,
@@ -88,6 +92,7 @@ export { UndeclaredPermissionError } from './errors/undeclared-permission.js';
 export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
+export type { IconAssets, PluginLicense } from './icons.js';
 export type {
   Offer,
   OfferRef,
@@ -111,4 +116,10 @@ export type {
 export { definePlugin, loadPlugin, pluginSchema } from './plugin.js';
 export type { PluginBase } from './plugin-base.js';
 export { listFacts, matchesSearch } from './search.js';
-export * from './server.js';
+export type {
+  CapabilityRequest,
+  ExecutionContext,
+  ExecutionHost,
+  ServerHandlers,
+} from './server.js';
+export { defineServer } from './server.js';

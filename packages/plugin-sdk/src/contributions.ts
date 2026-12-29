@@ -126,10 +126,7 @@ export const usesSchema = z
   });
 
 /** What a plugin has itself that `contributes` can use. */
-interface OwnFields {
-  offers?: Readonly<Record<string, Offer>> | undefined;
-  components?: Readonly<Record<string, Component>> | undefined;
-}
+type OwnFields = Pick<FeaturePlugin, 'offers' | 'components'>;
 
 function handleOf(offer: Offer, to: Contribution['to']) {
   if (offer.kind === 'placeholder') {
@@ -232,7 +229,7 @@ function offerOf(uses: UsedPlugins, ref: Contribution['to']) {
  */
 export function checkContributions(
   contributes: unknown,
-  { uses = {}, ...own }: OwnFields & { uses?: UsedPlugins | undefined },
+  { uses = {}, ...own }: Pick<FeaturePlugin, 'uses'> & OwnFields,
 ): readonly Contribution[] {
   const listed = z
     .array(contributionSchema)

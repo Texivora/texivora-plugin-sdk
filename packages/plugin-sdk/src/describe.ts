@@ -7,10 +7,10 @@ import type {
   GallerySection,
   TextSection,
 } from './about.js';
-import type { IconAssets } from './assets.js';
 import { authorLabel, namesOf } from './author.js';
 import type { Permission, PermissionDefinition } from './capability.js';
 import type { FeaturePlugin } from './feature.js';
+import type { IconAssets } from './icons.js';
 import type { Placeholder } from './offers.js';
 import type { Plugin, PluginType } from './plugin.js';
 

@@ -2,27 +2,35 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidOutputError } from './errors/invalid-output.js';
+import { standardSchema } from './utils.js';
 
 export const permissionSchema = z.enum(['read', 'write']);
 
 export type Permission = z.infer<typeof permissionSchema>;
 
-export interface PermissionDefinition {
-  description: string;
-}
+const permissionDefinitionSchema = z.strictObject({ description: z.string() });
 
-export interface Capability {
-  description?: string;
-  permission: Permission;
-  input?: StandardSchemaV1;
-  output: StandardSchemaV1;
-}
+export type PermissionDefinition = z.infer<typeof permissionDefinitionSchema>;
 
-export interface CapabilityContract {
-  permissions?: Readonly<Partial<Record<Permission, PermissionDefinition>>>;
-  queries?: Readonly<Record<string, Capability>>;
-  actions?: Readonly<Record<string, Capability>>;
-}
+const capabilitySchema = z.strictObject({
+  description: z.string().optional(),
+  permission: permissionSchema,
+  input: standardSchema.optional(),
+  output: standardSchema,
+});
+
+export type Capability = z.infer<typeof capabilitySchema>;
+
+export const capabilityContractSchema = z.strictObject({
+  permissions: z
+    .partialRecord(permissionSchema, permissionDefinitionSchema)
+    .readonly()
+    .optional(),
+  queries: z.record(z.string(), capabilitySchema).readonly().optional(),
+  actions: z.record(z.string(), capabilitySchema).readonly().optional(),
+});
+
+export type CapabilityContract = z.infer<typeof capabilityContractSchema>;
 
 export type CapabilityMap<P, K extends 'queries' | 'actions'> =
   P extends Record<K, infer C extends Readonly<Record<string, Capability>>>

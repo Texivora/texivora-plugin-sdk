@@ -206,7 +206,7 @@ export const pluginSchema = z.discriminatedUnion('type', [
 ]);
 
 /** The plugin as its type's schema reads it, with nothing that was not checked. */
-export function parsePlugin(plugin: unknown) {
+export function parsePlugin(plugin: unknown): Plugin {
   if (typeof plugin === 'object' && plugin !== null && 'id' in plugin) {
     throw new AuthoredIdentityError();
   }
@@ -219,8 +219,7 @@ export function parsePlugin(plugin: unknown) {
     });
   }
 
-  // The schema checks it, but its type has `undefined` for what is left out.
-  return result.data as Plugin;
+  return result.data;
 }
 
 /**

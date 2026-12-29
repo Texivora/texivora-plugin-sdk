@@ -1,9 +1,9 @@
 import type { AboutFields } from './about.js';
-import type { IconAssets } from './assets.js';
 import { namesOf, type PluginAuthor } from './author.js';
 import type { AssetEdits, PluginEdits } from './edits.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
 import { LockedFieldError } from './errors/locked-field.js';
+import type { IconAssets } from './icons.js';
 import type { Plugin } from './plugin.js';
 import { isRecord } from './utils.js';
 
