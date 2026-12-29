@@ -46,6 +46,19 @@ function Drawn({ plugin, view, props }: PluginViewProps) {
   return <hosted.View view={resolved} />;
 }
 
+/** Whether both give the same, as a placeholder can make them each time. */
+function givesSame(one: PluginViewProps['props'], other: typeof one) {
+  const [before, after] = [Object.entries(one ?? {}), other ?? {}];
+
+  return (
+    before.length === Object.keys(after).length &&
+    before.every(
+      ([name, value]) =>
+        Object.hasOwn(after, name) && Object.is(value, after[name]),
+    )
+  );
+}
+
 type State = { failure?: { error: unknown } | undefined };
 
 /** Draws one view of a plugin. An error in it stays inside. */
@@ -56,11 +69,13 @@ export class PluginView extends Component<PluginViewProps, State> {
     return { failure: { error } };
   }
 
-  override componentDidUpdate({ plugin, view }: PluginViewProps) {
-    // Another view may work.
+  override componentDidUpdate({ plugin, view, props }: PluginViewProps) {
+    // Another view, or the same one with something else, may work.
     if (
       this.state.failure &&
-      (plugin !== this.props.plugin || view !== this.props.view)
+      (plugin !== this.props.plugin ||
+        view !== this.props.view ||
+        !givesSame(props, this.props.props))
     ) {
       this.setState({ failure: undefined });
     }

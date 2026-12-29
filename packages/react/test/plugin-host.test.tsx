@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import {
   action,
   component,
+  contributionsTo,
   definePlugin,
   type FeaturePlugin,
   type PluginObserver,
@@ -162,6 +163,39 @@ it('draws what plugins contribute, and runs what they ask', async () => {
       'bar gone',
     ]),
   );
+});
+
+it('draws a view again once the placeholder gives something else', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { View } = defineViews(greeter, {
+    greeting: ({ name }) => {
+      if (name === 'Nobody') {
+        throw new Error('There is nobody to greet');
+      }
+
+      return <p>{`Hi ${name}`}</p>;
+    },
+    broken: () => null,
+    nosy: () => null,
+  });
+  const [, , greeting] = contributionsTo(greeter, core, 'bar');
+  const plugins = [{ plugin: greeter, View }];
+  const run = async () => undefined;
+  const drawFor = (name: string) => (
+    <PluginHost plugins={plugins} run={run}>
+      <PluginView
+        plugin={greeter}
+        view={greeting!.value.view}
+        props={{ name }}
+        failed={<b>Failed</b>}
+      />
+    </PluginHost>
+  );
+  const { rerender } = render(drawFor('Nobody'));
+  expect(screen.getByText('Failed')).toBeTruthy();
+
+  rerender(drawFor('Robin'));
+  expect(screen.getByText('Hi Robin')).toBeTruthy();
 });
 
 function TypeContracts() {
