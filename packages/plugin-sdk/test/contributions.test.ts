@@ -6,38 +6,36 @@ import {
   contributionsTo,
   definePlugin,
   loadPlugin,
-  placeholder,
   pluginSchema,
-  setting,
   settingChangeSchema,
 } from '../src/index.js';
 
 const theme = definePlugin({
   type: 'feature',
   name: 'Theme',
-  offers: {
-    colorScheme: setting({
+  settings: {
+    colorScheme: {
       label: 'Color scheme',
       options: [
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
       ],
-    }),
+    },
   },
 });
 
 const editor = definePlugin({
   type: 'feature',
   name: 'Editor',
-  offers: {
-    elementActions: placeholder({
+  placeholders: {
+    elementActions: {
       label: 'What elements can do',
       accepts: z.strictObject({
         label: z.string().trim().min(1),
         does: settingChangeSchema,
       }),
       describe: ({ label }) => ({ label, value: 'Changes a setting.' }),
-    }),
+    },
   },
 });
 
@@ -78,7 +76,7 @@ it('puts what a plugin contributes in the placeholder of another', () => {
       label: 'Toggle theme',
       does: {
         type: 'cycle',
-        setting: { uses: 'theme', offer: 'colorScheme' },
+        setting: { uses: 'theme', name: 'colorScheme' },
         options: [
           { value: 'dark', label: 'Dark', icon: './dark.svg' },
           { value: 'light', label: 'Light' },
@@ -98,11 +96,12 @@ it('puts what a plugin contributes in the placeholder of another', () => {
   ]);
 });
 
-it('tells plugins apart that offer the same names', () => {
+it('tells plugins apart with the same names', () => {
   const lookalike = definePlugin({
     type: 'feature',
     name: 'Both',
-    offers: { ...theme.offers, ...editor.offers },
+    settings: theme.settings,
+    placeholders: editor.placeholders,
   });
   const [action] = contributionsTo(toggle, editor, 'elementActions');
 
@@ -112,7 +111,7 @@ it('tells plugins apart that offer the same names', () => {
   ).toBe(false);
 });
 
-it('knows an offering plugin after it is edited', () => {
+it('knows a used plugin after it is edited', () => {
   const [action] = contributionsTo(toggle, editor, 'elementActions');
   const { does } = action!.value;
   const canvas = editor.withEdits({ name: true }).edit({ name: 'Canvas' });
@@ -140,7 +139,7 @@ it('does not confirm a change that the setting cannot make', () => {
   expect(
     changesSetting(
       toggle,
-      { ...does, setting: { uses: 'editor', offer: 'elementActions' } },
+      { ...does, setting: { uses: 'editor', name: 'elementActions' } },
       editor,
       'elementActions' as never,
     ),
@@ -162,8 +161,8 @@ it('keeps what it contributes when it is edited', () => {
   expect(contributionsTo(renamed, editor, 'elementActions')).toHaveLength(1);
 });
 
-it('refuses what the used plugins do not offer or accept', () => {
-  const to = { uses: 'editor', offer: 'elementActions' };
+it('refuses what the used plugins do not have or accept', () => {
+  const to = { uses: 'editor', name: 'elementActions' };
   const value = toggle.contributes[0]!.value;
   const valid = { to, key: 'one', value };
 
@@ -179,14 +178,12 @@ it('refuses what the used plugins do not offer or accept', () => {
       'contributes.0.to',
     ],
     [
-      { contributes: [{ ...valid, to: { ...to, offer: 'toString' } }] },
+      { contributes: [{ ...valid, to: { ...to, name: 'toString' } }] },
       'contributes.0.to',
     ],
     [
       {
-        contributes: [
-          { ...valid, to: { uses: 'theme', offer: 'colorScheme' } },
-        ],
+        contributes: [{ ...valid, to: { uses: 'theme', name: 'colorScheme' } }],
       },
       'contributes.0.to',
     ],
@@ -227,10 +224,10 @@ it('refuses what the used plugins do not offer or accept', () => {
       'contributes.theme.colorScheme.options.0',
     ],
     [{ contributes: [{ ...valid, value: 'text' }] }, 'contributes.0.value'],
-    [{ offers: { '1': theme.offers.colorScheme } }, 'offers.1'],
+    [{ settings: { '1': theme.settings.colorScheme } }, 'settings.1'],
     [
-      { offers: { sizes: { kind: 'setting', label: 'Sizes', options: [] } } },
-      'offers.sizes.options',
+      { settings: { sizes: { label: 'Sizes', options: [] } } },
+      'settings.sizes.options',
     ],
   ] as const) {
     expect(define(fields), property).toThrow(
@@ -243,8 +240,8 @@ it('refuses a placeholder that needs time to check', () => {
   const slow = definePlugin({
     type: 'feature',
     name: 'Slow',
-    offers: {
-      spot: placeholder({
+    placeholders: {
+      spot: {
         label: 'Spot',
         accepts: {
           '~standard': {
@@ -253,7 +250,7 @@ it('refuses a placeholder that needs time to check', () => {
             validate: async () => Promise.reject(new Error('Too late')),
           },
         },
-      }),
+      },
     },
   });
 
@@ -261,10 +258,10 @@ it('refuses a placeholder that needs time to check', () => {
     define({
       uses: { slow },
       contributes: [
-        { to: { uses: 'slow', offer: 'spot' }, key: 'one', value: {} },
+        { to: { uses: 'slow', name: 'spot' }, key: 'one', value: {} },
       ],
     }),
-  ).toThrow('Invalid plugin property: uses.slow.offers.spot.accepts');
+  ).toThrow('Invalid plugin property: uses.slow.placeholders.spot.accepts');
 });
 
 it('refuses to load a plugin from data that builds on others', () => {
@@ -297,8 +294,12 @@ function typeContracts() {
       theme.colorScheme.add({ key: 'three' }),
     ],
   });
-  // @ts-expect-error `add` takes an object
-  placeholder({ label: 'Text', accepts: z.string() });
+  definePlugin({
+    type: 'feature',
+    name: 'Other',
+    // @ts-expect-error `add` takes an object
+    placeholders: { text: { label: 'Text', accepts: z.string() } },
+  });
   const loaded = loadPlugin(editor);
 
   if (loaded.type === 'feature') {

@@ -10,20 +10,12 @@ import {
 import type { ComponentType } from 'react';
 import { DrawnPluginContext } from './host-context.js';
 
-/** Everything that `P` offers or keeps to itself, by name. */
-type Declared<P extends FeaturePlugin> = NonNullable<P['offers']> &
-  NonNullable<P['components']>;
+type Components<P extends FeaturePlugin> = NonNullable<P['components']>;
 
-type ComponentName<P extends FeaturePlugin> = {
-  [Name in keyof Declared<P>]: Declared<P>[Name] extends Component
-    ? Name
-    : never;
-}[keyof Declared<P>];
-
-/** A React component for each component that `P` has, offered or its own. */
+/** A React component for each component that `P` has. */
 export type PluginViews<P extends FeaturePlugin> = {
-  [Name in ComponentName<P>]: ComponentType<
-    ComponentProps<Extract<Declared<P>[Name], Component>>
+  [Name in keyof Components<P>]: ComponentType<
+    ComponentProps<Extract<Components<P>[Name], Component>>
   >;
 };
 
@@ -43,9 +35,7 @@ export function defineViews<const P extends FeaturePlugin>(
   plugin: P,
   views: PluginViews<P>,
 ): DefinedViews {
-  const declared = Object.entries({ ...plugin.offers, ...plugin.components })
-    .filter(([, { kind }]) => kind === 'component')
-    .map(([name]) => name);
+  const declared = Object.keys(plugin.components ?? {});
 
   // The mapped type above keeps the props of each one for its author.
   const components = { ...views } as unknown as Record<

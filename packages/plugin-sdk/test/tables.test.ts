@@ -2,30 +2,28 @@ import { expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   type ActionContext,
-  action,
   type Change,
   definePlugin,
   defineServer,
   type ExecutionHost,
   PermissionDeniedError,
   type PluginStorage,
-  query,
+  type PluginTables,
   type Row,
   type ServerHandlers,
-  table,
 } from '../src/index.js';
 
 const tables = {
-  notes: table({
+  notes: {
     belongsTo: 'project',
     columns: {
       title: z.string().trim().min(1),
       pinned: z.boolean().default(false),
       revision: z.number().int(),
     },
-  }),
-  labels: table({ belongsTo: 'workspace', columns: { name: z.string() } }),
-};
+  },
+  labels: { belongsTo: 'workspace', columns: { name: z.string() } },
+} satisfies PluginTables;
 type Tables = typeof tables;
 
 const row = { id: 'one', title: 'Hello', pinned: false, revision: 1 };
@@ -41,8 +39,8 @@ const context = {
 const plugin = definePlugin({
   type: 'feature',
   name: 'Notes',
-  queries: { look: query({ label: 'See notes', output: z.unknown() }) },
-  actions: { change: action({ label: 'Write notes', output: z.unknown() }) },
+  queries: { look: { label: 'See notes', output: z.unknown() } },
+  actions: { change: { label: 'Write notes', output: z.unknown() } },
 });
 
 /** Runs this as an action, and gives what the host was asked to do. */
@@ -119,10 +117,10 @@ it('uses the default of a column with a name that every object has', async () =>
   const commit = vi.fn<PluginStorage['commit']>(async () => [[]]);
   const server = defineServer(plugin, {
     tables: {
-      looks: table({
+      looks: {
         belongsTo: 'workspace',
         columns: { constructor: z.string().default('standard') },
-      }),
+      },
     },
     queries: { look: () => null },
     actions: {
@@ -339,10 +337,20 @@ function typeContracts() {
     actions: { change: () => null },
   };
   void withoutTables;
-  // @ts-expect-error a table has no such field
-  table({ belongsTo: 'project', columns: {}, name: 'notes' });
-  // @ts-expect-error rows belong to a project or a workspace
-  table({ belongsTo: 'everyone', columns: {} });
+  const functions = {
+    queries: { look: () => null },
+    actions: { change: () => null },
+  };
+  defineServer(plugin, {
+    // @ts-expect-error a table has no such field
+    tables: { notes: { belongsTo: 'project', columns: {}, name: 'notes' } },
+    ...functions,
+  });
+  defineServer(plugin, {
+    // @ts-expect-error rows belong to a project or a workspace
+    tables: { notes: { belongsTo: 'everyone', columns: {} } },
+    ...functions,
+  });
 
   const server = defineServer(plugin, {
     tables,

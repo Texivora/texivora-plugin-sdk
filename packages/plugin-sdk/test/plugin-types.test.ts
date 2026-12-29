@@ -2,12 +2,10 @@ import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   type AssetPlugin,
-  action,
   definePlugin,
   type FeaturePlugin,
   InvalidPluginError,
   type Plugin,
-  query,
 } from '../src/index.js';
 
 const license = { name: 'ISC', url: 'https://example.com/license' };
@@ -70,7 +68,8 @@ it('refuses anything that is not a plugin of a known type', () => {
 });
 
 it('names the field a type does not have or that is wrong', () => {
-  const list = query({ label: 'See notes', output: z.string() });
+  const list = { label: 'See notes', output: z.string() };
+  const option = { value: 'one', label: 'One' };
 
   for (const [plugin, property] of [
     [{ ...shapes, actions: {} }, 'actions'],
@@ -101,17 +100,17 @@ it('names the field a type does not have or that is wrong', () => {
       {
         type: 'feature',
         name: 'Notes',
-        offers: { list },
         queries: { list },
+        settings: { list: { label: 'List', options: [option] } },
       },
-      'queries.list',
+      'settings.list',
     ],
     [
       {
         type: 'feature',
         name: 'Notes',
         queries: { list },
-        actions: { list: action({ label: 'List' }) },
+        actions: { list: { label: 'List' } },
       },
       'actions.list',
     ],
@@ -160,13 +159,13 @@ function typeContracts() {
     type: 'feature',
     name: 'Invalid',
     // @ts-expect-error an action is not a query
-    queries: { create: action({ label: 'Write notes' }) },
+    queries: { create: { label: 'Write notes' } },
   });
 
   const notes = definePlugin({
     type: 'feature',
     name: 'Notes',
-    queries: { list: query({ label: 'See notes', output }) },
+    queries: { list: { label: 'See notes', output } },
   });
   const type: 'feature' = notes.type;
   // Checking a plugin trims its texts, so a label is any text.
@@ -178,7 +177,6 @@ function typeContracts() {
   const feature: FeaturePlugin<{
     readonly queries: {
       readonly list: {
-        readonly kind: 'query';
         readonly label: string;
         readonly output: z.ZodString;
       };

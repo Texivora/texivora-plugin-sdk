@@ -1,5 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { type Table, table } from '@texivora/plugin-sdk';
+import type { Table } from '@texivora/plugin-sdk';
 import {
   type Column,
   getTableColumns,
@@ -125,7 +125,7 @@ export function fromDrizzle<T extends DrizzleTable>(
     throw new Error('The table does not say whose its rows are');
   }
 
-  const description = table({
+  const description: Table = {
     belongsTo: 'applicationId' in all ? 'project' : 'workspace',
     columns: Object.fromEntries(
       Object.entries(columns).map(([name, column]) => [
@@ -133,7 +133,7 @@ export function fromDrizzle<T extends DrizzleTable>(
         schemaOf(name, column),
       ]),
     ),
-  });
+  };
 
   return Object.defineProperty(description, source, {
     value: drizzleTable,

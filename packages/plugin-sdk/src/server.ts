@@ -5,7 +5,6 @@ import {
   type CapabilityOf,
   capabilitiesOf,
   capabilityRefSchema,
-  type Declared,
   type HandlerInput,
   type HandlerOutput,
   validateValue,
@@ -26,7 +25,7 @@ import {
   type TableReaders,
   tablesSchema,
 } from './tables.js';
-import { freezeDeep, isRecord, issueProperty } from './utils.js';
+import { freezeDeep, isRecord, issueProperty, type Strict } from './utils.js';
 
 export interface ExecutionContext {
   readonly executionId: string;
@@ -96,36 +95,20 @@ type Handler<C, Context = ExecutionContext> = (
   input: HandlerInput<C>,
 ) => HandlerOutput<C> | PromiseLike<HandlerOutput<C>>;
 
-/**
- * A handler for any other name. It is a method, as those may take less, and the
- * handlers of the names that are written out have to fit it too.
- */
-interface OtherHandler<C, Context> {
-  call(...args: Parameters<Handler<C, Context>>): ReturnType<Handler<C>>;
-}
-
-// It goes over the fields themselves, as a union of their names loses the
-// written out ones when any other text is a name too.
 type Handlers<
   P extends FeaturePlugin,
-  K extends 'queries' | 'actions',
+  Field extends 'queries' | 'actions',
   Context,
-> = [CapabilityName<P, K>] extends [never]
+> = {
+  [Name in CapabilityName<P, Field>]: Handler<
+    CapabilityOf<P, Field, Name>,
+    Context
+  >;
+} & ([CapabilityName<P, Field>] extends [never]
   ? Readonly<Record<string, never>>
-  : {
-      [Name in keyof Declared<P, K> as [
-        CapabilityOf<P, K, Name & CapabilityName<P, K>>,
-      ] extends [never]
-        ? never
-        : Name & CapabilityName<P, K>]: string extends Name
-        ? OtherHandler<
-            CapabilityOf<P, K, Name & CapabilityName<P, K>>,
-            Context
-          >['call']
-        : Handler<CapabilityOf<P, K, Name & CapabilityName<P, K>>, Context>;
-    };
+  : unknown);
 
-/** A function for each query and action of `P`, offered or its own. */
+/** A function for each query and action of `P`. */
 export type ServerHandlers<
   P extends FeaturePlugin,
   Tables extends PluginTables = Record<never, never>,
@@ -146,7 +129,12 @@ function isDenied(error: unknown) {
 export function defineServer<
   const P extends Plugin<'feature'>,
   Tables extends PluginTables = Record<never, never>,
->(plugin: P, handlers: ServerHandlers<P, Tables>) {
+>(
+  plugin: P,
+  handlers: ServerHandlers<P, Tables> & {
+    tables?: Strict<Tables, PluginTables>;
+  },
+) {
   // A copy, so that nothing can change it after this.
   const checked = parsePlugin(plugin);
 

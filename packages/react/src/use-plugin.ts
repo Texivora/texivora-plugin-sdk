@@ -10,7 +10,7 @@ import { DrawnPluginContext, useHost } from './host-context.js';
 
 /**
  * The queries and actions of a plugin. A view can use those of its own plugin,
- * and what the plugins in its `uses` offer.
+ * and those of the plugins in its `uses` that are not internal.
  */
 export function usePlugin<const P extends FeaturePlugin>(plugin: P) {
   const { run, observer } = useHost();
@@ -32,8 +32,10 @@ export function usePlugin<const P extends FeaturePlugin>(plugin: P) {
     }
 
     return createClient(plugin, async ({ kind, name, input }) => {
-      // What a plugin keeps to itself is not for others.
-      if (!isOwn && !Object.hasOwn(plugin.offers ?? {}, name)) {
+      const { [name]: asked } =
+        (kind === 'query' ? plugin.queries : plugin.actions) ?? {};
+
+      if (!isOwn && asked?.internal) {
         throw new UnknownCapabilityError();
       }
 

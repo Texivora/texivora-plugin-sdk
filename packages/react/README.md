@@ -85,18 +85,18 @@ A gallery names icons and never holds their markup. Check the plugin's icon file
 
 ## Draw the components of a plugin
 
-A plugin's definition says which [components](../plugin-sdk/README.md#draw-something-in-a-placeholder) it has. `defineViews` binds a React component to each one, those it offers and those it keeps to itself. Keep it in a file of its own, so that a server never loads it.
+A plugin's definition says which [components](../plugin-sdk/README.md#draw-something-in-a-placeholder) it has. `defineViews` binds a React component to each one, internal or not. Keep it in a file of its own, so that a server never loads it.
 
 Here `card.ts` has the definition, with nothing to draw in it:
 
 ```ts
-import { component, definePlugin } from '@texivora/plugin-sdk';
+import { definePlugin } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 export const card = definePlugin({
   type: 'feature',
   name: 'Card',
-  offers: { card: component({ props: { label: z.string() } }) },
+  components: { card: { props: { label: z.string() } } },
 });
 ```
 
@@ -121,31 +121,27 @@ The types are `DefinedViews` and `PluginViews`.
 
 `PluginHost` lets everything inside it draw and use plugins. It takes the `plugins` that the application has, and `run`, which runs their queries and actions. A plugin with components also needs the `View` that `defineViews` returned.
 
-Here `greeter.ts` has two plugins. The first offers a placeholder and a query. The second fills the placeholder with a component of its own:
+Here `greeter.ts` has two plugins. The first has a placeholder and a query. The second fills the placeholder with a component of its own:
 
 ```ts
-import {
-  component,
-  definePlugin,
-  placeholder,
-  query,
-  view,
-} from '@texivora/plugin-sdk';
+import { definePlugin, view } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 export const workspace = definePlugin({
   type: 'feature',
   name: 'Workspace',
-  offers: {
-    home: placeholder({
+  placeholders: {
+    home: {
       label: 'Home screen',
       accepts: z.strictObject({ view: view() }),
-    }),
-    greeting: query({
+    },
+  },
+  queries: {
+    greeting: {
       label: 'Greet someone',
       input: z.strictObject({ name: z.string() }),
       output: z.string(),
-    }),
+    },
   },
 });
 
@@ -153,7 +149,7 @@ export const greeter = definePlugin({
   type: 'feature',
   name: 'Greeter',
   uses: { workspace },
-  components: { greeting: component({ props: { name: z.string() } }) },
+  components: { greeting: { props: { name: z.string() } } },
   contributes: ({ workspace }, own) => [
     workspace.home.add({
       key: 'greeting',
@@ -268,7 +264,7 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 
 ### Use a query or an action
 
-A view can use everything of its own plugin, and what the plugins in its `uses` offer. For a plugin that is not in `uses`, `usePlugin` throws an `UnusedPluginError`. A query or an action that another plugin keeps to itself fails with an `UnknownCapabilityError`. The application can call `usePlugin` as well, and use everything of every plugin.
+A view can use everything of its own plugin, and what is not internal in the plugins in its `uses`. For a plugin that is not in `uses`, `usePlugin` throws an `UnusedPluginError`. An internal query or action of another plugin fails with an `UnknownCapabilityError`. The application can call `usePlugin` as well, and use everything of every plugin.
 
 `query` and `action` stay the same between renders, so they also work with a library that caches results.
 

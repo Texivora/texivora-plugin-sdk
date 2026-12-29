@@ -1,11 +1,10 @@
 import {
   type ActionContext,
-  action,
   definePlugin,
   defineServer,
   PermissionDeniedError,
   type PluginTables,
-  table,
+  type Table,
 } from '@texivora/plugin-sdk';
 import { getTableColumns, type SQL, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
@@ -43,7 +42,7 @@ const notesTable = sqliteTable(
 const tables = {
   notes: fromDrizzle(notesTable),
   // Written without Drizzle, and stored with it.
-  tags: table({
+  tags: {
     belongsTo: 'workspace',
     columns: {
       name: z.string(),
@@ -51,8 +50,8 @@ const tables = {
       parts: z.array(z.string()).default([]),
       isHidden: z.boolean().default(false),
     },
-  }),
-};
+  },
+} satisfies PluginTables;
 type Tables = typeof tables;
 const drizzleTables = {
   notes: toDrizzle('notes', tables.notes),
@@ -129,7 +128,7 @@ async function write(steps: readonly WriteStep[]) {
 const plugin = definePlugin({
   type: 'feature',
   name: 'Notes',
-  actions: { run: action({ label: 'Run', output: z.unknown() }) },
+  actions: { run: { label: 'Run', output: z.unknown() } },
 });
 
 /** Runs this as an action of a plugin that is installed in this project. */
@@ -273,18 +272,20 @@ it('writes nothing for someone who may not', async () => {
 
 it('names columns like Drizzle does', () => {
   const { imageURL } = getTableColumns(
-    toDrizzle(
-      'images',
-      table({ belongsTo: 'project', columns: { imageURL: z.string() } }),
-    ),
+    toDrizzle('images', {
+      belongsTo: 'project',
+      columns: { imageURL: z.string() },
+    }),
   );
 
   expect(imageURL?.name).toBe('image_url');
 });
 
 it('keeps a plugin away from the columns of the host', async () => {
-  const tableWith = (column: string) =>
-    table({ belongsTo: 'project', columns: { [column]: z.string() } });
+  const tableWith = (column: string): Table => ({
+    belongsTo: 'project',
+    columns: { [column]: z.string() },
+  });
 
   for (const column of ['applicationID', 'Id']) {
     expect(() => toDrizzle('sneaky', tableWith(column))).toThrow('same name');

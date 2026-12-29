@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import {
   type AssetPlugin,
@@ -35,8 +36,8 @@ import {
   type FeaturePlugin,
   featurePluginSchema,
 } from './feature.js';
-import { everythingOf } from './find.js';
-import type { Offer } from './offers.js';
+import { partsOf } from './find.js';
+import type { Placeholder, Setting } from './settings-and-placeholders.js';
 import { freezeDeep, issueProperty, type Strict } from './utils.js';
 
 /**
@@ -61,7 +62,18 @@ export type Plugin<Type extends PluginType = PluginType> = {
 /** A plugin as it is written, where `contributes` is still a function. */
 type PluginInput =
   | AssetPlugin
-  | (Omit<FeaturePlugin, 'contributes'> & { contributes?: unknown });
+  | (Omit<FeaturePlugin, 'contributes' | 'placeholders'> & {
+      contributes?: unknown;
+      // `describe` gets what its own placeholder accepts, which is not known here.
+      placeholders?:
+        | Readonly<
+            Record<
+              string,
+              Omit<Placeholder, 'describe'> & { describe?: unknown }
+            >
+          >
+        | undefined;
+    });
 
 /**
  * `T` with general texts and numbers, because checking a plugin trims its
@@ -80,6 +92,27 @@ type Frozen<T> = T extends object
   ? { readonly [Key in keyof T]: Frozen<T[Key]> }
   : T;
 
+/** The same parts, as checking a plugin trims their labels. */
+type Labelled<Parts> = {
+  readonly [Name in keyof Parts]: {
+    [Key in keyof Parts[Name]]: Key extends 'label' ? string : Parts[Name][Key];
+  };
+};
+
+type CheckedPlaceholders<Parts> = {
+  readonly [Name in keyof Parts]: Parts[Name] extends {
+    accepts: infer Accepts extends StandardSchemaV1<object>;
+  }
+    ? Placeholder<Accepts>
+    : never;
+};
+
+type CheckedSettings<Parts> = {
+  readonly [Name in keyof Parts]: Parts[Name] extends Setting<infer Value>
+    ? Setting<Value>
+    : never;
+};
+
 /** A field of a plugin as it is once the plugin is checked and frozen. */
 type CheckedField<Key, Value> = Key extends 'icons'
   ? Widened<Value>
@@ -88,8 +121,12 @@ type CheckedField<Key, Value> = Key extends 'icons'
     : Key extends 'onboarding'
       ? Frozen<Value>
       : Key extends 'queries' | 'actions'
-        ? Readonly<Value>
-        : Value;
+        ? Labelled<Value>
+        : Key extends 'placeholders'
+          ? CheckedPlaceholders<Value>
+          : Key extends 'settings'
+            ? CheckedSettings<Value>
+            : Value;
 
 /**
  * What every defined plugin can do. It is a class only for its type: a spread
@@ -257,19 +294,17 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
   if (plugin.type === 'feature') {
     freezeDeep(plugin.contributes);
 
-    for (const offer of Object.values(everythingOf(plugin))) {
+    for (const { kind, part } of partsOf(plugin).values()) {
       // Schemas, as in the other kinds, belong to their library.
-      if (offer.kind === 'setting') {
-        freezeDeep(offer);
-      } else if (offer.kind === 'component') {
-        Object.freeze(offer.props);
+      if (kind === 'setting') {
+        freezeDeep(part);
+      } else if (kind === 'component') {
+        Object.freeze(part.props);
       }
 
-      Object.freeze(offer);
+      Object.freeze(part);
     }
 
-    Object.freeze(plugin.components);
-    Object.freeze(plugin.offers);
     Object.freeze(plugin.uses);
   }
 
@@ -291,24 +326,29 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
 export function definePlugin<
   const T extends PluginInput,
   const Uses extends UsedPlugins = Record<never, never>,
-  const Offers extends Readonly<Record<string, Offer>> = Record<never, never>,
   const Components extends Readonly<Record<string, Component>> = Record<
     never,
     never
   >,
   const Queries extends Readonly<Record<string, Query>> = Record<never, never>,
   const Actions extends Readonly<Record<string, Action>> = Record<never, never>,
+  Accepts extends Readonly<Record<string, StandardSchemaV1<object>>> = Record<
+    never,
+    never
+  >,
 >(
   plugin: T &
     Strict<T, Plugin<T['type']>> & {
       uses?: Uses;
-      offers?: Offers;
+      placeholders?: {
+        readonly [Name in keyof Accepts]: Placeholder<Accepts[Name]>;
+      };
       components?: Components;
       queries?: Queries;
       actions?: Actions;
       contributes?: (
         used: Handles<Uses>,
-        own: OwnHandles<Offers, Components, Queries, Actions>,
+        own: OwnHandles<Components, Queries, Actions>,
       ) => readonly Contribution[];
     },
 ): DefinedPlugin<T> {

@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { keySchema } from './key.js';
-import { type Strict, standardSchema } from './utils.js';
+import { standardSchema } from './utils.js';
 
 /** The host has these for every row. */
 const hostColumns = ['id', 'workspaceId', 'applicationId', 'installationId'];
@@ -32,13 +32,6 @@ export type Table<Columns extends AnyTable['columns'] = AnyTable['columns']> = {
 export const tablesSchema = z.record(keySchema, tableSchema).readonly();
 
 export type PluginTables = z.infer<typeof tablesSchema>;
-
-/** Describes a table for `defineServer`. */
-export function table<const Fields extends AnyTable>(
-  fields: Fields & Strict<Fields, AnyTable>,
-): Fields {
-  return fields;
-}
 
 type Columns<T extends Table> = {
   -readonly [Name in keyof T['columns']]: T['columns'][Name];

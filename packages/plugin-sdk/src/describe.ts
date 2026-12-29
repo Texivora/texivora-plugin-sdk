@@ -8,11 +8,11 @@ import type {
   TextSection,
 } from './about.js';
 import { authorLabel, namesOf } from './author.js';
-import { type Capability, capabilitiesOf } from './capability.js';
+import { type CapabilityRef, capabilitiesOf } from './capability.js';
 import type { FeaturePlugin } from './feature.js';
 import type { IconAssets } from './icons.js';
-import type { Placeholder } from './offers.js';
 import type { Plugin, PluginType } from './plugin.js';
+import type { Placeholder } from './settings-and-placeholders.js';
 
 export interface DescribedGalleryItem extends GalleryItem {
   label: string;
@@ -69,7 +69,7 @@ export interface DescribeOptions {
   sourceIconUrls?: Readonly<Record<string, string>>;
 }
 
-const capabilityLabels: Record<Capability['kind'], string> = {
+const capabilityLabels: Record<CapabilityRef['kind'], string> = {
   query: 'Can read',
   action: 'Can change',
 };
@@ -151,12 +151,12 @@ function contributionSections({
   const sections = new Map<Placeholder, Fact[]>();
 
   for (const { to, value } of contributes) {
-    const offer = uses[to.uses]?.offers?.[to.offer];
+    const placeholder = uses[to.uses]?.placeholders?.[to.name];
 
-    if (offer?.kind === 'placeholder' && offer.describe) {
-      sections.set(offer, [
-        ...(sections.get(offer) ?? []),
-        offer.describe(value),
+    if (placeholder?.describe) {
+      sections.set(placeholder, [
+        ...(sections.get(placeholder) ?? []),
+        placeholder.describe(value as never),
       ]);
     }
   }

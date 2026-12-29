@@ -3,14 +3,11 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   type Action,
-  action,
   createClient,
   definePlugin,
   defineServer,
   type ExecutionHost,
-  type Offer,
   type Query,
-  query,
   SdkError,
 } from '../src/index.js';
 
@@ -18,9 +15,9 @@ const note = z.object({ id: z.string(), title: z.string() });
 const notes = definePlugin({
   type: 'feature',
   name: 'Notes',
-  offers: {
-    list: query({ label: 'See notes', output: z.array(note) }),
-    create: action({
+  actions: {
+    tidy: { label: 'Tidy up notes', internal: true },
+    create: {
       label: 'Write notes',
       input: z.object({
         title: z
@@ -29,16 +26,16 @@ const notes = definePlugin({
           .transform((title) => title.trim()),
       }),
       output: note,
-    }),
+    },
   },
   queries: {
-    get: query({
+    list: { label: 'See notes', output: z.array(note) },
+    get: {
       label: 'Open a note',
       input: z.object({ id: z.string() }),
       output: note,
-    }),
+    },
   },
-  actions: { tidy: action({ label: 'Tidy up notes' }) },
 });
 
 function host(): ExecutionHost {
@@ -214,11 +211,11 @@ describe('capability execution', () => {
       type: 'feature',
       name: 'Transforms',
       actions: {
-        run: action({
+        run: {
           label: 'Run',
           input: asyncInput,
           output: z.string().transform(outputTransform),
-        }),
+        },
       },
     });
     const server = defineServer(contract, {
@@ -234,7 +231,7 @@ describe('capability execution', () => {
   });
 
   it('keeps to what a plugin declared when the server was made', async () => {
-    const say = { kind: 'action' as const, label: 'Say', output: z.string() };
+    const say = { label: 'Say', output: z.string() };
     const server = defineServer(
       { type: 'feature', name: 'Raw', actions: { say } },
       { queries: {}, actions: { say: () => 'hello' } },
@@ -293,9 +290,9 @@ function typeContracts() {
     type: 'feature',
     name: 'Several',
     actions: {
-      sweep: action({ label: 'Sweep' }),
-      status: action({ label: 'See how it is', output: z.string() }),
-      rename: action({ label: 'Rename', input: z.string() }),
+      sweep: { label: 'Sweep' },
+      status: { label: 'See how it is', output: z.string() },
+      rename: { label: 'Rename', input: z.string() },
     },
   });
   const some = createClient(several, async () => undefined);
@@ -308,41 +305,6 @@ function typeContracts() {
   void some.action(other);
   // @ts-expect-error one of them takes nothing
   void some.action(other, 'Name');
-  // Offers of which only the general type is known can hide an action.
-  const offers: Record<string, Offer> = {};
-  const wide = definePlugin({
-    type: 'feature',
-    name: 'Wide',
-    offers,
-    actions: {
-      tidy: action({ label: 'Tidy up' }),
-      rename: action({
-        label: 'Rename',
-        input: z.string(),
-        output: z.string(),
-      }),
-    },
-  });
-  // @ts-expect-error it takes a text
-  void createClient(wide, async () => 'hello').action('rename', 123);
-  void createClient(wide, async () => 'hello').action('offered');
-  void createClient(wide, async () => 'hello').action('tidy');
-  defineServer(wide, {
-    queries: {},
-    actions: {
-      tidy: () => undefined,
-      rename: (_context, name) => name.trim(),
-      offered: () => 'hello',
-    },
-  });
-  defineServer(wide, {
-    queries: {},
-    actions: {
-      tidy: () => undefined,
-      // @ts-expect-error it gives a text
-      rename: () => 123,
-    },
-  });
   // Any name can be used, and all of them are the same action.
   const renames: Record<string, typeof several.actions.rename> = {};
   const renaming = definePlugin({
@@ -361,7 +323,6 @@ function typeContracts() {
   });
   // It may have schemas, and these are the ones it can have.
   const maybe: Action & { input?: z.ZodString; output?: z.ZodString } = {
-    kind: 'action',
     label: 'Maybe',
   };
   const possible = definePlugin({
@@ -383,14 +344,6 @@ function typeContracts() {
     // @ts-expect-error it gives no number
     actions: { maybe: () => 123 },
   });
-  // A query that is written out is not one of the other actions.
-  const count = query({ label: 'Count', output: z.number() });
-  const counting = definePlugin({
-    type: 'feature',
-    name: 'Counting',
-    offers: { count } as Record<string, Offer> & { count: typeof count },
-  });
-  defineServer(counting, { queries: { count: () => 1 }, actions: {} });
   const server = createNotes();
   const client = createClient(notes, (request) =>
     server.execute(request, host()),
@@ -411,10 +364,20 @@ function typeContracts() {
   client.query('list', {});
   // @ts-expect-error it gives nothing back
   client.action('tidy').then((value) => value.id);
-  // @ts-expect-error a query gives something back
-  query({ label: 'See notes' });
-  // @ts-expect-error a query has no such field
-  query({ label: 'See notes', output: z.string(), permission: 'read' });
+  definePlugin({
+    type: 'feature',
+    name: 'Wrong',
+    // @ts-expect-error a query gives something back
+    queries: { list: { label: 'See notes' } },
+  });
+  definePlugin({
+    type: 'feature',
+    name: 'Wrong',
+    queries: {
+      // @ts-expect-error a query has no such field
+      list: { label: 'See notes', output: z.string(), permission: 'read' },
+    },
+  });
   // @ts-expect-error missing handlers
   defineServer(notes, { queries: {}, actions: {} });
   defineServer(
@@ -426,11 +389,11 @@ function typeContracts() {
     type: 'feature',
     name: 'Lengths',
     queries: {
-      length: query({
+      length: {
         label: 'Measure',
         input: z.string().transform((value) => value.length),
         output: z.string(),
-      }),
+      },
     },
   });
   defineServer(transformed, {
