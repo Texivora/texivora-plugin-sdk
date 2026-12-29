@@ -1,6 +1,6 @@
 # Texivora Plugin SDK
 
-Experimental headless plugin capability and onboarding proof with five independently versioned packages: core (`@texivora/plugin-sdk`), Drizzle storage (`@texivora/plugin-sdk-drizzle`), React (`@texivora/plugin-sdk-react`), devtools (`@texivora/plugin-sdk-devtools`) and React devtools (`@texivora/plugin-sdk-devtools-react`). Core defines behavior; framework bindings render it. This is not yet a registry, authorization service or application builder.
+Experimental headless plugin capability and onboarding proof with six independently versioned packages: core (`@texivora/plugin-sdk`), Drizzle storage (`@texivora/plugin-sdk-drizzle`), React (`@texivora/plugin-sdk-react`), devtools (`@texivora/plugin-sdk-devtools`), React devtools (`@texivora/plugin-sdk-devtools-react`) and versions (`@texivora/plugin-sdk-release`). Core defines behavior; framework bindings render it. This is not yet a registry, authorization service or application builder.
 
 ## Run the Notes fixture
 
@@ -22,7 +22,7 @@ pnpm test:consumer
 pnpm changeset:check
 ```
 
-The consumer check packs all five libraries, installs their tarballs outside the workspace with local dependency overrides, compiles valid/invalid TypeScript usage, and server-renders the React bindings. It retains its temporary directory for diagnosis. CI checks the whole workspace and packed consumer, and runs each library’s tests in a discovered package matrix.
+The consumer check packs all six libraries, installs their tarballs outside the workspace with local dependency overrides, compiles valid/invalid TypeScript usage, and server-renders the React bindings. It retains its temporary directory for diagnosis. CI checks the whole workspace and packed consumer, and runs each library’s tests in a discovered package matrix.
 
 ## Releases and limits
 

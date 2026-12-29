@@ -73,8 +73,8 @@ type Given<Schema, None> = Schema extends StandardSchemaV1
   : None;
 
 type Args<Schema> = Schema extends StandardSchemaV1
-  ? unknown extends StandardSchemaV1.InferInput<Schema>
-    ? [input?: unknown]
+  ? undefined extends StandardSchemaV1.InferInput<Schema>
+    ? [input?: StandardSchemaV1.InferInput<Schema>]
     : [input: StandardSchemaV1.InferInput<Schema>]
   : [];
 
