@@ -113,26 +113,158 @@ export const cardViews = defineViews(card, {
 
 The props are typed by the definition. TypeScript reports a missing component, and `defineViews` throws an `InvalidViewsError` when one is missing or unknown.
 
-The host finds what to draw with `resolveView`, picks the views of its `owner`, and draws it with their `View`:
+A [host](#host-plugins) draws them. Both have to import the same `card`, as one that is defined again is another plugin. `View` throws an `InvalidViewError` for a component of another plugin.
+
+The types are `DefinedViews` and `PluginViews`.
+
+## Host plugins
+
+`PluginHost` lets everything inside it draw and use plugins. It takes two things: the `plugins` that the application has, each with the `View` that `defineViews` returned, and `run`, which runs their queries and actions.
+
+Here `workspace.ts` offers a placeholder, and the card fills it:
+
+```ts
+import {
+  component,
+  definePlugin,
+  placeholder,
+  view,
+} from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const workspace = definePlugin({
+  type: 'feature',
+  name: 'Workspace',
+  offers: {
+    home: placeholder({
+      label: 'Home screen',
+      accepts: z.strictObject({ view: view() }),
+    }),
+  },
+});
+
+export const card = definePlugin({
+  type: 'feature',
+  name: 'Card',
+  uses: { workspace },
+  components: { card: component({ props: { label: z.string() } }) },
+  contributes: ({ workspace }, own) => [
+    workspace.home.add({ key: 'card', view: own.card({ label: 'Hello' }) }),
+  ],
+});
+```
+
+And the application shows what is in it:
 
 ```tsx
-import { isSamePlugin, type ResolvedView } from '@texivora/plugin-sdk';
-import { cardViews } from './views.js';
+import {
+  defineViews,
+  type PluginCall,
+  PluginHost,
+  PluginView,
+  useContributions,
+} from '@texivora/plugin-sdk-react';
+import { card, workspace } from './workspace.js';
 
-const everyView = [cardViews];
+const { View } = defineViews(card, {
+  card: ({ label }) => <article>{label}</article>,
+});
 
-export function Spot({ view }: { view: ResolvedView }) {
-  const views = everyView.find(({ plugin }) =>
-    isSamePlugin(plugin, view.owner),
+const plugins = [{ plugin: workspace }, { plugin: card, View }];
+
+// How the server knows each one, as a name does not identify a plugin.
+const ids = new Map<object, string>([
+  [workspace, 'workspace'],
+  [card, 'card'],
+]);
+
+async function run({ plugin, kind, name, input }: PluginCall) {
+  const response = await fetch('/api/plugins', {
+    method: 'POST',
+    body: JSON.stringify({ plugin: ids.get(plugin), kind, name, input }),
+  });
+
+  if (!response.ok) {
+    throw new Error('The plugin could not be reached.');
+  }
+
+  return response.json();
+}
+
+function Home() {
+  return useContributions(workspace, 'home').map(({ id, plugin, value }) => (
+    <PluginView key={id} plugin={plugin} view={value.view} />
+  ));
+}
+
+export function App() {
+  return (
+    <PluginHost plugins={plugins} run={run}>
+      <Home />
+    </PluginHost>
   );
-
-  return views ? <views.View view={view} /> : null;
 }
 ```
 
-Both have to import the same `card`. One that is defined again is another plugin, and `View` throws an `InvalidViewError` for a component of another plugin. Loading the views, showing that they load, and an error boundary around each one are up to the host.
+Create `plugins` and `run` outside the component, or keep them with `useMemo` and `useCallback`. New ones on each render make every view start its queries again.
 
-The types are `DefinedViews` and `PluginViews`.
+`useContributions` returns what the plugins put in a placeholder, in the order of `plugins`. Each one has an `id` for React's `key`, the `plugin` that contributed it, and the `key`, `value` and `needs` that it gave. It does not leave anything out, so check `needs` yourself.
+
+`PluginView` draws one view, and an error in it stays inside.
+
+| Prop      | What it is                                                               |
+| --------- | ------------------------------------------------------------------------ |
+| `plugin`  | The plugin that contributed the view                                     |
+| `view`    | The view that it contributed                                             |
+| `props`   | What the placeholder gives. The component gets only the ones it takes    |
+| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one     |
+| `failed`  | Shown when it cannot be drawn. Without it, there is nothing in its place |
+
+`run` gets the `plugin` that has the query or action, its `kind`, `name` and `input`, and the `caller`: the plugin whose view asks, or `undefined` when the application does. It returns the validated result, such as what the `execute` of [`defineServer`](../plugin-sdk/README.md#features) gave. The server has to decide who can do what, because a browser can send anything.
+
+### Use a query or an action in a view
+
+`usePlugin` gives the queries and actions of a plugin, typed by its definition:
+
+```tsx
+import { definePlugin, query } from '@texivora/plugin-sdk';
+import { usePlugin } from '@texivora/plugin-sdk-react';
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
+
+export const core = definePlugin({
+  type: 'feature',
+  name: 'Core',
+  offers: {
+    greeting: query({
+      label: 'Greet someone',
+      input: z.strictObject({ name: z.string() }),
+      output: z.string(),
+    }),
+  },
+});
+
+export function Greeting({ name }: { name: string }) {
+  const { query } = usePlugin(core);
+  const [greeting, setGreeting] = useState('');
+
+  useEffect(() => {
+    void query('greeting', { name }).then(setGreeting);
+  }, [query, name]);
+
+  return <p>{greeting}</p>;
+}
+```
+
+`query` and `action` stay the same between renders, so they also work with a library that caches results.
+
+A view can use everything of its own plugin, and what the plugins in its `uses` offer. For a plugin that is not in `uses`, `usePlugin` throws an `UnusedPluginError`. A query or an action that another plugin keeps to itself fails with an `UnknownCapabilityError`. The application itself can use everything of every plugin.
+
+All of these throw a `MissingHostError` without a `PluginHost` around them.
+
+### Watch what plugins do
+
+`PluginHost` also takes an `observer`, which is told about the placeholders and views on the page and about each query and action that runs. [`createPluginInspector`](../devtools/README.md#inspect-the-plugins-on-a-page) makes one for devtools. To write your own, implement `PluginObserver` from `@texivora/plugin-sdk`.
 
 ## Set up a plugin
 

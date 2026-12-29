@@ -34,6 +34,7 @@ export type {
   Contribution,
   Handles,
   OwnHandles,
+  PlaceholderName,
   UsedPlugins,
 } from './contributions.js';
 export {
@@ -85,6 +86,7 @@ export { InvalidRequestError } from './errors/invalid-request.js';
 export { InvalidViewError } from './errors/invalid-view.js';
 export { InvalidViewsError } from './errors/invalid-views.js';
 export { LockedFieldError } from './errors/locked-field.js';
+export { MissingHostError } from './errors/missing-host.js';
 export { MissingSourceError } from './errors/missing-source.js';
 export { NotEditableError } from './errors/not-editable.js';
 export { PermissionDeniedError } from './errors/permission-denied.js';
@@ -93,10 +95,17 @@ export { SetupFailedError } from './errors/setup-failed.js';
 export { SourceCycleError } from './errors/source-cycle.js';
 export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
+export { UnusedPluginError } from './errors/unused-plugin.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
 export type { ResolvedCapability } from './find.js';
 export { resolveCapability } from './find.js';
 export type { IconAssets, PluginLicense } from './icons.js';
+export type {
+  ObservedCall,
+  ObservedPlaceholder,
+  ObservedView,
+  PluginObserver,
+} from './observer.js';
 export type {
   Offer,
   OfferRef,

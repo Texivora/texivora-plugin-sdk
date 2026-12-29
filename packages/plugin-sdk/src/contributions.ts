@@ -351,10 +351,16 @@ type Accepted<O> =
     ? StandardSchemaV1.InferOutput<Accepts>
     : never;
 
+/** The names of the placeholders that `Owner` offers. */
+export type PlaceholderName<Owner extends FeaturePlugin> = OfferName<
+  Owner,
+  Placeholder
+>;
+
 /** Everything that `plugin` puts in one placeholder of `owner`, in order. */
 export function contributionsTo<
   Owner extends FeaturePlugin,
-  Name extends OfferName<Owner, Placeholder>,
+  Name extends PlaceholderName<Owner>,
 >(plugin: FeaturePlugin, owner: Owner, name: Name) {
   return (plugin.contributes ?? [])
     .filter(
