@@ -64,6 +64,20 @@ it('is a patch when others see no difference in what they can use', () => {
   expect(
     versionWith({ queries: { list: { ...list, label: 'Read notes' } } }),
   ).toEqual(['1.2.4', 'queries.list.label']);
+  // Only in another order.
+  expect(
+    versionWith({
+      queries: {
+        list: {
+          ...list,
+          output: z.array(
+            z.strictObject({ text: note.shape.text, id: note.shape.id }),
+          ),
+        },
+      },
+      settings: { order: { ...order, options: order.options.toReversed() } },
+    }),
+  ).toEqual(['1.2.4', 'queries.list.output', 'settings.order.options']);
   expect(
     nextRelease(
       notes({
@@ -209,15 +223,38 @@ it('keeps what a plugin puts in others', () => {
 });
 
 it('tells two used plugins with one name apart', () => {
-  const one = definePlugin({ type: 'feature', name: 'Host' });
-  const two = definePlugin({ type: 'feature', name: 'Host' });
-  const filling = (uses: object) =>
-    definePlugin({ type: 'feature', name: 'Filling', uses } as never) as Plugin;
-  const { release } = nextRelease(filling({ one }));
+  const host = {
+    type: 'feature',
+    name: 'Host',
+    placeholders: {
+      menu: { label: 'Menu', accepts: z.strictObject({ label: z.string() }) },
+    },
+  } as const;
+  const one = definePlugin(host);
+  const before = definePlugin({
+    type: 'feature',
+    name: 'Filling',
+    uses: { one },
+    contributes: ({ one }) => [one.menu.add({ key: 'item', label: 'Item' })],
+  });
+  const after = definePlugin({
+    type: 'feature',
+    name: 'Filling',
+    uses: { one, two: definePlugin(host) },
+    contributes: ({ one, two }) => [
+      one.menu.add({ key: 'item', label: 'Item' }),
+      two.menu.add({ key: 'item', label: 'Item' }),
+    ],
+  });
 
-  expect(nextRelease(filling({ one, two }), release).release.version).toBe(
-    '1.1.0',
-  );
+  // What was there keeps its name.
+  expect(nextRelease(after, nextRelease(before).release)).toMatchObject({
+    release: { version: '1.1.0' },
+    changes: [
+      { what: 'added', path: 'contributes.Host.menu.item (two)' },
+      { what: 'added', path: 'uses.Host (two)' },
+    ],
+  });
 });
 
 it('compares patterns where they are, and names that mean something else', () => {
@@ -237,6 +274,20 @@ it('compares patterns where they are, and names that mean something else', () =>
       '2.0.0',
     );
   }
+});
+
+it('knows that an output with a default always gives something', () => {
+  const { release } = nextRelease(
+    notes({ queries: { sort: { label: 'Sort', output: z.string() } } }),
+  );
+  const withDefault = z.string().default('newest');
+
+  expect(
+    nextRelease(
+      notes({ queries: { sort: { label: 'Sort', output: withDefault } } }),
+      release,
+    ).release.version,
+  ).not.toBe('2.0.0');
 });
 
 it('lets the author go further, and never back', () => {

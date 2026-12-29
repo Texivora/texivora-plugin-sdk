@@ -39,8 +39,8 @@ const placeholderSchema = z.strictObject({
 
 const settingSchema = z.strictObject({
   label: z.string(),
-  /** The label of each value. */
-  options: z.record(z.string(), z.string()),
+  /** In the order that a host shows them. */
+  options: z.array(z.strictObject({ value: z.string(), label: z.string() })),
 });
 
 export const contractSchema = z.strictObject({
@@ -79,7 +79,8 @@ function jsonSchemaOf(schema: StandardSchemaV1, side: 'input' | 'output') {
   }
 }
 
-function isOptional(schema: StandardSchemaV1) {
+/** Whether it takes nothing, or can give nothing. A default never does. */
+function isOptional(schema: StandardSchemaV1, side: 'input' | 'output') {
   try {
     const result = schema['~standard'].validate(undefined);
 
@@ -90,7 +91,7 @@ function isOptional(schema: StandardSchemaV1) {
       return false;
     }
 
-    return !result.issues;
+    return !result.issues && (side === 'input' || result.value === undefined);
   } catch {
     return false;
   }
@@ -104,7 +105,7 @@ function typeOf(
 
   return {
     ...(json && { schema: toRecord(json) }),
-    optional: isOptional(schema),
+    optional: isOptional(schema, side),
   };
 }
 
@@ -146,24 +147,22 @@ function placeholder({ label, accepts }: Placeholder) {
 function setting({ label, options }: Setting) {
   return {
     label,
-    options: Object.fromEntries(
-      options.map(({ value, label }) => [value, label]),
-    ),
+    options: options.map(({ value, label }) => ({ value, label })),
   };
 }
 
-/** The name of each used plugin, with its name in `uses` if two are the same. */
-function namesOf(uses: NonNullable<Plugin<'feature'>['uses']>) {
-  const names = Object.values(uses).map(({ name }) => name);
+/**
+ * Keeps each value by its name. Only a second one with the same name gets what
+ * tells it apart, so that adding it renames nothing.
+ */
+function byName<T>(items: readonly { name: string; key: string; value: T }[]) {
+  const found = new Map<string, T>();
 
-  return new Map(
-    Object.entries(uses).map(([key, { name }]) => [
-      key,
-      names.filter((other) => other === name).length > 1
-        ? `${name} (${key})`
-        : name,
-    ]),
-  );
+  for (const { name, key, value } of items) {
+    found.set(found.has(name) ? `${name} (${key})` : name, value);
+  }
+
+  return found;
 }
 
 /** What others can see of `plugin`. What is internal is left out. */
@@ -186,7 +185,6 @@ export function contractOf(plugin: Plugin): Contract {
   }
 
   const { uses = {}, contributes = [], onboarding } = plugin;
-  const names = namesOf(uses);
 
   return {
     type,
@@ -197,13 +195,24 @@ export function contractOf(plugin: Plugin): Contract {
     settings: sharedParts(plugin.settings, setting),
     contributes: toRecord(
       Object.fromEntries(
-        contributes.map(({ to, key, needs, value }) => [
-          `${names.get(to.uses)}.${to.name}.${key}`,
-          { ...(needs && { needs }), value },
-        ]),
+        byName(
+          contributes.map(({ to, key, needs, value }) => ({
+            name: `${uses[to.uses]?.name}.${to.name}.${key}`,
+            key: to.uses,
+            value: { ...(needs && { needs }), value },
+          })),
+        ),
       ),
     ),
-    uses: [...names.values()].sort(),
+    uses: [
+      ...byName(
+        Object.entries(uses).map(([key, { name }]) => ({
+          name,
+          key,
+          value: key,
+        })),
+      ).keys(),
+    ].sort(),
     presents: toRecord({ ...presents, onboarding }),
   };
 }

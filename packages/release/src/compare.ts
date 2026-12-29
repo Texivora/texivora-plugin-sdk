@@ -126,13 +126,27 @@ const comparePlaceholders: Compare<Contract['placeholders'][string]> = (
   ...compareTypes(`${path}.accepts`, 'takes', last.accepts, next.accepts),
 ];
 
+function labelsOf(options: Contract['settings'][string]['options']) {
+  return Object.fromEntries(options.map(({ value, label }) => [value, label]));
+}
+
 const compareSettings: Compare<Contract['settings'][string]> = (
   path,
   last,
   next,
 ) => [
   ...compareLabels(`${path}.label`, last.label, next.label),
-  ...compareNamed(`${path}.options`, last.options, next.options, 'minor'),
+  ...compareNamed(
+    `${path}.options`,
+    labelsOf(last.options),
+    labelsOf(next.options),
+    'minor',
+  ),
+  ...compareOrder(
+    `${path}.options`,
+    last.options.map(({ value }) => value),
+    next.options.map(({ value }) => value),
+  ),
 ];
 
 /** What changed in one group of parts, such as `queries`. */
@@ -179,15 +193,16 @@ function compareNamed(
 
 /** Whether what is in both is in another order, which a host shows it in. */
 function compareOrder(
-  last: Contract['contributes'],
-  next: Contract['contributes'],
+  path: string,
+  last: readonly string[],
+  next: readonly string[],
 ): Change[] {
-  const before = Object.keys(last).filter((name) => Object.hasOwn(next, name));
-  const after = Object.keys(next).filter((name) => Object.hasOwn(last, name));
+  const before = last.filter((name) => next.includes(name));
+  const after = next.filter((name) => last.includes(name));
 
   return isEqual(before, after)
     ? []
-    : [{ level: 'patch', what: 'changed', path: 'contributes' }];
+    : [{ level: 'patch', what: 'changed', path }];
 }
 
 /** Everything that changed between two versions of a plugin. */
@@ -213,7 +228,11 @@ export function compareContracts(last: Contract, next: Contract): Change[] {
     ),
     ...compareParts('settings', last.settings, next.settings, compareSettings),
     ...compareNamed('contributes', last.contributes, next.contributes, 'minor'),
-    ...compareOrder(last.contributes, next.contributes),
+    ...compareOrder(
+      'contributes',
+      Object.keys(last.contributes),
+      Object.keys(next.contributes),
+    ),
     // Whoever has the plugin has to get these with it.
     ...next.uses
       .filter((name) => !last.uses.includes(name))

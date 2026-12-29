@@ -46,7 +46,7 @@ What counts as each of them:
 
 - **Major:** a query, action, component, placeholder, setting, option of a setting or contribution is gone, or a query, action or component became `internal`. One takes less than before, needs something new, or gives something else or possibly nothing. The `type` of the plugin is another one.
 - **Minor:** there is a new one of these, or a new plugin in `uses`. One takes more than before, or gives something else that still fits its old schema, such as an object with more fields.
-- **Patch:** a label, the `name`, the `author`, the `about`, the `icons` or the `onboarding` changed. A contribution has the same key and another value or `needs`, or they are in another order. A plugin is no longer in `uses`.
+- **Patch:** a label, the `name`, the `author`, the `about`, the `icons` or the `onboarding` changed. A contribution has the same key and another value or `needs`. The contributions, the options of a setting or the fields of a schema are in another order. A plugin is no longer in `uses`.
 
 Something `internal` does not count, because no other plugin can use it. An application can still use it, so say so with `atLeast` when you change one that yours does. A change of `edits` does not count either.
 

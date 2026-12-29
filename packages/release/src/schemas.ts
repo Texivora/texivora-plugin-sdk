@@ -59,6 +59,20 @@ function withoutAnnotations(schema: JsonSchema) {
   ) as JsonSchema;
 }
 
+/** The fields with a list whose order means nothing. */
+const unordered = new Set(['required', 'enum']);
+
+function withoutOrder(schema: JsonSchema) {
+  return mapFields(schema, (field, value) => [
+    [
+      field,
+      unordered.has(field) && Array.isArray(value)
+        ? value.map((item) => JSON.stringify(item)).sort()
+        : value,
+    ],
+  ]) as JsonSchema;
+}
+
 /** The same, but each object can have other fields too. */
 export function withOtherFields(schema: JsonSchema) {
   return mapFields(schema, (field, value) =>
@@ -88,9 +102,12 @@ function patternsIn(value: unknown, place = ''): string[] {
   });
 }
 
-/** Whether they are the same, apart from what they say to people. */
+/** Whether they are the same, apart from what they say and in which order. */
 export function isSameSchema(one: JsonSchema, other: JsonSchema) {
-  return isEqual(withoutAnnotations(one), withoutAnnotations(other));
+  return isEqual(
+    withoutOrder(withoutAnnotations(one)),
+    withoutOrder(withoutAnnotations(other)),
+  );
 }
 
 /** Whether everything that fits `narrow` also fits `wide`. */
