@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk
 
+## 0.14.0
+
+### Minor Changes
+
+- aa61c46: Infer the type of everything that is checked from its schema:
+  - An optional field of a plugin also takes `undefined`, which the checks already allowed. Describing a plugin with an `undefined` permission no longer throws.
+  - The `permissions`, `queries`, `actions` and `onboarding` of a defined plugin are frozen.
+  - `edits` that name something no plugin has, or that are not `true` or `false`, are refused when they run too.
+
+- e344e5e: Let a plugin have components. `component` declares one with the props it takes, `view` lets a placeholder accept one, and `resolveView` finds what a host has to draw. `defineViews` in `@texivora/plugin-sdk-react` binds the React component of each.
+
 ## 0.13.0
 
 ### Minor Changes

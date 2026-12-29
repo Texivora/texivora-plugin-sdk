@@ -1,6 +1,6 @@
 {
   "name": "@texivora/plugin-sdk-devtools",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "type": "module",
   "license": "MIT",
   "files": [

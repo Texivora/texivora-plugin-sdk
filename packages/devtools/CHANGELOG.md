@@ -1,5 +1,13 @@
 # @texivora/plugin-sdk-devtools
 
+## 0.1.13
+
+### Patch Changes
+
+- Updated dependencies [aa61c46]
+- Updated dependencies [e344e5e]
+  - @texivora/plugin-sdk@0.14.0
+
 ## 0.1.12
 
 ### Patch Changes
