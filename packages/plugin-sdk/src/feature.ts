@@ -1,22 +1,26 @@
 import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
+import { type Component, componentSchema } from './components.js';
 import {
   type Contribution,
   checkContributions,
-  RefusedContribution,
   type UsedPlugins,
   usesSchema,
 } from './contributions.js';
 import type { Condition, Onboarding } from './definition.js';
 import { type PluginEdits, pluginEditsSchema } from './edits.js';
+import { keySchema } from './key.js';
 import { type Offer, offersSchema } from './offers.js';
 import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
+import { RefusedContribution } from './refusal.js';
 import { standardSchema } from './utils.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
-  /** What others can build on: settings and placeholders, by their names. */
+  /** What others can build on, by their names. */
   offers?: Readonly<Record<string, Offer>>;
+  /** Components that only this plugin uses, by their names. */
+  components?: Readonly<Record<string, Component>>;
   /** The plugins it builds on, by names of its own. */
   uses?: UsedPlugins;
   /** What it puts in the placeholders of those plugins. */
@@ -91,6 +95,7 @@ const featureSchema = pluginBaseSchema.extend({
   queries: z.record(z.string(), capability).optional(),
   actions: z.record(z.string(), capability).optional(),
   offers: offersSchema.optional(),
+  components: z.record(keySchema, componentSchema).optional(),
   uses: usesSchema.optional(),
   // Checked with the placeholders it goes in, once the rest is.
   contributes: z.unknown().optional(),
@@ -110,7 +115,15 @@ type CheckedFeature = Omit<z.infer<typeof featureSchema>, 'contributes'> & {
 };
 
 export const featurePluginSchema = featureSchema
-  .superRefine(({ about }, context) => {
+  .superRefine(({ about, components = {}, offers = {} }, context) => {
+    const shared = Object.keys(components).find((name) =>
+      Object.hasOwn(offers, name),
+    );
+
+    if (shared !== undefined) {
+      context.addIssue({ code: 'custom', path: ['components', shared] });
+    }
+
     const index =
       about?.sections?.findIndex(({ type }) => type === 'gallery') ?? -1;
 
@@ -130,7 +143,11 @@ export const featurePluginSchema = featureSchema
     try {
       return {
         ...feature,
-        contributes: checkContributions(contributes, feature.uses),
+        contributes: checkContributions(
+          contributes,
+          // Checked, but its type has `undefined` for what is left out.
+          feature as FeaturePlugin,
+        ),
       };
     } catch (error) {
       if (!(error instanceof RefusedContribution)) {

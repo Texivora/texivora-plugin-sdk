@@ -1,10 +1,9 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import type { Fact } from './about.js';
+import { type Component, componentSchema } from './components.js';
+import { keySchema } from './key.js';
 import { packageFile, standardSchema, text } from './utils.js';
-
-/** Starts with a letter, because an object moves numbers to its front. */
-export const keySchema = z.string().regex(/^[a-z][a-z0-9]{0,39}$/i);
 
 const settingOptionSchema = z.strictObject({
   /** What the setting becomes, such as `dark`. */
@@ -33,37 +32,42 @@ export type Setting<Value extends string = string> = Omit<
   'options'
 > & { options: readonly Readonly<SettingOption & { value: Value }>[] };
 
-/** A named spot that other plugins put things in. */
-export interface Placeholder<
-  Accepts extends StandardSchemaV1<object> = StandardSchemaV1<object>,
-> {
-  kind: 'placeholder';
+const placeholderSchema = z.strictObject({
+  kind: z.literal('placeholder'),
   /** What people read above what is in it, such as `What elements can do`. */
-  label: string;
+  label: text(100),
   /**
    * What can go in it: a schema of an object of plain data. It has to check
    * without waiting, and to give the same result for its own output.
    */
-  accepts: Accepts;
-  /** How the plugin that puts something in it presents that to people. */
-  describe?(value: StandardSchemaV1.InferOutput<Accepts>): Fact;
-}
-
-const placeholderSchema = z.strictObject({
-  kind: z.literal('placeholder'),
-  label: text(100),
   accepts: standardSchema as z.ZodType<StandardSchemaV1<object>>,
+  /** How the plugin that puts something in it presents that to people. */
   describe: z
-    .custom<(value: unknown) => Fact>((value) => typeof value === 'function')
+    .custom<(value: never) => Fact>((value) => typeof value === 'function')
     .optional(),
 });
 
+type AnyPlaceholder = z.infer<typeof placeholderSchema>;
+
+/** A named spot that other plugins put things in. */
+export type Placeholder<
+  Accepts extends StandardSchemaV1<object> = AnyPlaceholder['accepts'],
+> = Omit<AnyPlaceholder, 'accepts' | 'describe'> & {
+  accepts: Accepts;
+  // A method, so that one for a certain value is a placeholder too.
+  describe?(value: StandardSchemaV1.InferOutput<Accepts>): Fact;
+};
+
 /** What a plugin has for others to build on. */
-export type Offer = Setting | Placeholder;
+export type Offer = Setting | Placeholder | Component;
 
 export const offersSchema = z.record(
   keySchema,
-  z.discriminatedUnion('kind', [settingSchema, placeholderSchema]),
+  z.discriminatedUnion('kind', [
+    settingSchema,
+    placeholderSchema,
+    componentSchema,
+  ]),
 );
 
 /** A setting for a plugin to offer. Others choose which of its values to use. */

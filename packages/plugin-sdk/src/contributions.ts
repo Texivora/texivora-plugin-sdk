@@ -1,8 +1,13 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
-import type { FeaturePlugin } from './feature.js';
 import {
-  keySchema,
+  type Component,
+  type ComponentHandle,
+  componentHandle,
+} from './components.js';
+import type { FeaturePlugin } from './feature.js';
+import { keySchema } from './key.js';
+import {
   type Offer,
   offerRefSchema,
   type Placeholder,
@@ -11,6 +16,7 @@ import {
   settingChangeSchema,
 } from './offers.js';
 import type { PluginMethods } from './plugin.js';
+import { refuse } from './refusal.js';
 import { isRecord, issuePath } from './utils.js';
 
 const contributionSchema = z.strictObject({
@@ -58,13 +64,24 @@ type Handle<O> =
     ? PlaceholderHandle<Accepts>
     : O extends Setting<infer Value>
       ? SettingHandle<Value>
-      : never;
+      : O extends Component<infer Props>
+        ? ComponentHandle<Props>
+        : never;
 
 /** What `contributes` is given: everything that the used plugins offer. */
 export type Handles<Uses> = {
   readonly [Name in keyof Uses]: Uses[Name] extends { offers: infer Offers }
     ? { readonly [Key in keyof Offers]: Handle<Offers[Key]> }
     : Record<never, never>;
+};
+
+/** The plugin's own components, those it offers included. */
+export type OwnHandles<Offers, Components> = {
+  readonly [Key in keyof Components]: Handle<Components[Key]>;
+} & {
+  readonly [Key in keyof Offers as Offers[Key] extends Component
+    ? Key
+    : never]: Handle<Offers[Key]>;
 };
 
 // Shared by every copy of the SDK, as plugins can be on different versions.
@@ -83,7 +100,8 @@ export function markDefined(plugin: object, identity: unknown = {}) {
   Object.defineProperty(plugin, definedMark, { value: identity });
 }
 
-function isSame(one: object | undefined, other: object) {
+/** Whether they are one plugin, also when either was edited since. */
+export function isSamePlugin(one: object | undefined, other: object) {
   const identity = identityOf(one);
 
   return identity !== undefined && identity === identityOf(other);
@@ -107,20 +125,10 @@ export const usesSchema = z
     return new Set(plugins).size === plugins.length;
   });
 
-type Path = PropertyKey[];
-
-/** Leaves `contributes` from any depth. The plugin's schema reports it. */
-export class RefusedContribution extends Error {
-  readonly path: Path;
-
-  constructor(path: Path) {
-    super('Refused contribution');
-    this.path = path;
-  }
-}
-
-function refuse(...path: Path): never {
-  throw new RefusedContribution(path);
+/** What a plugin has itself that `contributes` can use. */
+interface OwnFields {
+  offers?: Readonly<Record<string, Offer>> | undefined;
+  components?: Readonly<Record<string, Component>> | undefined;
 }
 
 function handleOf(offer: Offer, to: Contribution['to']) {
@@ -132,6 +140,10 @@ function handleOf(offer: Offer, to: Contribution['to']) {
         value,
       }),
     };
+  }
+
+  if (offer.kind === 'component') {
+    return componentHandle(offer, { uses: to.uses, name: to.offer });
   }
 
   return {
@@ -195,6 +207,16 @@ function handlesOf(uses: UsedPlugins) {
   );
 }
 
+function ownHandlesOf({ offers, components }: OwnFields) {
+  return Object.fromEntries(
+    Object.entries({ ...offers, ...components }).flatMap(([name, offer]) =>
+      offer.kind === 'component'
+        ? [[name, componentHandle(offer, { name })]]
+        : [],
+    ),
+  );
+}
+
 function offerOf(uses: UsedPlugins, ref: Contribution['to']) {
   const offers = Object.hasOwn(uses, ref.uses) && uses[ref.uses]?.offers;
 
@@ -210,13 +232,13 @@ function offerOf(uses: UsedPlugins, ref: Contribution['to']) {
  */
 export function checkContributions(
   contributes: unknown,
-  uses: UsedPlugins = {},
+  { uses = {}, ...own }: OwnFields & { uses?: UsedPlugins | undefined },
 ): readonly Contribution[] {
   const listed = z
     .array(contributionSchema)
     .safeParse(
       typeof contributes === 'function'
-        ? contributes(handlesOf(uses))
+        ? contributes(handlesOf(uses), ownHandlesOf(own))
         : contributes,
     );
 
@@ -286,7 +308,8 @@ export function contributionsTo<
 >(plugin: FeaturePlugin, owner: Owner, name: Name) {
   return (plugin.contributes ?? [])
     .filter(
-      ({ to }) => to.offer === name && isSame(plugin.uses?.[to.uses], owner),
+      ({ to }) =>
+        to.offer === name && isSamePlugin(plugin.uses?.[to.uses], owner),
     )
     .map(({ key, value }) => ({
       key,
@@ -309,7 +332,7 @@ export function changesSetting<Owner extends FeaturePlugin>(
 
   return (
     offer === name &&
-    isSame(plugin.uses?.[uses], owner) &&
+    isSamePlugin(plugin.uses?.[uses], owner) &&
     changed?.kind === 'setting' &&
     options.every(({ value }) =>
       changed.options.some((option) => option.value === value),

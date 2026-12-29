@@ -379,13 +379,14 @@ Boundary failures use concrete classes such as `InvalidInputError` and `Permissi
 
 ### Build on other plugins
 
-A `feature` can build on others through three optional fields:
+A `feature` can build on others through these optional fields:
 
-| Field         | What it says                                            |
-| ------------- | ------------------------------------------------------- |
-| `offers`      | What others can build on: settings and placeholders     |
-| `uses`        | The defined features it builds on, by names of your own |
-| `contributes` | What it puts in the placeholders of the plugins it uses |
+| Field         | What it says                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `offers`      | What others can build on: settings, placeholders and [components](#draw-something-in-a-placeholder) |
+| `components`  | Components that only the plugin itself uses                                                         |
+| `uses`        | The defined features it builds on, by names of your own                                             |
+| `contributes` | What it puts in the placeholders of the plugins it uses                                             |
 
 The first plugins use nothing and only offer. A **setting** is a value that the plugin owns and others can change. A **placeholder** is a spot that others put things in, with a schema of what it accepts:
 
@@ -452,13 +453,83 @@ const themeToggle = definePlugin({
 
 TypeScript checks the fields that a placeholder takes and the values that a setting has. `definePlugin` calls `contributes` once and checks everything again, so a defined plugin has a frozen list of contributions there instead of the function.
 
-- Names in `offers` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
+- Names in `offers`, `components` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
 - A `setting` has a `label` of 1 to 40 characters and at least one option. A `value` has 1 to 40 letters, digits and hyphens, not starting with a hyphen, and is unique in its setting. An option's `label` has 1 to 40 characters.
 - A `placeholder` has a `label` of 1 to 100 characters and `accepts`, a Standard Schema v1 validator of an object that answers without a promise. It returns plain data, which is frozen. That is checked again when the plugin is edited, so checking its own output must change nothing: trimming a text is fine, and adding one to a number is not. It has no field named `key`, because `add` takes that for itself.
 - `describe`, optional, is how a contribution shows on the page of the plugin that made it: a fact under the placeholder's `label`. Without it, nothing shows there.
 - `cycle` takes at least one value of the setting, each once. Pressing or choosing goes through them in the order you write them. Each can have an `icon`, the import specifier of an SVG file, which follows the same path rules as [`icons.file`](#assets).
 
 `uses` takes the defined plugin itself, so it has to be defined first, and two plugins cannot use each other. If both need something of the other, move that into a third one that both use. JSON keeps neither the used plugins nor the schema of a placeholder, so `loadPlugin` refuses a JSON copy of a plugin that `uses` others or offers a placeholder. Keep such a plugin as code.
+
+#### Draw something in a placeholder
+
+A **component** is something that a plugin can draw. The definition says which props it takes and nothing about how it looks, so a server can read it without loading any UI code. In `offers` other plugins can use it. In `components` only its own plugin can.
+
+```ts
+import {
+  component,
+  definePlugin,
+  placeholder,
+  view,
+} from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const person = z.strictObject({ id: z.string(), name: z.string() });
+
+export const card = definePlugin({
+  type: 'feature',
+  name: 'Card',
+  offers: { card: component({ props: { label: z.string() } }) },
+});
+
+const workspace = definePlugin({
+  type: 'feature',
+  name: 'Workspace',
+  offers: {
+    settings: placeholder({
+      label: 'Settings',
+      accepts: z.strictObject({ view: view() }),
+    }),
+    personAccess: placeholder({
+      label: 'What a person can do',
+      accepts: z.strictObject({ view: view({ person }) }),
+    }),
+  },
+});
+
+const roles = definePlugin({
+  type: 'feature',
+  name: 'Roles',
+  uses: { card, workspace },
+  components: {
+    screen: component(),
+    choice: component({ props: { person } }),
+  },
+  contributes: ({ card, workspace }, own) => [
+    workspace.settings.add({ key: 'roles', view: own.screen() }),
+    workspace.settings.add({ key: 'help', view: card.card({ label: 'Help' }) }),
+    workspace.personAccess.add({ key: 'role', view: own.choice }),
+  ],
+});
+```
+
+`view` is the schema of a component to draw, for a placeholder to accept. The second argument of `contributes` has the plugin's own components, those it offers included. There are two ways to use a component:
+
+| Written as                | Who gives the props                           |
+| ------------------------- | --------------------------------------------- |
+| `card.card({ label: … })` | The plugin that contributes it                |
+| `own.choice`, not called  | The placeholder, when the host draws the view |
+
+- `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
+- `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
+- The name of a prop follows the rule for names above, and is not `key` or `ref`, which React keeps to itself.
+- `component()` is one without props.
+- A component that is called refuses a prop that it does not have. `definePlugin` checks those props, and throws an `InvalidPluginError`.
+- The schemas in `view({ person })` are only for TypeScript. The host gives the values, and the schemas of the component check them.
+- A name is in `offers` or in `components`, and never in both.
+- A view can be stored as JSON. The definition of a component with props cannot, because of its schemas, so keep that plugin as code.
+
+To draw a component, see [`defineViews`](../react/README.md#draw-the-components-of-a-plugin) in `@texivora/plugin-sdk-react`.
 
 #### In a host
 
@@ -503,7 +574,23 @@ A defined plugin keeps each contribution as `{ to, key, value }`. This is the on
 
 `contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells whether a change is of one setting, to values that the setting has. `settingChangeSchema` checks only the form of a change, so ask `changesSetting` before you apply one. Both functions compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A plugin that was changed with `withEdits` or `edit` is still the same one, but one that is defined or loaded again is not. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
 
-The types are `Offer`, `Setting`, `Placeholder`, `Contribution`, `SettingChange`, `OfferRef`, `UsedPlugins` and `Handles`.
+A view is data too. `own.choice` is kept as `{ "type": "component", "component": { "name": "choice" } }`, and one that was called also has its `props`. One of another plugin has the name in `uses` as well: `{ "uses": "card", "name": "card" }`. `resolveView` finds the plugin it belongs to and checks its props:
+
+```ts
+import { contributionsTo, resolveView } from '@texivora/plugin-sdk';
+
+for (const { value } of contributionsTo(roles, workspace, 'personAccess')) {
+  const { owner, name, props } = resolveView(roles, value.view, {
+    person: { id: '1', name: 'Robin' },
+  });
+
+  console.log(owner.name, name, props);
+}
+```
+
+Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component or a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
+
+The types are `Offer`, `Setting`, `Placeholder`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
 
 ## Custom errors
 
@@ -511,7 +598,7 @@ SDK-owned error definition/context schemas use Zod. Plugin capability schemas st
 
 Core uses `@jfdevelops/create-error` to define its shared blueprint. Each failure is a named class extending the configured factory directly, such as `InvalidInputError`, `InvalidOrderError` or `SetupFailedError`. Code and category are class-level definition metadata. Catch a concrete class for a specific failure, or catch `SdkError` to recognize any SDK failure.
 
-Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'icons.license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
+Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError`, `InvalidViewError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'icons.license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
 
 ## Onboarding proof
 
