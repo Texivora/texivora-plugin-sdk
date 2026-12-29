@@ -24,8 +24,10 @@ const tableSchema = z.strictObject({
 type AnyTable = z.infer<typeof tableSchema>;
 
 /** Rows that a plugin keeps. Where and how they are stored is up to the host. */
-export type Table<Columns extends AnyTable['columns'] = AnyTable['columns']> =
-  Omit<AnyTable, 'columns'> & { columns: Columns };
+export type Table<Columns extends AnyTable['columns'] = AnyTable['columns']> = {
+  belongsTo: AnyTable['belongsTo'];
+  columns: Columns;
+};
 
 export const tablesSchema = z.record(keySchema, tableSchema).readonly();
 

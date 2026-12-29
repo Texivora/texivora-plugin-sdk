@@ -12,3 +12,4 @@ A plugin can keep data in tables of its own, and let one of its queries answer s
 - A handler gets a context of its own that is frozen, as a `QueryContext` or an `ActionContext`, and not the object that `authorize` got. Use `executionId` to connect the two. Code that calls a handler directly has to give it `tables` too.
 - `ExecutionHost` is a type and no longer an interface, so extend it in a type of your own.
 - `Handles` and `OwnHandles` have a `CapabilityHandle` for each query and action, which knows what it takes and gives. `CapabilityRef` is still what is stored.
+- The package can also be loaded with `require`, as tools such as Drizzle Kit do.
