@@ -4,9 +4,9 @@
 
 `definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and say [what can change](#edit-a-plugin) about it. The type is a general category, which decides the other fields:
 
-| `type`    | What it adds                                         | Fields                                                                            |
-| --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `assets`  | Content for the builder. It is data and runs no code | `icons`                                                                           |
+| `type`    | What it adds                                         | Fields                                                                                              |
+| --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `assets`  | Content for the builder. It is data and runs no code | `icons`                                                                                             |
 | `feature` | Something an application can do                      | `queries`, `actions`, `components`, `placeholders`, `settings`, `uses`, `contributes`, `onboarding` |
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
@@ -492,13 +492,13 @@ The host has to keep both to rows of this plugin and of the scope: of its applic
 
 A `feature` can build on others through these optional fields:
 
-| Field          | What it says                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------- |
-| `settings`     | Values that the plugin owns and others can change                                         |
-| `placeholders` | Spots that others put things in                                                           |
-| `components`   | [What it can draw](#draw-something-in-a-placeholder), for itself and for others           |
-| `uses`         | The defined features it builds on, by names of your own                                   |
-| `contributes`  | What it puts in the placeholders of the plugins it uses                                   |
+| Field          | What it says                                                                    |
+| -------------- | ------------------------------------------------------------------------------- |
+| `settings`     | Values that the plugin owns and others can change                               |
+| `placeholders` | Spots that others put things in                                                 |
+| `components`   | [What it can draw](#draw-something-in-a-placeholder), for itself and for others |
+| `uses`         | The defined features it builds on, by names of your own                         |
+| `contributes`  | What it puts in the placeholders of the plugins it uses                         |
 
 Others can also use its [queries and actions](#say-what-a-contribution-is-for). `internal: true` keeps a query, an action or a component to its own plugin.
 
