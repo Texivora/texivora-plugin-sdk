@@ -37,6 +37,7 @@ import {
   featurePluginSchema,
 } from './feature.js';
 import { partsOf } from './find.js';
+import { pluginBaseSchema } from './plugin-base.js';
 import { addErrors, type ErrorMethods } from './plugin-errors.js';
 import type { Placeholder, Setting } from './settings-and-placeholders.js';
 import { freezeDeep, isRecord, issueProperty, type Strict } from './utils.js';
@@ -265,13 +266,16 @@ export function parsePlugin(plugin: unknown): Plugin {
 
   if (!result.success) {
     const [issue] = result.error.issues;
-    const { name } = isRecord(plugin) ? plugin : {};
+    const name = pluginBaseSchema.shape.name.safeParse(
+      isRecord(plugin) ? plugin['name'] : undefined,
+    );
     const cause = issue?.code === 'custom' && issue.params?.['cause'];
 
     throw new InvalidPluginError(
       {
         property: issueProperty(issue),
-        ...(typeof name === 'string' && { plugin: name }),
+        // A value that was refused stays out of the message.
+        ...(name.success && { plugin: name.data }),
       },
       cause ? { cause } : undefined,
     );

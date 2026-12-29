@@ -17,9 +17,9 @@ if (notes.isError(error)) {
 throw new notes.errors.create('A title can have 500 characters.');
 ```
 
-- A server throws these from `execute`, with the original error as the `cause`. JSON leaves the `cause` out, and `createClient` makes the same error of that JSON again.
-- `isPluginError` tells whether something is an error of any plugin, and `pluginErrorFrom` makes one for a host.
+- A server throws these from `execute`, with what caused it as the `cause`, if there is something. JSON leaves the `cause` out, and `createClient` makes the same error of that JSON again.
+- `isPluginError` tells whether something is an error of any plugin, and `pluginErrorFrom` makes one for a host that calls plugins in another way.
 - The devtools show the error and the step that failed.
 - The message of an `InvalidPluginError` also names the plugin.
 
-**Breaking:** `InvalidInputError`, `InvalidOutputError` and `ExecutionFailedError` are gone. The new errors have the same `code` as these had. `execute` also throws them instead of `PermissionDeniedError`, `resolveView` instead of an `InvalidViewError` for wrong props, and a client instead of what its transport threw. A plugin's error is not an `SdkError`.
+**Breaking:** `InvalidInputError`, `InvalidOutputError` and `ExecutionFailedError` are gone. The new errors have the same `code` as these had. `execute` also throws them instead of `PermissionDeniedError`, `resolveView` instead of an `InvalidViewError` for wrong props, and a client instead of what its transport threw. A plugin's error is not an `SdkError`. The `observer` of a `PluginHost` gets these errors instead of what was thrown, and the devtools name them, as in `NotesCreateError (input)`.

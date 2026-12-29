@@ -220,7 +220,10 @@ async function run({ plugin, kind, name, input }: PluginCall) {
   });
 
   if (!response.ok) {
-    throw new Error('The plugin could not be reached.');
+    // The error of the plugin as JSON, unless something else failed.
+    throw await response
+      .json()
+      .catch(() => new Error('The plugin could not be reached.'));
   }
 
   // An action without an `output` gives nothing.
@@ -242,7 +245,7 @@ export function App() {
 }
 ```
 
-The endpoint is yours. It finds the plugin's server, and answers with what the `execute` of [`defineServer`](../plugin-sdk/README.md#features) gives as JSON, or with an empty `204` when that is nothing. It has to decide who can do what, because a browser can send anything.
+The endpoint is yours. It finds the plugin's server, and answers with what the `execute` of [`defineServer`](../plugin-sdk/README.md#features) gives as JSON, or with an empty `204` when that is nothing. When it fails, [send the error](../plugin-sdk/README.md#send-an-error-to-a-browser), so the view gets the same one. It has to decide who can do what, because a browser can send anything.
 
 `run` gets the `plugin` that has the query or action, its `kind`, `name` and `input`, and the `caller`: the plugin whose view asks, or `undefined` when the application does.
 
@@ -252,7 +255,7 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 
 `useContributions` returns what the plugins put in a placeholder, in the order of `plugins`. Each one has an `id` for React's `key`, the `plugin` that contributed it, and the `key`, `value` and `needs` that it gave. It does not leave anything out, so check `needs` yourself.
 
-`PluginView` draws one view, and an error while it is drawn stays inside. The `observer` gets it as [the error](../plugin-sdk/README.md#errors-of-a-plugin) of that component.
+`PluginView` draws one view, and an error while it is drawn stays inside. The `observer` gets it as [the error](../plugin-sdk/README.md#errors-of-a-plugin) of that component, or as it is when the plugin has no such component.
 
 | Prop      | What it is                                                                                                                                          |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

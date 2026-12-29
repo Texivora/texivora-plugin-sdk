@@ -101,7 +101,7 @@ function merge(before: unknown, change: unknown): unknown {
 }
 
 /** The names with changes made to them, as briefly as they were written. */
-function mergeAuthor({ author }: Plugin, changes: unknown) {
+function mergeAuthor({ name, author }: Plugin, changes: unknown) {
   const before = namesOf(author);
   const merged = merge(before, changes);
   const after = isRecord(merged) ? merged : {};
@@ -110,7 +110,10 @@ function mergeAuthor({ author }: Plugin, changes: unknown) {
   const lost = Object.keys(before).find((part) => !Object.hasOwn(after, part));
 
   if (lost !== undefined) {
-    throw new InvalidPluginError({ property: `author.${lost}` });
+    throw new InvalidPluginError({
+      property: `author.${lost}`,
+      plugin: name,
+    });
   }
 
   return typeof author !== 'object' &&
@@ -125,7 +128,7 @@ function mergeAuthor({ author }: Plugin, changes: unknown) {
  */
 export function applyChanges(plugin: Plugin, changes: unknown) {
   if (!isRecord(changes)) {
-    throw new InvalidPluginError({ property: '' });
+    throw new InvalidPluginError({ property: '', plugin: plugin.name });
   }
 
   const { author } = changes;

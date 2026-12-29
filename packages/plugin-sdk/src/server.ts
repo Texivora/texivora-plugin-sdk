@@ -16,7 +16,7 @@ import { PermissionDeniedError } from './errors/permission-denied.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { FeaturePlugin } from './feature.js';
 import { type Plugin, parsePlugin } from './plugin.js';
-import { isPluginError, partError } from './plugin-errors.js';
+import { isErrorOf, partError } from './plugin-errors.js';
 import { type PluginStorage, storageFor } from './storage.js';
 import {
   type Commit,
@@ -131,7 +131,7 @@ function failureOf(plugin: FeaturePlugin, name: string, cause: unknown) {
     return partError(plugin, name, { step: 'permission' }, { cause });
   }
 
-  if (!isPluginError(cause) || cause.plugin !== plugin.name) {
+  if (!isErrorOf(plugin, cause)) {
     return partError(plugin, name, { step: 'running' }, { cause });
   }
 
@@ -160,7 +160,10 @@ export function defineServer<
   const checked = parsePlugin(plugin);
 
   if (checked.type !== 'feature') {
-    throw new InvalidPluginError({ property: 'type' });
+    throw new InvalidPluginError({
+      property: 'type',
+      plugin: checked.name,
+    });
   }
 
   const tables = tablesSchema.safeParse(handlers.tables ?? {});
@@ -168,6 +171,7 @@ export function defineServer<
   if (!tables.success) {
     throw new InvalidPluginError({
       property: `tables.${issueProperty(tables.error.issues[0])}`,
+      plugin: checked.name,
     });
   }
 

@@ -21,7 +21,7 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
-A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` throws comes through as it is. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
+A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` throws comes through as it is. It also names the plugin, unless its `name` is what is wrong. When no single field is wrong, as in an `assets` plugin without assets, the message only says which plugin it is, such as `Invalid plugin of Shapes`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
 `definePlugin` returns the plugin with these methods. TypeScript offers the last two after `withEdits`:
 
@@ -483,7 +483,7 @@ const tasksServer = defineServer(tasks, {
 
 `defineServer` throws an `InvalidPluginError` for a table that is not described well. Outside of the call, add `satisfies Table` to one table, or `satisfies PluginTables` to an object of them. TypeScript then checks them there and knows their exact types.
 
-A host needs `storage` to run a plugin with tables. It is a function that gets the tables, the `kind` and `name` of the query or action, and the context, once the call is authorized. Without it, every call fails while `running`. It returns two functions:
+A host needs `storage` to run a plugin with tables. It is a function that gets the tables, the `kind` and `name` of the query or action, and the context, once the call is authorized. Without it, every call that is allowed and has the right input fails while `running`. It returns two functions:
 
 - `find` gets `table`, `where`, `orderBy`, `limit` and `after`, and returns the rows. In `where`, each column has a list of the values that count. The order is by the column in `orderBy` and then by `id`, both in the same direction, and `after` follows it.
 - `commit` gets a list of changes, each with a `type` of `insert`, `update` or `delete`, and returns a list of rows for each. It makes them in one write or none. It throws a `PermissionDeniedError`, or any error with the code `permission_denied`, when the actor may no longer use the action or an `update` finds no row.
@@ -823,7 +823,7 @@ Each error has a `name` such as `NotesCreateError`, the name of the `plugin`, th
 | ------------ | -------------------------------------------------------------- | ------------------- |
 | `input`      | A query or an action was given something else than its `input` | `invalid_input`     |
 | `permission` | The person may not use it, or the host could not tell          | `permission_denied` |
-| `running`    | The function for it threw something                            | `execution_failed`  |
+| `running`    | The function for it threw something, or its storage failed     | `execution_failed`  |
 | `output`     | It gave something else than its `output`                       | `invalid_output`    |
 | `connection` | The client got no answer, or one that is not an error of it    | `no_answer`         |
 | `props`      | A component was given something else than its `props`          | `invalid_props`     |
@@ -856,7 +856,7 @@ It is in `reason`, and at the end of the message. Write it for the person who us
 
 ### Send an error to a browser
 
-The original error is the `cause`, for the logs of a server. JSON leaves it out, but keeps the rest. When the transport of a client throws that JSON, or the error itself, the client throws the same error again, with its class:
+The `cause` is what caused it, if there is something, for the logs of a server. For a value that a schema refused, that is the list of what was wrong. JSON leaves the `cause` out, and has the message and the fields above. When the transport of a client throws that JSON, or the error itself, the client throws the same error again, with its class:
 
 ```ts
 import { isPluginError } from '@texivora/plugin-sdk';
@@ -872,7 +872,9 @@ function responseFor(error: unknown) {
 }
 ```
 
-If the transport throws anything else, the client throws an error with the step `connection` and that as its `cause`. `pluginErrorFrom(plugin, name, error)` does the same for a host that calls plugins in another way.
+If the transport throws an [error of the SDK](#errors-of-the-sdk), such as an `UnknownCapabilityError`, the client throws the same one. For anything else it throws an error with the step `connection` and that as its `cause`.
+
+A host that calls plugins in another way can use `pluginErrorFrom(plugin, name, error)`. It returns the error of that part, and wraps everything that is not one, also an error of the SDK. The step is then `connection`, or `drawing` for a component. It throws an `UnknownCapabilityError` when the plugin has no such part.
 
 The types are `PluginError`, `PluginErrors`, `PartErrorClass`, `PluginErrorStep`, `PluginErrorData` and `ErrorMethods`.
 
@@ -880,7 +882,7 @@ The types are `PluginError`, `PluginErrors`, `PartErrorClass`, `PluginErrorStep`
 
 Everything else that the SDK refuses has a class of its own, such as `InvalidPluginError`, `InvalidOrderError` or `SetupFailedError`. Catch one of these for a specific failure, or `SdkError` for any of them. The errors of a plugin are not an `SdkError`.
 
-Each has a fixed `code`, and a `family` of `capability`, `definition` or `onboarding`. JSON has only the name, code and message, and never a `cause`. `InvalidPluginError`, `InvalidViewError` and `LockedFieldError` name the field, as in `new LockedFieldError({ property: 'icons.license' })`, and `InvalidPluginError` also the plugin. They never include the value of a field.
+Each has a fixed `code`, and a `family` of `capability`, `definition` or `onboarding`. JSON has only the name, code and message, and never a `cause`. `InvalidPluginError`, `InvalidViewError` and `LockedFieldError` name the field, as in `new LockedFieldError({ property: 'icons.license' })`, and `InvalidPluginError` also the plugin, if it has a valid name. They never include the value of a field.
 
 ## Onboarding proof
 

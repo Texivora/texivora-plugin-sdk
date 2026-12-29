@@ -213,6 +213,14 @@ export function partError(
   return new PartError(failure, options);
 }
 
+/** Whether it is an error of this plugin, and not only of one with its name. */
+export function isErrorOf(
+  plugin: FeaturePlugin,
+  error: unknown,
+): error is PluginError {
+  return errorsOf(plugin).family.is(error);
+}
+
 /** Whether a part of any plugin failed. Another copy of the SDK can say so. */
 export function isPluginError(error: unknown): error is PluginError {
   return error instanceof Error && dataSchema.safeParse(error).success;
@@ -227,10 +235,19 @@ export function pluginErrorFrom(
   part: string,
   cause: unknown,
 ): PluginError {
+  if (isErrorOf(plugin, cause) && cause.part === part) {
+    return cause;
+  }
+
   const { data } = dataSchema.safeParse(cause);
 
   if (data && data.plugin === plugin.name && data.part === part) {
-    return isPluginError(cause) ? cause : partError(plugin, part, data);
+    return partError(
+      plugin,
+      part,
+      data,
+      cause instanceof Error ? { cause } : undefined,
+    );
   }
 
   const isDrawn = partsOf(plugin).get(part)?.kind === 'component';

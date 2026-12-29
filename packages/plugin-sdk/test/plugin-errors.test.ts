@@ -8,6 +8,7 @@ import {
   isPluginError,
   PermissionDeniedError,
   type PluginError,
+  pluginErrorFrom,
 } from '../src/index.js';
 
 const notes = definePlugin({
@@ -157,6 +158,9 @@ it('knows the errors of its own plugin', () => {
   expect(notes.isError(error)).toBe(true);
   // It has the same names, and is another plugin.
   expect(drafts.isError(error)).toBe(false);
+  expect(pluginErrorFrom(drafts, 'create', error)).toBeInstanceOf(
+    drafts.errors.create,
+  );
   expect(notes.isError(new Error('Too long.'))).toBe(false);
   expect(notes.isError(undefined)).toBe(false);
 });
@@ -168,6 +172,17 @@ it('says when there was no answer', async () => {
 
   expect(isPluginError(error)).toBe(true);
   expect(error).toMatchObject({ part: 'list', step: 'connection', cause });
+});
+
+it('never says a name that it refused', () => {
+  const name = 'secret'.repeat(20);
+
+  try {
+    definePlugin({ type: 'feature', name });
+    expect.unreachable();
+  } catch (error) {
+    expect(error).toMatchObject({ message: 'Invalid plugin property: name' });
+  }
 });
 
 it('says which placeholder refused what', () => {
