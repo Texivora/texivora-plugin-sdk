@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   Capability,
   CapabilityMap,
@@ -22,11 +23,14 @@ export interface ExecutionContext {
   };
 }
 
-export interface CapabilityRequest {
-  kind: 'query' | 'action';
-  name: string;
-  input?: unknown;
-}
+/** It can have other fields, which are ignored. */
+const requestSchema = z.object({
+  kind: z.enum(['query', 'action']),
+  name: z.string(),
+  input: z.unknown().optional(),
+});
+
+export type CapabilityRequest = z.infer<typeof requestSchema>;
 
 export interface ExecutionHost {
   /** Trusted server context, never copied from a request payload. */
@@ -34,7 +38,7 @@ export interface ExecutionHost {
   /** Must check current installation, scope, actor access and permission on every call. */
   authorize(
     capability: {
-      kind: 'query' | 'action';
+      kind: CapabilityRequest['kind'];
       name: string;
       permission: Capability['permission'];
     },
@@ -56,19 +60,6 @@ export type ServerHandlers<P extends Plugin<'feature'>> = {
   queries: Handlers<CapabilityMap<P, 'queries'>>;
   actions: Handlers<CapabilityMap<P, 'actions'>>;
 };
-
-function isRequest(value: unknown): value is CapabilityRequest {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-
-  return (
-    'kind' in value &&
-    (value.kind === 'query' || value.kind === 'action') &&
-    'name' in value &&
-    typeof value.name === 'string'
-  );
-}
 
 /** Binds handlers to the contract without exposing a transport or choosing a database. */
 export function defineServer<const P extends Plugin<'feature'>>(
@@ -122,11 +113,14 @@ export function defineServer<const P extends Plugin<'feature'>>(
   }
 
   return {
-    async execute(request: unknown, host: ExecutionHost): Promise<unknown> {
-      if (!isRequest(request)) {
+    async execute(received: unknown, host: ExecutionHost): Promise<unknown> {
+      const parsed = requestSchema.safeParse(received);
+
+      if (!parsed.success) {
         throw new InvalidRequestError();
       }
 
+      const request = parsed.data;
       const kind = request.kind === 'query' ? 'queries' : 'actions';
       const capabilities = declarations[kind];
 

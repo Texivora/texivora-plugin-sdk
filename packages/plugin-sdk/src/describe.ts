@@ -7,10 +7,10 @@ import type {
   GallerySection,
   TextSection,
 } from './about.js';
-import type { IconAssets } from './assets.js';
 import { authorLabel, namesOf } from './author.js';
-import type { Permission, PermissionDefinition } from './capability.js';
+import type { CapabilityContract, Permission } from './capability.js';
 import type { FeaturePlugin } from './feature.js';
+import type { IconAssets } from './icons.js';
 import type { Placeholder } from './offers.js';
 import type { Plugin, PluginType } from './plugin.js';
 
@@ -127,13 +127,18 @@ function iconSections(
 }
 
 function permissionSections(
-  permissions: Readonly<Partial<Record<Permission, PermissionDefinition>>>,
+  permissions: NonNullable<CapabilityContract['permissions']>,
 ): DescribedSection[] {
-  const items = Object.entries(permissions).map(
-    ([permission, { description }]): Fact => ({
-      label: permissionLabels[permission as Permission],
-      value: description,
-    }),
+  const items = Object.entries(permissions).flatMap(
+    ([permission, definition]): Fact[] =>
+      definition
+        ? [
+            {
+              label: permissionLabels[permission as Permission],
+              value: definition.description,
+            },
+          ]
+        : [],
   );
 
   return items.length > 0

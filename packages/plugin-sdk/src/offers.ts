@@ -54,8 +54,10 @@ export type Placeholder<
   Accepts extends StandardSchemaV1<object> = AnyPlaceholder['accepts'],
 > = Omit<AnyPlaceholder, 'accepts' | 'describe'> & {
   accepts: Accepts;
-  // A method, so that one for a certain value is a placeholder too.
-  describe?(value: StandardSchemaV1.InferOutput<Accepts>): Fact;
+  // Read from a method, so that one for a certain value is a placeholder too.
+  describe?:
+    | { of(value: StandardSchemaV1.InferOutput<Accepts>): Fact }['of']
+    | undefined;
 };
 
 /** What a plugin has for others to build on. */

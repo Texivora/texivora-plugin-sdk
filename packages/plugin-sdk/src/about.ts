@@ -1,77 +1,6 @@
 import { z } from 'zod';
 import { httpsUrl, packageFile, text } from './utils.js';
 
-interface SectionBase {
-  title?: string;
-}
-
-/** A paragraph. */
-export interface TextSection extends SectionBase {
-  type: 'text';
-  text: string;
-}
-
-export interface GalleryItem {
-  /** The name of one of the plugin's own icons. */
-  icon: string;
-  /** What to call it, when that is not the icon's name. */
-  label?: string;
-}
-
-/** Some of the icons a plugin brings. */
-export interface GallerySection extends SectionBase {
-  type: 'gallery';
-  items: readonly GalleryItem[];
-}
-
-export interface Fact {
-  label: string;
-  value: string;
-  /** Where to read more, as an https address. */
-  url?: string;
-}
-
-/** Short facts, each with a label. */
-export interface FactsSection extends SectionBase {
-  type: 'facts';
-  items: readonly Fact[];
-}
-
-export type AboutSection = TextSection | GallerySection | FactsSection;
-
-/** A place that has more about a plugin, such as its website. */
-export interface AboutSource {
-  /** What people see, such as `GitHub`. */
-  label: string;
-  /** Where it is, as an https address. */
-  url: string;
-  /**
-   * The import specifier of its icon, an SVG, PNG or WebP image. A host shows
-   * it as an image, so nothing in it can run.
-   */
-  icon?: string;
-}
-
-/** What a plugin says about itself: content only, never markup or styles. */
-export interface AboutFields {
-  /**
-   * One sentence on what it is for. Without one, a plugin with counted icons
-   * says how many it has.
-   */
-  description?: string;
-  /** What people look for it as, such as `Icons`. */
-  category?: string;
-  /**
-   * The import specifier of its own icon, an SVG, PNG or WebP image. A host
-   * shows it as an image, so nothing in it can run.
-   */
-  icon?: string;
-  /** Where what it brings comes from, by a name of your own, in order. */
-  sources?: Readonly<Record<string, AboutSource>>;
-  /** What its own page shows, in order. */
-  sections?: readonly AboutSection[];
-}
-
 /** Up to 50 items, each with its own `key`, so that a host can tell them apart. */
 function itemList<Item extends z.ZodType>(
   item: Item,
@@ -84,53 +13,99 @@ function itemList<Item extends z.ZodType>(
     .refine(
       (items) =>
         new Set(items.map((value) => value[key])).size === items.length,
-    );
+    )
+    .readonly();
 }
 
+/** An image that a host shows as one, so nothing in it can run. */
 const imageFile = packageFile(/\.(?:svg|png|webp)$/i);
 
 const sectionBaseSchema = z.strictObject({ title: text(100).optional() });
 
+const textSectionSchema = sectionBaseSchema.extend({
+  type: z.literal('text'),
+  text: text(2000),
+});
+
+/** A paragraph. */
+export type TextSection = z.infer<typeof textSectionSchema>;
+
+const galleryItemSchema = z.strictObject({
+  /** The name of one of the plugin's own icons. */
+  icon: text(100),
+  /** What to call it, when that is not the icon's name. */
+  label: text(100).optional(),
+});
+
+export type GalleryItem = z.infer<typeof galleryItemSchema>;
+
+const gallerySectionSchema = sectionBaseSchema.extend({
+  type: z.literal('gallery'),
+  items: itemList(galleryItemSchema, 'icon'),
+});
+
+/** Some of the icons a plugin brings. */
+export type GallerySection = z.infer<typeof gallerySectionSchema>;
+
+const factSchema = z.strictObject({
+  label: text(100),
+  value: text(500),
+  /** Where to read more, as an https address. */
+  url: httpsUrl().optional(),
+});
+
+export type Fact = z.infer<typeof factSchema>;
+
+const factsSectionSchema = sectionBaseSchema.extend({
+  type: z.literal('facts'),
+  items: itemList(factSchema, 'label'),
+});
+
+/** Short facts, each with a label. */
+export type FactsSection = z.infer<typeof factsSectionSchema>;
+
 const sectionSchema = z.discriminatedUnion('type', [
-  sectionBaseSchema.extend({ type: z.literal('text'), text: text(2000) }),
-  sectionBaseSchema.extend({
-    type: z.literal('gallery'),
-    items: itemList(
-      z.strictObject({ icon: text(100), label: text(100).optional() }),
-      'icon',
-    ),
-  }),
-  sectionBaseSchema.extend({
-    type: z.literal('facts'),
-    items: itemList(
-      z.strictObject({
-        label: text(100),
-        value: text(500),
-        url: httpsUrl().optional(),
-      }),
-      'label',
-    ),
-  }),
+  textSectionSchema,
+  gallerySectionSchema,
+  factsSectionSchema,
 ]);
+
+export type AboutSection = z.infer<typeof sectionSchema>;
 
 /** Starts with a letter, because an object moves numbers to its front. */
 const sourceName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/i);
 
-const sourcesSchema = z
-  .record(
-    sourceName,
-    z.strictObject({
-      label: text(40),
-      url: httpsUrl(),
-      icon: imageFile.optional(),
-    }),
-  )
-  .refine((sources) => Object.keys(sources).length <= 10);
+const sourceSchema = z.strictObject({
+  /** What people see, such as `GitHub`. */
+  label: text(40),
+  /** Where it is, as an https address. */
+  url: httpsUrl(),
+  /** The import specifier of its icon, an SVG, PNG or WebP image. */
+  icon: imageFile.optional(),
+});
+
+/** A place that has more about a plugin, such as its website. */
+export type AboutSource = z.infer<typeof sourceSchema>;
 
 export const aboutSchema = z.strictObject({
+  /**
+   * One sentence on what it is for. Without one, a plugin with counted icons
+   * says how many it has.
+   */
   description: text(300).optional(),
+  /** What people look for it as, such as `Icons`. */
   category: text(40).optional(),
+  /** The import specifier of its own icon, an SVG, PNG or WebP image. */
   icon: imageFile.optional(),
-  sources: sourcesSchema.optional(),
-  sections: z.array(sectionSchema).max(20).optional(),
+  /** Where what it brings comes from, by a name of your own, in order. */
+  sources: z
+    .record(sourceName, sourceSchema)
+    .refine((sources) => Object.keys(sources).length <= 10)
+    .readonly()
+    .optional(),
+  /** What its own page shows, in order. */
+  sections: z.array(sectionSchema).max(20).readonly().optional(),
 });
+
+/** What a plugin says about itself: content only, never markup or styles. */
+export type AboutFields = z.infer<typeof aboutSchema>;

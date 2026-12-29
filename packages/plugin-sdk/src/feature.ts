@@ -1,118 +1,53 @@
 import { z } from 'zod';
-import { type CapabilityContract, permissionSchema } from './capability.js';
-import { type Component, componentSchema } from './components.js';
+import { capabilityContractSchema } from './capability.js';
+import { componentSchema } from './components.js';
 import {
   type Contribution,
   checkContributions,
   type UsedPlugins,
   usesSchema,
 } from './contributions.js';
-import type { Condition, Onboarding } from './definition.js';
-import { type PluginEdits, pluginEditsSchema } from './edits.js';
+import { onboardingSchema } from './definition.js';
+import { pluginEditsSchema } from './edits.js';
 import { keySchema } from './key.js';
 import { type Offer, offersSchema } from './offers.js';
-import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
+import { pluginBaseSchema } from './plugin-base.js';
 import { RefusedContribution } from './refusal.js';
-import { standardSchema } from './utils.js';
+
+const featureFieldsSchema = capabilityContractSchema.extend({
+  /** Components that only this plugin uses, by their names. */
+  components: z.record(keySchema, componentSchema).readonly().optional(),
+  onboarding: onboardingSchema.optional(),
+});
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
-export interface FeatureFields extends CapabilityContract {
+// An interface, because a plugin can use plugins and a type cannot name itself.
+export interface FeatureFields extends z.infer<typeof featureFieldsSchema> {
   /** What others can build on, by their names. */
-  offers?: Readonly<Record<string, Offer>>;
-  /** Components that only this plugin uses, by their names. */
-  components?: Readonly<Record<string, Component>>;
+  offers?: Readonly<Record<string, Offer>> | undefined;
   /** The plugins it builds on, by names of its own. */
-  uses?: UsedPlugins;
+  uses?: UsedPlugins | undefined;
   /** What it puts in the placeholders of those plugins. */
-  contributes?: readonly Contribution[];
-  onboarding?: Onboarding;
+  contributes?: readonly Contribution[] | undefined;
 }
+
+const featureBaseSchema = pluginBaseSchema.extend({
+  type: z.literal('feature'),
+  /** What `withEdits` lets change. Without it, nothing can. */
+  edits: pluginEditsSchema.readonly().optional(),
+});
 
 /** A plugin that can do `Feature`: any, or exactly what it was defined with. */
 export type FeaturePlugin<Feature extends FeatureFields = FeatureFields> =
-  PluginBase & {
-    type: 'feature';
-    /** What `withEdits` lets change. Without it, nothing can. */
-    edits?: PluginEdits;
-  } & Feature;
+  z.infer<typeof featureBaseSchema> & Feature;
 
-const capability = z.strictObject({
-  description: z.string().optional(),
-  permission: permissionSchema,
-  input: standardSchema.optional(),
-  output: standardSchema,
-});
-
-const permission = z.strictObject({ description: z.string() });
-
-const condition: z.ZodType<Condition> = z.lazy(() =>
-  z.union([
-    z.strictObject({ answer: z.string(), equals: z.string() }),
-    z.strictObject({ all: z.array(condition) }),
-    z.strictObject({ any: z.array(condition) }),
-  ]),
-);
-
-/** What options, prompts and steps share. */
-const onboardingItemSchema = z.strictObject({
-  order: z.number().optional(),
-  when: condition.optional(),
-});
-
-const option = onboardingItemSchema.extend({
-  label: z.string(),
-  default: z.boolean().optional(),
-  disabled: z.string().optional(),
-});
-
-const prompt = onboardingItemSchema.extend({
-  label: z.string(),
-  type: z.enum(['text', 'choice', 'resource']),
-  required: z.boolean().optional(),
-  sensitive: z.boolean().optional(),
-  options: z.record(z.string(), option).optional(),
-  source: z
-    .strictObject({
-      name: z.string(),
-      dependsOn: z.array(z.string()).optional(),
-    })
-    .optional(),
-});
-
-const prompts = z.record(z.string(), prompt);
-
-const step = onboardingItemSchema.extend({
-  title: z.string(),
-  prompts,
-});
-
-const featureSchema = pluginBaseSchema.extend({
-  type: z.literal('feature'),
-  edits: pluginEditsSchema.optional(),
-  permissions: z
-    .strictObject({ read: permission.optional(), write: permission.optional() })
-    .optional(),
-  queries: z.record(z.string(), capability).optional(),
-  actions: z.record(z.string(), capability).optional(),
+const featureSchema = featureBaseSchema.extend({
+  ...featureFieldsSchema.shape,
   offers: offersSchema.optional(),
-  components: z.record(keySchema, componentSchema).optional(),
   uses: usesSchema.optional(),
   // Checked with the placeholders it goes in, once the rest is.
   contributes: z.unknown().optional(),
-  onboarding: z
-    .discriminatedUnion('mode', [
-      z.strictObject({ mode: z.literal('form'), prompts }),
-      z.strictObject({
-        mode: z.literal('steps'),
-        steps: z.record(z.string(), step),
-      }),
-    ])
-    .optional(),
 });
-
-type CheckedFeature = Omit<z.infer<typeof featureSchema>, 'contributes'> & {
-  contributes?: readonly Contribution[];
-};
 
 export const featurePluginSchema = featureSchema
   .superRefine(({ about, components = {}, offers = {} }, context) => {
@@ -135,7 +70,7 @@ export const featurePluginSchema = featureSchema
       });
     }
   })
-  .transform(({ contributes, ...feature }, context): CheckedFeature => {
+  .transform(({ contributes, ...feature }, context): FeaturePlugin => {
     if (contributes === undefined) {
       return feature;
     }
@@ -143,11 +78,7 @@ export const featurePluginSchema = featureSchema
     try {
       return {
         ...feature,
-        contributes: checkContributions(
-          contributes,
-          // Checked, but its type has `undefined` for what is left out.
-          feature as FeaturePlugin,
-        ),
+        contributes: checkContributions(contributes, feature),
       };
     } catch (error) {
       if (!(error instanceof RefusedContribution)) {
