@@ -4,6 +4,7 @@ import {
   type CapabilityOf,
   capabilitiesOf,
   capabilityRefSchema,
+  type Declared,
   type HandlerInput,
   type HandlerOutput,
   validateValue,
@@ -49,17 +50,27 @@ export interface ExecutionHost {
   ): boolean | Promise<boolean>;
 }
 
+type Handler<C> = (
+  context: ExecutionContext,
+  input: HandlerInput<C>,
+) => HandlerOutput<C> | Promise<HandlerOutput<C>>;
+
+/** A handler of which the schemas are not known. A method can take less. */
+interface AnyHandler {
+  call(context: ExecutionContext, input: unknown): unknown;
+}
+
+// It goes over the fields themselves, as a union of their names loses the
+// written out ones when any other text is a name too.
 type Handlers<P extends FeaturePlugin, K extends 'queries' | 'actions'> = [
   CapabilityName<P, K>,
 ] extends [never]
   ? Readonly<Record<string, never>>
   : {
-      [Name in CapabilityName<P, K>]: (
-        context: ExecutionContext,
-        input: HandlerInput<CapabilityOf<P, K, Name>>,
-      ) =>
-        | HandlerOutput<CapabilityOf<P, K, Name>>
-        | Promise<HandlerOutput<CapabilityOf<P, K, Name>>>;
+      [Name in keyof Declared<P, K> as Name &
+        CapabilityName<P, K>]: string extends Name
+        ? AnyHandler['call']
+        : Handler<CapabilityOf<P, K, Name & CapabilityName<P, K>>>;
     };
 
 /** A function for each query and action of `P`, offered or its own. */
@@ -67,8 +78,6 @@ export type ServerHandlers<P extends FeaturePlugin> = {
   queries: Handlers<P, 'queries'>;
   actions: Handlers<P, 'actions'>;
 };
-
-type AnyHandler = (context: ExecutionContext, input: unknown) => unknown;
 
 /** Binds handlers to the contract without exposing a transport or choosing a database. */
 export function defineServer<const P extends Plugin<'feature'>>(
@@ -90,7 +99,7 @@ export function defineServer<const P extends Plugin<'feature'>>(
   const implemented = {
     query: new Map(Object.entries(handlers.queries)),
     action: new Map(Object.entries(handlers.actions)),
-  } as Record<CapabilityRequest['kind'], Map<string, AnyHandler>>;
+  } as Record<CapabilityRequest['kind'], Map<string, AnyHandler['call']>>;
 
   for (const kind of ['query', 'action'] as const) {
     if (

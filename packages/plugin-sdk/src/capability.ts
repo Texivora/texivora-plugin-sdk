@@ -70,6 +70,12 @@ type In<P extends FeaturePlugin, Field extends keyof FeaturePlugin> = [
   ? Record<never, never>
   : NonNullable<P[Field]>;
 
+/** Everything that `P` offers, and what it keeps to itself of this kind. */
+export type Declared<
+  P extends FeaturePlugin,
+  K extends keyof CapabilityKinds,
+> = In<P, 'offers'> & In<P, K>;
+
 /** The names in `Things` that are, or can be, of this kind. */
 type NamesOf<Things, Kind> = {
   [Name in keyof Things]: [Extract<Things[Name], Kind>] extends [never]
@@ -90,14 +96,25 @@ export type CapabilityName<
   | NamesOf<In<P, 'offers'>, CapabilityKinds[K]>
   | NamesOf<In<P, K>, CapabilityKinds[K]>;
 
-/** One query or action of `P`, by its name. */
+/** The names in `Things` that are written out, rather than any text. */
+type ExactNames<Things> = string extends keyof Things ? never : keyof Things;
+
+/**
+ * One query or action of `P`, by its name. A plugin uses a name once, so where
+ * it is written out is the one it means.
+ */
 export type CapabilityOf<
   P extends FeaturePlugin,
   K extends keyof CapabilityKinds,
   Name extends CapabilityName<P, K>,
 > =
-  | Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
-  | Named<In<P, K>, Name, CapabilityKinds[K]>;
+  Name extends ExactNames<In<P, K>>
+    ? Named<In<P, K>, Name, CapabilityKinds[K]>
+    : Name extends ExactNames<In<P, 'offers'>>
+      ? Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
+      :
+          | Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
+          | Named<In<P, K>, Name, CapabilityKinds[K]>;
 
 /**
  * The schema in a field, or `undefined` without one. When only the general type
@@ -132,7 +149,14 @@ export type HandlerInput<C> = Given<SchemaIn<C, 'input'>, undefined>;
 
 export type HandlerOutput<C> = Taken<SchemaIn<C, 'output'>, void>;
 
-export type ClientArgs<C> = Args<SchemaIn<C, 'input'>>;
+/** Arguments that are right for every one of a union, or `never`. */
+export type ClientArgs<C> = (
+  C extends unknown
+    ? (args: Args<SchemaIn<C, 'input'>>) => void
+    : never
+) extends (args: infer All extends readonly unknown[]) => void
+  ? All
+  : never;
 
 export type CapabilityOutput<C> = Given<SchemaIn<C, 'output'>, undefined>;
 

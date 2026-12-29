@@ -284,27 +284,60 @@ function typeContracts() {
   const nothing: Promise<undefined> = anyClient.action('say');
   void anyClient.action('say', 'something');
   defineServer(unknown, { queries: {}, actions: { say: () => 'hello' } });
-  // One of several: what it takes and gives is that of any of them.
-  const either = Math.random() > 0.5 ? 'tidy' : 'create';
-  const some = createClient(notes, async () => undefined);
-  // @ts-expect-error creating a note gives it back
-  const lost: Promise<undefined> = some.action(either);
-  const kept: Promise<z.infer<typeof note> | undefined> = some.action(either, {
-    title: 'Hello',
+  // One of several: the arguments have to be right for each of them.
+  const several = definePlugin({
+    type: 'feature',
+    name: 'Several',
+    actions: {
+      sweep: action({ label: 'Sweep' }),
+      status: action({ label: 'See how it is', output: z.string() }),
+      rename: action({ label: 'Rename', input: z.string() }),
+    },
   });
+  const some = createClient(several, async () => undefined);
+  const either = Math.random() > 0.5 ? 'sweep' : 'status';
+  const other = Math.random() > 0.5 ? 'sweep' : 'rename';
+  // @ts-expect-error one of them gives a text
+  const lost: Promise<undefined> = some.action(either);
+  const kept: Promise<string | undefined> = some.action(either);
+  // @ts-expect-error one of them needs a text
+  void some.action(other);
+  // @ts-expect-error one of them takes nothing
+  void some.action(other, 'Name');
   // Offers of which only the general type is known can hide an action.
   const offers: Record<string, Offer> = {};
   const wide = definePlugin({
     type: 'feature',
     name: 'Wide',
     offers,
-    actions: { tidy: action({ label: 'Tidy up' }) },
+    actions: {
+      tidy: action({ label: 'Tidy up' }),
+      rename: action({
+        label: 'Rename',
+        input: z.string(),
+        output: z.string(),
+      }),
+    },
   });
+  // @ts-expect-error it takes a text
+  void createClient(wide, async () => 'hello').action('rename', 123);
   void createClient(wide, async () => 'hello').action('offered');
   void createClient(wide, async () => 'hello').action('tidy');
   defineServer(wide, {
     queries: {},
-    actions: { tidy: () => undefined, offered: () => 'hello' },
+    actions: {
+      tidy: () => undefined,
+      rename: (_context, name) => name.trim(),
+      offered: () => 'hello',
+    },
+  });
+  defineServer(wide, {
+    queries: {},
+    actions: {
+      tidy: () => undefined,
+      // @ts-expect-error it gives a text
+      rename: () => 123,
+    },
   });
   const server = createNotes();
   const client = createClient(notes, (request) =>
