@@ -1,5 +1,78 @@
 # @texivora/plugin-sdk-react
 
+## 0.5.0
+
+### Minor Changes
+
+- d47b361: **Breaking:** a definition is plain objects, grouped by what they are. `offers` is gone, and so are `query()`, `action()`, `component()`, `placeholder()`, `setting()` and `table()`.
+
+  ```ts
+  // Before
+  definePlugin({
+    type: "feature",
+    name: "Notes",
+    offers: {
+      list: query({ label: "See notes", output: z.array(note) }),
+      toolbar: placeholder({ label: "Toolbar", accepts: button }),
+    },
+    actions: { tidy: action({ label: "Tidy up notes" }) },
+  });
+
+  // After
+  definePlugin({
+    type: "feature",
+    name: "Notes",
+    queries: { list: { label: "See notes", output: z.array(note) } },
+    actions: { tidy: { label: "Tidy up notes", internal: true } },
+    placeholders: { toolbar: { label: "Toolbar", accepts: button } },
+  });
+  ```
+
+  To update a plugin:
+  - Move each part of `offers` to `queries`, `actions`, `components`, `placeholders` or `settings`, and write its object without the function around it. `component()` becomes `{}`.
+  - Add `internal: true` to what was in `queries`, `actions` or `components` before. Without it, other plugins can use it now.
+  - Write a table as the object that `table()` took. Outside of the call of `defineServer`, add `satisfies Table` to one table, or `satisfies PluginTables` to an object of them.
+  - In the data of a contribution, `to` and the `setting` of a change have a `name` instead of an `offer`. The type `OfferRef` is now `PartRef`, and `Offer` is gone.
+  - `Query`, `Action`, `Component`, `Placeholder` and `Setting` have no `kind`. The `kind` of a `CapabilityRef` still says whether it is a query or an action. `Component` has no type argument, and its `props` can be left out.
+  - `OwnHandles` takes `Components, Queries, Actions`. `CapabilityHandle` takes the kind as its second type argument, such as `CapabilityHandle<Query, 'query'>`.
+  - `createClient` and `usePlugin` return a `Client`, which has a name so that the types of a package can have it.
+  - Update plugins that use each other together. A plugin that was defined with an older version is refused in `uses`.
+
+- 1f14432: Every query, action, component and placeholder has an error of its own, so an error says which part of which plugin failed, and at what. `definePlugin` makes them, so there is nothing to set up.
+
+  ```ts
+  if (notes.isError(error)) {
+    error.message; // Notes › create failed while checking its input (title)
+    error.part; // create
+    error.step; // input
+  }
+
+  // In the function of an action, for people to read
+  throw new notes.errors.create("A title can have 500 characters.");
+  ```
+
+  - A server throws these from `execute`, with what caused it as the `cause`, if there is something. JSON leaves the `cause` out, and `createClient` makes the same error of that JSON again.
+  - `isPluginError` tells whether something is an error of any plugin, and `pluginErrorFrom` makes one for a host that calls plugins in another way.
+  - The devtools show the error and the step that failed.
+  - The message of an `InvalidPluginError` also names the plugin.
+
+  **Breaking:** `InvalidInputError`, `InvalidOutputError` and `ExecutionFailedError` are gone. The new errors have the same `code` as these had. `execute` also throws them instead of `PermissionDeniedError`, `resolveView` instead of an `InvalidViewError` for wrong props, and a client instead of what its transport threw. A plugin's error is not an `SdkError`. The `observer` of a `PluginHost` gets these errors instead of what was thrown, and the devtools name them, as in `NotesCreateError (input)`.
+
+- b676aac: An application can draw what plugins contribute, and their views can use queries and actions.
+  - `PluginHost` gives everything inside it the plugins of an application, and runs their queries and actions.
+  - `useContributions` returns what plugins put in a placeholder. `PluginView` draws one view of it, and keeps an error inside.
+  - `usePlugin` gives a view the queries and actions of its own plugin, and those of the plugins in its `uses`.
+  - `createPluginInspector` and `PluginInspectorPanel` show the plugins on a page, what fills each placeholder, and the queries and actions that ran.
+  - New errors: `MissingHostError` and `UnusedPluginError`.
+
+### Patch Changes
+
+- Updated dependencies [d47b361]
+- Updated dependencies [1f14432]
+- Updated dependencies [b676aac]
+- Updated dependencies [9658183]
+  - @texivora/plugin-sdk@0.17.0
+
 ## 0.4.2
 
 ### Patch Changes
