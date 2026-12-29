@@ -501,7 +501,7 @@ A defined plugin keeps each contribution as `{ to, key, value }`. This is the on
 
 `uses` in `to` and `setting` is the name that `themeToggle` has for the other plugin. `cycle` copies each label from the setting.
 
-`contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells whether a change is of one setting, to values that the setting has. `settingChangeSchema` checks only the form of a change, so ask `changesSetting` before you apply one. Both functions compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
+`contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells whether a change is of one setting, to values that the setting has. `settingChangeSchema` checks only the form of a change, so ask `changesSetting` before you apply one. Both functions compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A plugin that was changed with `withEdits` or `edit` is still the same one, but one that is defined or loaded again is not. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
 
 The types are `Offer`, `Setting`, `Placeholder`, `Contribution`, `SettingChange`, `OfferRef`, `UsedPlugins` and `Handles`.
 

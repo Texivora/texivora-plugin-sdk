@@ -112,6 +112,19 @@ it('tells plugins apart that offer the same names', () => {
   ).toBe(false);
 });
 
+it('knows an offering plugin after it is edited', () => {
+  const [action] = contributionsTo(toggle, editor, 'elementActions');
+  const { does } = action!.value;
+  const canvas = editor.withEdits({ name: true }).edit({ name: 'Canvas' });
+  const colors = theme.withEdits({ name: true }).edit({ name: 'Colors' });
+
+  expect(contributionsTo(toggle, canvas, 'elementActions')).toEqual([action]);
+  expect(changesSetting(toggle, does, colors, 'colorScheme')).toBe(true);
+  expect(define({ uses: { editor, canvas } })).toThrow(
+    'Invalid plugin property: uses',
+  );
+});
+
 it('does not confirm a change that the setting cannot make', () => {
   const [action] = contributionsTo(toggle, editor, 'elementActions');
   const { does } = action!.value;
@@ -233,7 +246,13 @@ it('refuses a placeholder that needs time to check', () => {
     offers: {
       spot: placeholder({
         label: 'Spot',
-        accepts: z.object({}).refine(async () => true),
+        accepts: {
+          '~standard': {
+            version: 1,
+            vendor: 'test',
+            validate: async () => Promise.reject(new Error('Too late')),
+          },
+        },
       }),
     },
   });
@@ -280,6 +299,12 @@ function typeContracts() {
   });
   // @ts-expect-error `add` takes an object
   placeholder({ label: 'Text', accepts: z.string() });
+  const loaded = loadPlugin(editor);
+
+  if (loaded.type === 'feature') {
+    contributionsTo(toggle, loaded, 'elementActions');
+  }
+
   // @ts-expect-error a setting takes no contributions
   contributionsTo(toggle, theme, 'colorScheme');
   definePlugin({

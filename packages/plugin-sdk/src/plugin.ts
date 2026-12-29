@@ -7,6 +7,7 @@ import {
 import {
   type Contribution,
   type Handles,
+  identityOf,
   markDefined,
   type UsedPlugins,
 } from './contributions.js';
@@ -224,17 +225,21 @@ export function parsePlugin(plugin: unknown) {
  * is still plain data to copy, store and send. Only `edit` makes changes, so
  * the plugin itself, who made it and what can change are frozen.
  */
-function addMethods(plugin: Plugin): LoadedPlugin {
+function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
+  function change(changed: unknown) {
+    return addMethods(parsePlugin(changed), identityOf(plugin));
+  }
+
   const methods = {
-    withEdits: (edits: unknown) => loadPlugin({ ...plugin, edits }),
-    edit: (changes: unknown) => loadPlugin(applyChanges(plugin, changes)),
+    withEdits: (edits: unknown) => change({ ...plugin, edits }),
+    edit: (changes: unknown) => change(applyChanges(plugin, changes)),
     editForm: () => editForm(plugin),
     describe: (options?: DescribeOptions) => describePlugin(plugin, options),
   };
 
   Object.freeze(plugin.author);
   freezeDeep(plugin.edits);
-  markDefined(plugin);
+  markDefined(plugin, identity);
 
   if (plugin.type === 'feature') {
     freezeDeep(plugin.contributes);

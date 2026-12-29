@@ -70,9 +70,23 @@ export type Handles<Uses> = {
 // Shared by every copy of the SDK, as plugins can be on different versions.
 const definedMark = Symbol.for('@texivora/plugin-sdk/defined');
 
-/** Marks a plugin as defined. A copy of it does not have the mark. */
-export function markDefined(plugin: object) {
-  Object.defineProperty(plugin, definedMark, { value: true });
+/** What tells one defined plugin from another. A copy of it has none. */
+export function identityOf(plugin: object | undefined): unknown {
+  return plugin && Object.getOwnPropertyDescriptor(plugin, definedMark)?.value;
+}
+
+/**
+ * Marks a plugin as defined. An edited plugin has the identity of the one it
+ * was, so what others put in it stays.
+ */
+export function markDefined(plugin: object, identity: unknown = {}) {
+  Object.defineProperty(plugin, definedMark, { value: identity });
+}
+
+function isSame(one: object | undefined, other: object) {
+  const identity = identityOf(one);
+
+  return identity !== undefined && identity === identityOf(other);
 }
 
 export const usesSchema = z
@@ -82,13 +96,13 @@ export const usesSchema = z
       (value) =>
         typeof value === 'object' &&
         value !== null &&
-        Object.hasOwn(value, definedMark) &&
+        identityOf(value) !== undefined &&
         (value as FeaturePlugin).type === 'feature',
     ),
   )
   // One name for each, so that a key is used once for each placeholder.
   .refine((uses) => {
-    const plugins = Object.values(uses);
+    const plugins = Object.values(uses).map(identityOf);
 
     return new Set(plugins).size === plugins.length;
   });
@@ -229,6 +243,9 @@ export function checkContributions(
     const result = offer.accepts['~standard'].validate(value);
 
     if (result instanceof Promise) {
+      // Refused either way, so how it ends does not matter.
+      result.catch(() => undefined);
+
       return refuse('uses', to.uses, 'offers', to.offer, 'accepts');
     }
 
@@ -244,19 +261,18 @@ export function checkContributions(
   });
 }
 
-type OfferingPlugin = FeaturePlugin & {
-  offers: Readonly<Record<string, Offer>>;
-};
+/** What a plugin offers, also when only running it tells whether it does. */
+type OffersOf<Owner extends FeaturePlugin> = NonNullable<Owner['offers']>;
 
 /** The names of what `Owner` offers of one kind. */
-type OfferName<Owner extends OfferingPlugin, Kind extends Offer> = {
-  [Name in keyof Owner['offers'] & string]: Extract<
-    Owner['offers'][Name],
+type OfferName<Owner extends FeaturePlugin, Kind extends Offer> = {
+  [Name in keyof OffersOf<Owner> & string]: Extract<
+    OffersOf<Owner>[Name],
     Kind
   > extends never
     ? never
     : Name;
-}[keyof Owner['offers'] & string];
+}[keyof OffersOf<Owner> & string];
 
 type Accepted<O> =
   O extends Placeholder<infer Accepts>
@@ -265,19 +281,17 @@ type Accepted<O> =
 
 /** Everything that `plugin` puts in one placeholder of `owner`, in order. */
 export function contributionsTo<
-  Owner extends OfferingPlugin,
+  Owner extends FeaturePlugin,
   Name extends OfferName<Owner, Placeholder>,
 >(plugin: FeaturePlugin, owner: Owner, name: Name) {
   return (plugin.contributes ?? [])
     .filter(
-      ({ to }) =>
-        to.offer === name &&
-        plugin.uses?.[to.uses] === (owner as FeaturePlugin),
+      ({ to }) => to.offer === name && isSame(plugin.uses?.[to.uses], owner),
     )
     .map(({ key, value }) => ({
       key,
       // Checked by this placeholder when the plugin was defined.
-      value: value as Accepted<Owner['offers'][Name]>,
+      value: value as Accepted<OffersOf<Owner>[Name]>,
     }));
 }
 
@@ -285,17 +299,17 @@ export function contributionsTo<
  * Whether a change of `plugin` is of this setting of `owner`, to values that
  * the setting has.
  */
-export function changesSetting<Owner extends OfferingPlugin>(
+export function changesSetting<Owner extends FeaturePlugin>(
   plugin: FeaturePlugin,
   { setting: { uses, offer }, options }: SettingChange,
   owner: Owner,
   name: OfferName<Owner, Setting>,
 ) {
-  const changed: Offer | undefined = owner.offers[name];
+  const changed: Offer | undefined = owner.offers?.[name];
 
   return (
     offer === name &&
-    plugin.uses?.[uses] === (owner as FeaturePlugin) &&
+    isSame(plugin.uses?.[uses], owner) &&
     changed?.kind === 'setting' &&
     options.every(({ value }) =>
       changed.options.some((option) => option.value === value),
