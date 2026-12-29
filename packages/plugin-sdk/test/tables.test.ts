@@ -11,6 +11,7 @@ import {
   type PluginStorage,
   query,
   type Row,
+  type ServerHandlers,
   table,
 } from '../src/index.js';
 
@@ -114,6 +115,42 @@ it('gives a new row an id', async () => {
   ]);
 });
 
+it('uses the default of a column with a name that every object has', async () => {
+  const commit = vi.fn<PluginStorage['commit']>(async () => [[]]);
+  const server = defineServer(plugin, {
+    tables: {
+      looks: table({
+        belongsTo: 'workspace',
+        columns: { constructor: z.string().default('standard') },
+      }),
+    },
+    queries: { look: () => null },
+    actions: {
+      change: async ({ commit }) => {
+        await commit((tables) => [tables.looks.insert({ id: 'one' } as never)]);
+      },
+    },
+  });
+  await server.execute(
+    { kind: 'action', name: 'change' },
+    {
+      context,
+      authorize: () => true,
+      storage: () => ({ find: vi.fn(), commit }),
+    },
+  );
+
+  expect(commit.mock.calls[0]?.[0]).toMatchObject([
+    { values: { id: 'one', constructor: 'standard' } },
+  ]);
+});
+
+it('gives a function a context that is frozen', async () => {
+  const { result } = await run((context) => Object.isFrozen(context));
+
+  expect(result).toBe(true);
+});
+
 it('finds rows page by page', async () => {
   const { storage, result } = await run(async ({ tables }) => {
     await tables.labels.find({ limit: 1 });
@@ -160,6 +197,9 @@ it('never asks the host for something that could reach too much', async () => {
       commit((tables) => [
         tables.notes.delete({ id: { anyOf: [undefined as never] } }),
       ]),
+    // An empty spot in a list is no value.
+    ({ tables }) =>
+      tables.notes.find({ where: { title: { anyOf: Array(1) } }, limit: 1 }),
     // The host says whose a row is.
     ({ commit }) =>
       commit((tables) => [
@@ -293,6 +333,12 @@ it('refuses a table that is not described well', () => {
 });
 
 function typeContracts() {
+  // @ts-expect-error the functions use tables, so these have to be there
+  const withoutTables: ServerHandlers<typeof plugin, Tables> = {
+    queries: { look: () => null },
+    actions: { change: () => null },
+  };
+  void withoutTables;
   // @ts-expect-error a table has no such field
   table({ belongsTo: 'project', columns: {}, name: 'notes' });
   // @ts-expect-error rows belong to a project or a workspace
