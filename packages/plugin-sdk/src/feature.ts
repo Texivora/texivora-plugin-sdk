@@ -105,6 +105,10 @@ const featureSchema = pluginBaseSchema.extend({
     .optional(),
 });
 
+type CheckedFeature = Omit<z.infer<typeof featureSchema>, 'contributes'> & {
+  contributes?: readonly Contribution[];
+};
+
 export const featurePluginSchema = featureSchema
   .superRefine(({ about }, context) => {
     const index =
@@ -118,7 +122,7 @@ export const featurePluginSchema = featureSchema
       });
     }
   })
-  .transform(({ contributes, ...feature }, context) => {
+  .transform(({ contributes, ...feature }, context): CheckedFeature => {
     if (contributes === undefined) {
       return feature;
     }

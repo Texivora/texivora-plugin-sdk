@@ -1,6 +1,7 @@
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
+  type Contribution,
   changesSetting,
   contributionsTo,
   definePlugin,
@@ -202,6 +203,17 @@ it('refuses what the used plugins do not offer or accept', () => {
       },
       'contributes.theme.colorScheme.options',
     ],
+    [
+      {
+        contributes: (used: {
+          theme: { colorScheme: { cycle(values: unknown): unknown } };
+        }) => [
+          used.theme.colorScheme.cycle([{ value: 'dark', label: 'Night' }]),
+        ],
+      },
+      'contributes.theme.colorScheme.options.0',
+    ],
+    [{ contributes: [{ ...valid, value: 'text' }] }, 'contributes.0.value'],
     [{ offers: { '1': theme.offers.colorScheme } }, 'offers.1'],
     [
       { offers: { sizes: { kind: 'setting', label: 'Sizes', options: [] } } },
@@ -243,6 +255,12 @@ it('refuses to load a plugin from data that builds on others', () => {
 });
 
 function typeContracts() {
+  const { data } = pluginSchema.safeParse(toggle);
+
+  if (data?.type === 'feature') {
+    data.contributes satisfies readonly Contribution[] | undefined;
+  }
+
   definePlugin({
     type: 'feature',
     name: 'Other',

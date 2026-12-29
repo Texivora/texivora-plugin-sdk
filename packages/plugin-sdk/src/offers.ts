@@ -35,7 +35,7 @@ export type Setting<Value extends string = string> = Omit<
 
 /** A named spot that other plugins put things in. */
 export interface Placeholder<
-  Accepts extends StandardSchemaV1 = StandardSchemaV1,
+  Accepts extends StandardSchemaV1<object> = StandardSchemaV1<object>,
 > {
   kind: 'placeholder';
   /** What people read above what is in it, such as `What elements can do`. */
@@ -52,7 +52,7 @@ export interface Placeholder<
 const placeholderSchema = z.strictObject({
   kind: z.literal('placeholder'),
   label: text(100),
-  accepts: standardSchema,
+  accepts: standardSchema as z.ZodType<StandardSchemaV1<object>>,
   describe: z
     .custom<(value: unknown) => Fact>((value) => typeof value === 'function')
     .optional(),

@@ -11,7 +11,7 @@ import {
   settingChangeSchema,
 } from './offers.js';
 import type { PluginMethods } from './plugin.js';
-import { issuePath } from './utils.js';
+import { isRecord, issuePath } from './utils.js';
 
 const contributionSchema = z.strictObject({
   /** The placeholder it goes in. */
@@ -19,8 +19,16 @@ const contributionSchema = z.strictObject({
   /** A name of the plugin's own, once for each placeholder. */
   key: keySchema,
   /** What the placeholder accepted. */
-  value: z.unknown(),
+  value: z.custom<object>(isRecord),
 });
+
+/** What `cycle` takes. The labels come from the setting. */
+const cycleSchema = z.array(
+  z.union([
+    z.string(),
+    z.strictObject({ value: z.string(), icon: z.string().optional() }),
+  ]),
+);
 
 /** What a plugin puts in a placeholder of a plugin that it uses. */
 export type Contribution = z.infer<typeof contributionSchema>;
@@ -31,7 +39,7 @@ type UsedPlugin = FeaturePlugin & PluginMethods;
 /** The plugins that a plugin builds on, by names of its own. */
 export type UsedPlugins = Readonly<Record<string, UsedPlugin>>;
 
-type PlaceholderHandle<Accepts extends StandardSchemaV1> = {
+type PlaceholderHandle<Accepts extends StandardSchemaV1<object>> = {
   /** Puts something in it, under a name of the plugin's own. */
   add(
     contribution: { key: string } & StandardSchemaV1.InferInput<Accepts>,
@@ -113,13 +121,23 @@ function handleOf(offer: Offer, to: Contribution['to']) {
   }
 
   return {
-    cycle: (
-      values: readonly (string | { value: string; icon?: string })[],
-    ): SettingChange => {
+    cycle: (values: unknown): SettingChange => {
+      const listed = cycleSchema.safeParse(values);
+
+      if (!listed.success) {
+        return refuse(
+          'contributes',
+          to.uses,
+          to.offer,
+          'options',
+          ...issuePath(listed.error.issues[0]),
+        );
+      }
+
       const change = settingChangeSchema.safeParse({
         type: 'cycle',
         setting: to,
-        options: values.map((item, index) => {
+        options: listed.data.map((item, index) => {
           const { value, ...icon } =
             typeof item === 'string' ? { value: item } : item;
           const option = offer.options.find((known) => known.value === value);
