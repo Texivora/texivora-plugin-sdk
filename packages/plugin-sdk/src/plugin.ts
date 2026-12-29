@@ -305,6 +305,11 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
       Object.freeze(part);
     }
 
+    Object.freeze(plugin.queries);
+    Object.freeze(plugin.actions);
+    Object.freeze(plugin.components);
+    Object.freeze(plugin.placeholders);
+    Object.freeze(plugin.settings);
     Object.freeze(plugin.uses);
   }
 

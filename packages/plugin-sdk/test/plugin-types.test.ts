@@ -194,3 +194,15 @@ function typeContracts() {
 }
 
 void typeContracts;
+
+it('lets nobody add to a defined plugin', () => {
+  const plugin = definePlugin({
+    type: 'feature',
+    name: 'Notes',
+    queries: { list: { label: 'See notes', output: z.string() } },
+  });
+
+  expect(() =>
+    Object.assign(plugin.queries, { all: plugin.queries.list }),
+  ).toThrow(TypeError);
+});
