@@ -8,7 +8,7 @@ import type {
   TextSection,
 } from './about.js';
 import { authorLabel, namesOf } from './author.js';
-import type { CapabilityContract, Permission } from './capability.js';
+import { type Capability, capabilitiesOf } from './capability.js';
 import type { FeaturePlugin } from './feature.js';
 import type { IconAssets } from './icons.js';
 import type { Placeholder } from './offers.js';
@@ -69,9 +69,9 @@ export interface DescribeOptions {
   sourceIconUrls?: Readonly<Record<string, string>>;
 }
 
-const permissionLabels: Record<Permission, string> = {
-  read: 'Can read',
-  write: 'Can change',
+const capabilityLabels: Record<Capability['kind'], string> = {
+  query: 'Can read',
+  action: 'Can change',
 };
 
 function describeSection(section: AboutSection): DescribedSection {
@@ -126,20 +126,17 @@ function iconSections(
   ];
 }
 
-function permissionSections(
-  permissions: NonNullable<CapabilityContract['permissions']>,
-): DescribedSection[] {
-  const items = Object.entries(permissions).flatMap(
-    ([permission, definition]): Fact[] =>
-      definition
-        ? [
-            {
-              label: permissionLabels[permission as Permission],
-              value: definition.description,
-            },
-          ]
-        : [],
-  );
+/** What its queries and actions let people do, by their labels. */
+function capabilitySections(plugin: FeaturePlugin): DescribedSection[] {
+  const items = (['query', 'action'] as const).flatMap((kind): Fact[] => {
+    const labels = [...capabilitiesOf(plugin, kind).values()].map(
+      ({ label }) => label,
+    );
+
+    return labels.length > 0
+      ? [{ label: capabilityLabels[kind], value: labels.join(', ') }]
+      : [];
+  });
 
   return items.length > 0
     ? [{ type: 'facts', title: 'What it can do', items }]
@@ -177,10 +174,7 @@ function ownSections(plugin: Plugin, options: DescribeOptions) {
     case 'assets':
       return plugin.icons ? iconSections(plugin.icons, options) : [];
     case 'feature':
-      return [
-        ...contributionSections(plugin),
-        ...permissionSections(plugin.permissions ?? {}),
-      ];
+      return [...contributionSections(plugin), ...capabilitySections(plugin)];
   }
 }
 

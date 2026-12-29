@@ -11,12 +11,12 @@ export type {
 export type { AssetPlugin, AssetsFields } from './assets.js';
 export type { PluginAuthor, PluginAuthors } from './author.js';
 export type {
+  Action,
   Capability,
-  CapabilityContract,
-  Permission,
-  PermissionDefinition,
+  CapabilityRef,
+  Query,
 } from './capability.js';
-export { permissionSchema } from './capability.js';
+export { action, query } from './capability.js';
 export * from './client.js';
 export type {
   Component,
@@ -88,10 +88,11 @@ export { PermissionDeniedError } from './errors/permission-denied.js';
 export { ResolutionFailedError } from './errors/resolution-failed.js';
 export { SetupFailedError } from './errors/setup-failed.js';
 export { SourceCycleError } from './errors/source-cycle.js';
-export { UndeclaredPermissionError } from './errors/undeclared-permission.js';
 export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
+export type { ResolvedCapability } from './find.js';
+export { resolveCapability } from './find.js';
 export type { IconAssets, PluginLicense } from './icons.js';
 export type {
   Offer,

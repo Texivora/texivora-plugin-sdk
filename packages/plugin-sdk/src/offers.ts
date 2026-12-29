@@ -1,6 +1,12 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import type { Fact } from './about.js';
+import {
+  type Action,
+  actionSchema,
+  type Query,
+  querySchema,
+} from './capability.js';
 import { type Component, componentSchema } from './components.js';
 import { keySchema } from './key.js';
 import { packageFile, standardSchema, text } from './utils.js';
@@ -61,7 +67,7 @@ export type Placeholder<
 };
 
 /** What a plugin has for others to build on. */
-export type Offer = Setting | Placeholder | Component;
+export type Offer = Setting | Placeholder | Component | Query | Action;
 
 export const offersSchema = z.record(
   keySchema,
@@ -69,6 +75,8 @@ export const offersSchema = z.record(
     settingSchema,
     placeholderSchema,
     componentSchema,
+    querySchema,
+    actionSchema,
   ]),
 );
 

@@ -4,6 +4,7 @@ import {
   type AssetsFields,
   assetsPluginSchema,
 } from './assets.js';
+import type { Action, Query } from './capability.js';
 import type { Component } from './components.js';
 import {
   type Contribution,
@@ -34,6 +35,7 @@ import {
   type FeaturePlugin,
   featurePluginSchema,
 } from './feature.js';
+import { everythingOf } from './find.js';
 import type { Offer } from './offers.js';
 import { freezeDeep, issueProperty, type Strict } from './utils.js';
 
@@ -85,7 +87,7 @@ type CheckedField<Key, Value> = Key extends 'icons'
     ? readonly Contribution[]
     : Key extends 'onboarding'
       ? Frozen<Value>
-      : Key extends 'permissions' | 'queries' | 'actions'
+      : Key extends 'queries' | 'actions'
         ? Readonly<Value>
         : Value;
 
@@ -255,10 +257,7 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
   if (plugin.type === 'feature') {
     freezeDeep(plugin.contributes);
 
-    for (const offer of Object.values({
-      ...plugin.offers,
-      ...plugin.components,
-    })) {
+    for (const offer of Object.values(everythingOf(plugin))) {
       // Schemas, as in the other kinds, belong to their library.
       if (offer.kind === 'setting') {
         freezeDeep(offer);
@@ -297,15 +296,19 @@ export function definePlugin<
     never,
     never
   >,
+  const Queries extends Readonly<Record<string, Query>> = Record<never, never>,
+  const Actions extends Readonly<Record<string, Action>> = Record<never, never>,
 >(
   plugin: T &
     Strict<T, Plugin<T['type']>> & {
       uses?: Uses;
       offers?: Offers;
       components?: Components;
+      queries?: Queries;
+      actions?: Actions;
       contributes?: (
         used: Handles<Uses>,
-        own: OwnHandles<Offers, Components>,
+        own: OwnHandles<Offers, Components, Queries, Actions>,
       ) => readonly Contribution[];
     },
 ): DefinedPlugin<T> {

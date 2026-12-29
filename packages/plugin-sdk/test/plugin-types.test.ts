@@ -2,10 +2,12 @@ import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   type AssetPlugin,
+  action,
   definePlugin,
   type FeaturePlugin,
   InvalidPluginError,
   type Plugin,
+  query,
 } from '../src/index.js';
 
 const license = { name: 'ISC', url: 'https://example.com/license' };
@@ -68,7 +70,7 @@ it('refuses anything that is not a plugin of a known type', () => {
 });
 
 it('names the field a type does not have or that is wrong', () => {
-  const list = { permission: 'read', output: z.string() };
+  const list = query({ label: 'See notes', output: z.string() });
 
   for (const [plugin, property] of [
     [{ ...shapes, actions: {} }, 'actions'],
@@ -87,8 +89,31 @@ it('names the field a type does not have or that is wrong', () => {
     ],
     [{ type: 'feature', name: 'Notes', icons }, 'icons'],
     [
-      { type: 'feature', name: 'Notes', permissions: { create: {} } },
-      'permissions.create',
+      {
+        type: 'feature',
+        name: 'Notes',
+        queries: { list: { ...list, label: '' } },
+      },
+      'queries.list.label',
+    ],
+    // Each has one name.
+    [
+      {
+        type: 'feature',
+        name: 'Notes',
+        offers: { list },
+        queries: { list },
+      },
+      'queries.list',
+    ],
+    [
+      {
+        type: 'feature',
+        name: 'Notes',
+        queries: { list },
+        actions: { list: action({ label: 'List' }) },
+      },
+      'actions.list',
     ],
     [
       {
@@ -134,33 +159,27 @@ function typeContracts() {
   definePlugin({
     type: 'feature',
     name: 'Invalid',
-    queries: {
-      // @ts-expect-error a capability has no such field
-      list: { permission: 'read', output, extra: true },
-    },
-  });
-  definePlugin({
-    type: 'feature',
-    name: 'Invalid',
-    permissions: {
-      // @ts-expect-error unsupported permission
-      create: { description: 'Create' },
-    },
+    // @ts-expect-error an action is not a query
+    queries: { create: action({ label: 'Write notes' }) },
   });
 
   const notes = definePlugin({
     type: 'feature',
     name: 'Notes',
-    queries: { list: { permission: 'read', output } },
+    queries: { list: query({ label: 'See notes', output }) },
   });
   const type: 'feature' = notes.type;
-  const permission: 'read' = notes.queries.list.permission;
+  // Checking a plugin trims its texts, so a label is any text.
+  const label: string = notes.queries.list.label;
+  // @ts-expect-error not the one it was given
+  const given: 'See notes' = notes.queries.list.label;
 
   // Each has the type of its kind, with what it was defined with.
   const feature: FeaturePlugin<{
     readonly queries: {
       readonly list: {
-        readonly permission: 'read';
+        readonly kind: 'query';
+        readonly label: string;
         readonly output: z.ZodString;
       };
     };
@@ -173,7 +192,7 @@ function typeContracts() {
   // @ts-expect-error it has no actions
   notes.actions;
 
-  return [type, permission, feature, assets];
+  return [type, label, given, feature, assets];
 }
 
 void typeContracts;

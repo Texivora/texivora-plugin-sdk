@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import { InvalidViewError } from './errors/invalid-view.js';
 import type { FeaturePlugin } from './feature.js';
+import { find } from './find.js';
 import { keySchema } from './key.js';
 import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
@@ -155,26 +156,6 @@ export function componentHandle(offer: Component, to: View['component']) {
   return Object.assign(place, { [referred]: to });
 }
 
-function componentOf(plugin: FeaturePlugin, { uses, name }: View['component']) {
-  const owner =
-    uses === undefined
-      ? plugin
-      : Object.hasOwn(plugin.uses ?? {}, uses) && plugin.uses?.[uses];
-
-  if (!owner) {
-    return undefined;
-  }
-
-  const components = {
-    ...owner.offers,
-    // Private to the plugin that has them.
-    ...(owner === plugin && owner.components),
-  };
-  const found = Object.hasOwn(components, name) ? components[name] : undefined;
-
-  return found?.kind === 'component' ? { owner, component: found } : undefined;
-}
-
 /** What to draw for a view: a component of `owner`, with these props. */
 export interface ResolvedView {
   owner: FeaturePlugin;
@@ -191,13 +172,12 @@ export function resolveView(
   view: View,
   given: Readonly<Record<string, unknown>> = {},
 ): ResolvedView {
-  const found = componentOf(plugin, view.component);
+  const { owner, found: component } = find(plugin, view.component) ?? {};
 
-  if (!found) {
+  if (!owner || component?.kind !== 'component') {
     throw new InvalidViewError({ property: 'component' });
   }
 
-  const { owner, component } = found;
   const props =
     view.props ??
     Object.fromEntries(

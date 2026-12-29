@@ -10,7 +10,6 @@ export const createSdkError = createError({
       'invalid_input',
       'invalid_output',
       'execution_failed',
-      'undeclared_permission',
       'invalid_handlers',
       'authored_identity',
       'invalid_order',
