@@ -54,15 +54,16 @@ export function defineViews<const P extends FeaturePlugin>(
 
   if (
     declared.length !== Object.keys(components).length ||
-    declared.some((name) => !components[name])
+    declared.some((name) => !Object.hasOwn(components, name))
   ) {
     throw new InvalidViewsError();
   }
 
   function View({ view: { owner, name, props } }: { view: ResolvedView }) {
-    const Component = isSamePlugin(owner, plugin)
-      ? components[name]
-      : undefined;
+    const Component =
+      isSamePlugin(owner, plugin) && Object.hasOwn(components, name)
+        ? components[name]
+        : undefined;
 
     if (!Component) {
       throw new InvalidViewError({ property: 'component' });

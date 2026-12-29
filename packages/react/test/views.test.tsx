@@ -85,6 +85,16 @@ it('needs a view for each component, and no others', () => {
       'Views must exactly match declared components',
     );
   }
+
+  const inherited = definePlugin({
+    type: 'feature',
+    name: 'Inherited',
+    components: { toString: component() },
+  });
+
+  expect(() => defineViews(inherited, { badge } as never)).toThrow(
+    'Views must exactly match declared components',
+  );
 });
 
 function typeContracts() {

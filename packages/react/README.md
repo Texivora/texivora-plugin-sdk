@@ -87,35 +87,50 @@ A gallery names icons and never holds their markup. Check the plugin's icon file
 
 A plugin's definition says which [components](../plugin-sdk/README.md#draw-something-in-a-placeholder) it has. `defineViews` binds a React component to each one, those it offers and those it keeps to itself. Keep it in a file of its own, so that a server never loads it.
 
-```tsx
+Here `card.ts` has the definition, with nothing to draw in it:
+
+```ts
 import { component, definePlugin } from '@texivora/plugin-sdk';
-import { defineViews } from '@texivora/plugin-sdk-react';
 import { z } from 'zod';
 
-const card = definePlugin({
+export const card = definePlugin({
   type: 'feature',
   name: 'Card',
   offers: { card: component({ props: { label: z.string() } }) },
 });
+```
+
+And `views.tsx` draws it:
+
+```tsx
+import { defineViews } from '@texivora/plugin-sdk-react';
+import { card } from './card.js';
 
 export const cardViews = defineViews(card, {
   card: ({ label }) => <article>{label}</article>,
 });
 ```
 
-The props are typed by the definition. A missing or unknown component is a type error, and throws an `InvalidViewsError`.
+The props are typed by the definition. TypeScript reports a missing component, and `defineViews` throws an `InvalidViewsError` when one is missing or unknown.
 
-The host finds what to draw with `resolveView`, loads the views of its `owner`, and draws it with their `View`:
+The host finds what to draw with `resolveView`, picks the views of its `owner`, and draws it with their `View`:
 
 ```tsx
-import type { ResolvedView } from '@texivora/plugin-sdk';
+import { isSamePlugin, type ResolvedView } from '@texivora/plugin-sdk';
+import { cardViews } from './views.js';
+
+const everyView = [cardViews];
 
 export function Spot({ view }: { view: ResolvedView }) {
-  return <cardViews.View view={view} />;
+  const views = everyView.find(({ plugin }) =>
+    isSamePlugin(plugin, view.owner),
+  );
+
+  return views ? <views.View view={view} /> : null;
 }
 ```
 
-`View` throws an `InvalidViewError` for a component of another plugin. Loading the views, showing that they load, and an error boundary around each one are up to the host.
+Both have to import the same `card`. One that is defined again is another plugin, and `View` throws an `InvalidViewError` for a component of another plugin. Loading the views, showing that they load, and an error boundary around each one are up to the host.
 
 The types are `DefinedViews` and `PluginViews`.
 
