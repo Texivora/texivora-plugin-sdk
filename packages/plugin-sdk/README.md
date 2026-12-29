@@ -2,7 +2,7 @@
 
 ## Define a plugin
 
-`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), and say [what can change](#edit-a-plugin) about it. The type is a general category, which decides the other fields:
+`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), say [what can change](#edit-a-plugin) about it, and have a `version` to start at. [`@texivora/plugin-sdk-release`](../release/README.md) works out the versions after that one. The type is a general category, which decides the other fields:
 
 | `type`    | What it adds                                         | Fields                                                                                              |
 | --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -12,6 +12,7 @@
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
 - A `name` has 1 to 100 characters after trimming.
+- A `version` has three numbers, as in `1.0.0`.
 - An `author` follows the rules under [Say who made it](#say-who-made-it).
 - An `assets` plugin has at least one kind of asset.
 - The format and length of the icon file's path, the license's name and its address, and the number of icons follow the rules under [Assets](#assets).

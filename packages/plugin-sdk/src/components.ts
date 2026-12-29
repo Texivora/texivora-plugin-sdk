@@ -51,7 +51,7 @@ const filledViewSchema = z.strictObject({
     name: keySchema,
   }),
   /** Left out when the placeholder gives them. */
-  props: z.custom<Record<string, unknown>>(isRecord),
+  props: z.record(z.string(), z.unknown()),
 });
 
 const viewSchema = filledViewSchema.partial({ props: true });

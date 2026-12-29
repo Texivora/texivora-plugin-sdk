@@ -30,6 +30,7 @@ for (const folder of [
   'react',
   'devtools',
   'devtools-react',
+  'release',
 ]) {
   const cwd = join(root, 'packages', folder);
   const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
@@ -147,6 +148,7 @@ import {createInspector} from '@texivora/plugin-sdk-devtools';
 import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
 import {OnboardingInspector} from '@texivora/plugin-sdk-devtools-react';
 import {toDrizzle} from '@texivora/plugin-sdk-drizzle/sqlite';
+import {nextRelease} from '@texivora/plugin-sdk-release';
 import {getTableColumns} from 'drizzle-orm';
 import {createRequire} from 'node:module';
 import {createElement} from 'react';
@@ -177,6 +179,7 @@ if(!rejected) throw new Error('Packed schema validation failed');
 const kept=toDrizzle('notes',{belongsTo:'project',columns:{title:z.string()}});
 if(Object.keys(getTableColumns(kept)).join()!=='id,applicationId,title') throw new Error('Packed Drizzle table failed');
 // Drizzle Kit loads a schema this way.
+if(nextRelease(definePlugin({type:'feature',name:'Released',version:'0.2.0'})).release.version!=='0.2.0') throw new Error('packed release failed');
 createRequire(import.meta.url)('@texivora/plugin-sdk-drizzle/sqlite');
 const error=new InvalidInputError();
 if(!(error instanceof Error)||!(error instanceof SdkError)) throw new Error('Packed error family failed');
