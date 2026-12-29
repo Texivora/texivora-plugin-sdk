@@ -106,7 +106,7 @@ definePlugin({type: 'feature', name: 'Invalid', onboarding: {mode: 'form', promp
 void [external, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
 export const notes = definePlugin({type:'feature',name:'Notes',offers:{list:query({label:'See notes',output:z.array(z.string())})},actions:{create:action({label:'Write notes',input:z.object({title:z.string()}),output:z.string()})}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
-const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
+const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{workspaceId:'workspace',applicationId:'application',installationId:'installation'}},authorize:()=>true}));
 const result:Promise<string> = client.action('create',{title:'Hello'});
 const list:Promise<string[]> = client.query('list');
 // @ts-expect-error capability name must be declared
@@ -152,7 +152,7 @@ const stored=JSON.stringify(definePlugin({type:'assets',name:'Shapes',icons:{fil
 if(loadPlugin(JSON.parse(stored)).editForm().values.name!=='Figures') throw new Error('Packed plugin edit failed');
 const contract=definePlugin({type:'feature',name:'Notes',actions:{create:action({label:'Write notes',input:z.object({title:z.string()}),output:z.string()})}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
-const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};
+const host={context:{executionId:'fixture',actor:{id:'user'},scope:{workspaceId:'workspace',installationId:'install'}},authorize:()=>true};
 const client=createClient(contract,request=>server.execute(request,host));
 if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Packed capability invocation failed');
 let rejected=false;

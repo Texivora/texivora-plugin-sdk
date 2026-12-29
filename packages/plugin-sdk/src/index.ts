@@ -13,10 +13,13 @@ export type { PluginAuthor, PluginAuthors } from './author.js';
 export type {
   Action,
   Capability,
+  CapabilityHandle,
   CapabilityRef,
   Query,
+  QueryRef,
+  QueryRefSchema,
 } from './capability.js';
-export { action, query } from './capability.js';
+export { action, answeredBy, query } from './capability.js';
 export * from './client.js';
 export type {
   Component,
@@ -118,9 +121,30 @@ export { definePlugin, loadPlugin, pluginSchema } from './plugin.js';
 export type { PluginBase } from './plugin-base.js';
 export { listFacts, matchesSearch } from './search.js';
 export type {
+  ActionContext,
   CapabilityRequest,
   ExecutionContext,
   ExecutionHost,
+  QueryContext,
   ServerHandlers,
 } from './server.js';
 export { defineServer } from './server.js';
+export type {
+  PluginStorage,
+  StoredChange,
+  StoredFind,
+  StoredWhere,
+} from './storage.js';
+export type {
+  Change,
+  Commit,
+  Find,
+  NewRow,
+  PluginTables,
+  Row,
+  Table,
+  TableReader,
+  TableWriter,
+  Where,
+} from './tables.js';
+export { table } from './tables.js';

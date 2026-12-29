@@ -46,7 +46,11 @@ function host(): ExecutionHost {
     context: {
       executionId: 'execution-1',
       actor: { id: 'user-1' },
-      scope: { applicationId: 'app-1', installationId: 'installation-1' },
+      scope: {
+        workspaceId: 'workspace-1',
+        applicationId: 'app-1',
+        installationId: 'installation-1',
+      },
     },
     authorize: vi.fn(async () => true),
   };

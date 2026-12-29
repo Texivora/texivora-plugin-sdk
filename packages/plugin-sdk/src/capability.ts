@@ -153,6 +153,56 @@ export type ClientArgs<C> = (
 
 export type CapabilityOutput<C> = Given<SchemaIn<C, 'output'>, undefined>;
 
+// Never there when it runs. It says what a query or action takes and gives.
+declare const runs: unique symbol;
+
+/** Something that takes what `Takes` does, and gives a `Result`. */
+export interface Runs<Takes, Result> {
+  readonly [runs]: { takes: Takes; gives: Result };
+}
+
+/** One function for each schema of a union, as any of them could be it. */
+type Takes<Schema> = Schema extends StandardSchemaV1
+  ? (given: StandardSchemaV1.InferInput<Schema>) => void
+  : (given: undefined) => void;
+
+/** What `contributes` gets for a query or an action: which one it is. */
+export type CapabilityHandle<C extends Capability> = CapabilityRef & {
+  kind: C['kind'];
+} & Runs<Takes<SchemaIn<C, 'input'>>, CapabilityOutput<C>>;
+
+const queryRefSchema = capabilityRefSchema.extend({ kind: z.literal('query') });
+
+/** Which query, as plain data. */
+export type QueryRef = z.infer<typeof queryRefSchema>;
+
+/** The schema of a query that takes `Given` and gives a `Result`. */
+export interface QueryRefSchema<Given, Result>
+  extends z.ZodType<
+    QueryRef,
+    QueryRef & Runs<(given: Given) => void, Result>
+  > {}
+
+/**
+ * What a placeholder accepts to have a query answer it. The host runs the query
+ * with what `input` says, and gets what `output` says.
+ */
+export function answeredBy<
+  Output extends StandardSchemaV1,
+  Input extends StandardSchemaV1 | undefined = undefined,
+>(
+  // Only their types are used. The query checks what it gets and gives.
+  _expected: { input?: Input; output: Output },
+): QueryRefSchema<
+  Given<Input, undefined>,
+  StandardSchemaV1.InferInput<Output>
+> {
+  return queryRefSchema as unknown as QueryRefSchema<
+    Given<Input, undefined>,
+    StandardSchemaV1.InferInput<Output>
+  >;
+}
+
 /** Every query or every action of a plugin, offered or its own. */
 export function capabilitiesOf(
   { offers, queries, actions }: FeaturePlugin,
