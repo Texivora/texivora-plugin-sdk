@@ -522,7 +522,7 @@ const roles = definePlugin({
 
 - `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
 - `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
-- The name of a prop follows the rule for names above, and is not `key`, which React keeps to itself.
+- The name of a prop follows the rule for names above, and is not `key` or `ref`, which React keeps to itself.
 - `component()` is one without props.
 - A component that is called refuses a prop that it does not have. `definePlugin` checks those props, and throws an `InvalidPluginError`.
 - The schemas in `view({ person })` are only for TypeScript. The host gives the values, and the schemas of the component check them.

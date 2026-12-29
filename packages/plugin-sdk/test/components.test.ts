@@ -194,11 +194,36 @@ it('uses a placeholder from another copy of the SDK', async () => {
 });
 
 it('refuses a prop that React would keep', () => {
-  expect(
-    contribute(undefined, {
-      components: { card: component({ props: { key: z.string() } }) },
-    }),
-  ).toThrow('Invalid plugin property: components.card.props.key');
+  for (const name of ['key', 'ref']) {
+    expect(
+      contribute(undefined, {
+        components: { card: component({ props: { [name]: z.string() } }) },
+      }),
+    ).toThrow(`Invalid plugin property: components.card.props.${name}`);
+  }
+});
+
+it('gives a prop its default when every object inherits its name', () => {
+  const { contributes } = definePlugin({
+    type: 'feature',
+    name: 'Defaults',
+    uses: { workspace },
+    components: {
+      card: component({ props: { constructor: z.string().default('none') } }),
+    },
+    contributes: ({ workspace }, own) => [
+      // Every object has a `constructor`, so its type is of no use here.
+      workspace.settings.add({
+        key: 'card',
+        label: 'Card',
+        view: own.card({} as never),
+      }),
+    ],
+  });
+
+  expect(contributes[0]?.value).toMatchObject({
+    view: { props: { constructor: 'none' } },
+  });
 });
 
 it('has one name for each component of a plugin', () => {

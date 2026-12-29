@@ -26,9 +26,9 @@ export interface Component<Props extends PropDefinitions = PropDefinitions> {
 
 export const componentSchema = z.strictObject({
   kind: z.literal('component'),
-  // React keeps a prop named `key` to itself.
+  // React keeps these to itself, `ref` only for a class.
   props: z.record(
-    keySchema.refine((name) => name !== 'key'),
+    keySchema.refine((name) => name !== 'key' && name !== 'ref'),
     standardSchema,
   ),
 });
@@ -129,7 +129,10 @@ function checkProps(
   }
 
   try {
-    return validateProps(definitions, props);
+    // Without a prototype, a prop that is left out has no inherited value.
+    const own = Object.assign(Object.create(null), props);
+
+    return { ...validateProps<Record<string, unknown>>(definitions, own) };
   } catch (error) {
     // Anything else is a schema that failed itself, or that needs time.
     return fail(error instanceof PropError ? error.path : 'props');
