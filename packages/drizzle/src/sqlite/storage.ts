@@ -15,7 +15,6 @@ import {
   gt,
   isNotNull,
   isNull,
-  isSQLWrapper,
   lt,
   or,
   type SQL,
@@ -51,18 +50,32 @@ export interface DrizzleStorageOptions<Result, Schema extends Values> {
   write(steps: readonly WriteStep[]): Promise<readonly unknown[]>;
 }
 
-/** Refuses what Drizzle would run as SQL, which could reach any row. */
-function ensurePlain(values: Values) {
-  if (Object.values(values).some(isSQLWrapper)) {
-    throw new Error('A value of a plugin cannot be SQL');
+/**
+ * A value as the database takes it. Drizzle would run some objects as SQL, which
+ * could reach any row, so nothing but plain values gets through.
+ */
+function plain(column: SQLiteColumn, value: unknown) {
+  const stored = value === null ? null : column.mapToDriverValue(value);
+
+  if (
+    stored !== null &&
+    !['string', 'number', 'boolean'].includes(typeof stored)
+  ) {
+    throw new Error(`The value for ${column.name} is not plain data`);
   }
+
+  return stored;
+}
+
+function bind(column: SQLiteColumn, value: unknown) {
+  return sql`${sql.param(plain(column, value))}`;
 }
 
 /** Where a value is one of these. SQL never finds `null` as a value. */
 function isAnyOf(column: SQLiteColumn, values: StoredWhere[string]) {
   const stored = values
     .filter((value) => value !== null)
-    .map((value) => column.mapToDriverValue(value));
+    .map((value) => plain(column, value));
   // As one parameter, because D1 allows only 100 of them.
   const found = sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(stored)}))`;
 
@@ -76,7 +89,7 @@ function follows(
   row: Values,
 ) {
   const beyond = descending ? lt : gt;
-  const later = beyond(id, row['id']);
+  const later = beyond(id, bind(id, row['id']));
   const column = columns[name];
   const value = row[name];
 
@@ -90,9 +103,11 @@ function follows(
     return descending ? isSame : or(isNotNull(column), isSame);
   }
 
+  const last = bind(column, value);
+
   return or(
-    beyond(column, value),
-    and(eq(column, value), later),
+    beyond(column, last),
+    and(eq(column, last), later),
     descending ? isNull(column) : undefined,
   );
 }
@@ -142,6 +157,14 @@ export function drizzleStorage<Result, Schema extends Values>({
     return {
       table,
       columns,
+      // Drizzle leaves out a column that it does not know without a word.
+      bound: (values: Values) =>
+        Object.fromEntries(
+          Object.entries(values).map(([column, value]) => [
+            column,
+            bind(columnOf(column), value),
+          ]),
+        ),
       owner,
       columnOf,
       within: (where: StoredWhere) =>
@@ -157,20 +180,14 @@ export function drizzleStorage<Result, Schema extends Values>({
   }
 
   function step(change: StoredChange): WriteStep {
-    const { table, columns, owner, columnOf, within } = open(change.table);
-
-    if ('values' in change) {
-      // Drizzle leaves out a column that it does not know without a word.
-      Object.keys(change.values).forEach(columnOf);
-      ensurePlain(change.values);
-    }
+    const { table, columns, owner, bound, within } = open(change.table);
 
     switch (change.type) {
       case 'insert':
         return {
           statement: db
             .insert(table)
-            .values({ ...change.values, ...owner })
+            .values({ ...bound(change.values), ...owner })
             .returning(columns),
         };
       case 'update':
@@ -183,7 +200,7 @@ export function drizzleStorage<Result, Schema extends Values>({
           ),
           statement: db
             .update(table)
-            .set(change.values)
+            .set(bound(change.values))
             .where(within(change.where))
             .returning(columns),
         };
@@ -200,7 +217,6 @@ export function drizzleStorage<Result, Schema extends Values>({
   return {
     find: async ({ table: name, where, orderBy, limit, after }) => {
       const { table, columns, columnOf, within } = open(name);
-      ensurePlain(after ?? {});
       const order = orderBy.descending ? desc : asc;
 
       return db

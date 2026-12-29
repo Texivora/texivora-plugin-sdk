@@ -290,15 +290,17 @@ it('keeps a plugin away from the columns of the host', async () => {
     expect(() => toDrizzle('sneaky', tableWith(column))).toThrow('same name');
   }
 
-  expect(() =>
-    fromDrizzle(
-      sqliteTable('sneaky', {
-        id: text().notNull(),
-        applicationId: text('application_id').notNull(),
-        other: text('application_id').notNull(),
-      }),
-    ),
-  ).toThrow('same name');
+  for (const name of ['application_id', 'APPLICATION_ID']) {
+    expect(() =>
+      fromDrizzle(
+        sqliteTable('sneaky', {
+          id: text().notNull(),
+          applicationId: text('application_id').notNull(),
+          other: text(name).notNull(),
+        }),
+      ),
+    ).toThrow('same name');
+  }
 
   const storage = drizzleStorage({
     db,
@@ -310,16 +312,30 @@ it('keeps a plugin away from the columns of the host', async () => {
     },
     write,
   });
+  // Drizzle would run this, though it no longer looks like SQL.
+  const hidden = Object.assign(sql`(SELECT title FROM notes)`, {
+    getSQL: undefined,
+  });
+
   await expect(
     storage.commit([
       {
         type: 'update',
         table: 'tags',
         where: { id: ['a'] },
-        values: { name: sql`(SELECT title FROM notes)` },
+        values: { name: hidden },
       },
     ]),
-  ).rejects.toThrow('cannot be SQL');
+  ).rejects.toThrow('not plain data');
+  await expect(
+    storage.find({
+      table: 'tags',
+      where: {},
+      orderBy: { column: 'id', descending: false },
+      limit: 1,
+      after: { id: hidden },
+    }),
+  ).rejects.toThrow('not plain data');
 });
 
 it('goes through every row once, page by page', async () => {

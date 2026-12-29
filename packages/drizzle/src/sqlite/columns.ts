@@ -31,9 +31,12 @@ export function ownColumns(columns: Columns): Columns {
 export function withOwnNames<T extends SQLiteTable>(table: T): T {
   const taken = new Map<string, string>();
 
-  for (const [key, { name }] of Object.entries(getTableColumns(table))) {
-    // Drizzle can still change the name to this one when it makes the SQL.
-    const stored = toSnakeCase(name);
+  for (const [key, { name, keyAsName }] of Object.entries(
+    getTableColumns(table),
+  )) {
+    // Drizzle can still change a name that was not given, and SQLite does not
+    // tell capitals apart.
+    const stored = (keyAsName ? toSnakeCase(name) : name).toLowerCase();
     const other = taken.get(stored);
 
     if (other) {
