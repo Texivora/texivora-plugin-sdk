@@ -2,6 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
+  type Capability,
   createClient,
   definePlugin,
   defineServer,
@@ -245,7 +246,27 @@ describe('capability execution', () => {
 });
 
 // This function is compiled but never executed: inference and invalid author usage are part of the contract.
+it('leaves out a permission that is undefined', () => {
+  const plugin = definePlugin({
+    type: 'feature',
+    name: 'Notes',
+    permissions: { read: undefined, write: { description: 'Write' } },
+  });
+
+  expect(plugin.describe().sections).toEqual([
+    {
+      type: 'facts',
+      title: 'What it can do',
+      items: [{ label: 'Can change', value: 'Write' }],
+    },
+  ]);
+});
+
 function typeContracts() {
+  const queries: Record<string, Capability> = {};
+  const listed = definePlugin({ type: 'feature', name: 'Lists', queries });
+  // @ts-expect-error a defined plugin is frozen
+  delete listed.queries['list'];
   const server = createNotes();
   const client = createClient(notes, (request) =>
     server.execute(request, host()),

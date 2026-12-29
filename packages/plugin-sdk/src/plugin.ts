@@ -73,12 +73,21 @@ type Widened<T> = T extends string
       ? { [Key in keyof T]: Widened<T[Key]> }
       : T;
 
+/** Plain data that nobody can change, at any depth. */
+type Frozen<T> = T extends object
+  ? { readonly [Key in keyof T]: Frozen<T[Key]> }
+  : T;
+
 /** A field of a plugin as it is once the plugin is checked and frozen. */
 type CheckedField<Key, Value> = Key extends 'icons'
   ? Widened<Value>
   : Key extends 'contributes'
     ? readonly Contribution[]
-    : Value;
+    : Key extends 'onboarding'
+      ? Frozen<Value>
+      : Key extends 'permissions' | 'queries' | 'actions'
+        ? Readonly<Value>
+        : Value;
 
 /**
  * What every defined plugin can do. It is a class only for its type: a spread

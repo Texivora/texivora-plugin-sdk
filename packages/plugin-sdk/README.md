@@ -31,7 +31,7 @@ A plugin that breaks a rule throws `InvalidPluginError`. Its message names the f
 | `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`              |
 | `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits` |
 
-The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author` and `edits` are frozen too, but objects deeper in it, such as `icons.license`, are not. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
+The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author`, `edits`, `permissions`, `queries`, `actions` and the lists in `about` and `onboarding` are frozen too, but not every object deeper in it, such as `icons.license`. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
 
 ### Say who made it
 

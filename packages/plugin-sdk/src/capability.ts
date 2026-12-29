@@ -23,7 +23,10 @@ export type Capability = z.infer<typeof capabilitySchema>;
 
 export const capabilityContractSchema = z.strictObject({
   permissions: z
-    .partialRecord(permissionSchema, permissionDefinitionSchema)
+    .strictObject({
+      read: permissionDefinitionSchema.optional(),
+      write: permissionDefinitionSchema.optional(),
+    })
     .readonly()
     .optional(),
   queries: z.record(z.string(), capabilitySchema).readonly().optional(),

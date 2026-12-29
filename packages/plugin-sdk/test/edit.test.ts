@@ -296,6 +296,17 @@ it('stays plain data that can be stored, copied and loaded', () => {
   ).toEqual({ ...shapes });
 });
 
+it('refuses edits of something that no plugin has', () => {
+  for (const [about, property] of [
+    [{ slogan: true }, 'edits.about'],
+    [{ description: { enabled: true } }, 'edits.about'],
+  ] as const) {
+    expect(() =>
+      loadPlugin({ type: 'feature', name: 'Notes', edits: { about } }),
+    ).toThrow(`Invalid plugin property: ${property}`);
+  }
+});
+
 function typeContracts() {
   // @ts-expect-error nothing about it can change without edits
   plain.edit({ name: 'Mine' });
