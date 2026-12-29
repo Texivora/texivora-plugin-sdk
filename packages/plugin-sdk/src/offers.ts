@@ -32,30 +32,31 @@ export type Setting<Value extends string = string> = Omit<
   'options'
 > & { options: readonly Readonly<SettingOption & { value: Value }>[] };
 
-/** A named spot that other plugins put things in. */
-export interface Placeholder<
-  Accepts extends StandardSchemaV1<object> = StandardSchemaV1<object>,
-> {
-  kind: 'placeholder';
+const placeholderSchema = z.strictObject({
+  kind: z.literal('placeholder'),
   /** What people read above what is in it, such as `What elements can do`. */
-  label: string;
+  label: text(100),
   /**
    * What can go in it: a schema of an object of plain data. It has to check
    * without waiting, and to give the same result for its own output.
    */
-  accepts: Accepts;
-  /** How the plugin that puts something in it presents that to people. */
-  describe?(value: StandardSchemaV1.InferOutput<Accepts>): Fact;
-}
-
-const placeholderSchema = z.strictObject({
-  kind: z.literal('placeholder'),
-  label: text(100),
   accepts: standardSchema as z.ZodType<StandardSchemaV1<object>>,
+  /** How the plugin that puts something in it presents that to people. */
   describe: z
-    .custom<(value: unknown) => Fact>((value) => typeof value === 'function')
+    .custom<(value: never) => Fact>((value) => typeof value === 'function')
     .optional(),
 });
+
+type AnyPlaceholder = z.infer<typeof placeholderSchema>;
+
+/** A named spot that other plugins put things in. */
+export type Placeholder<
+  Accepts extends StandardSchemaV1<object> = AnyPlaceholder['accepts'],
+> = Omit<AnyPlaceholder, 'accepts' | 'describe'> & {
+  accepts: Accepts;
+  // A method, so that one for a certain value is a placeholder too.
+  describe?(value: StandardSchemaV1.InferOutput<Accepts>): Fact;
+};
 
 /** What a plugin has for others to build on. */
 export type Offer = Setting | Placeholder | Component;

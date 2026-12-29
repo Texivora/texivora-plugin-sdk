@@ -12,26 +12,28 @@ import { keySchema } from './key.js';
 import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
 
-/** The props that a component is drawn with. */
-export type ComponentProps<C extends Component> = ResolvePropsAsDefined<
-  C['props']
->;
-
-/** Something that a plugin can draw. How it does is in the plugin's views. */
-export interface Component<Props extends PropDefinitions = PropDefinitions> {
-  kind: 'component';
-  /** A schema for each prop. They have to check without waiting. */
-  props: Props;
-}
-
 export const componentSchema = z.strictObject({
   kind: z.literal('component'),
-  // React keeps these to itself, `ref` only for a class.
+  /**
+   * A schema for each prop. They have to check without waiting. React keeps
+   * `key` to itself, and `ref` for a class.
+   */
   props: z.record(
     keySchema.refine((name) => name !== 'key' && name !== 'ref'),
     standardSchema,
   ),
 });
+
+type AnyComponent = z.infer<typeof componentSchema>;
+
+/** Something that a plugin can draw. How it does is in the plugin's views. */
+export type Component<Props extends PropDefinitions = AnyComponent['props']> =
+  Omit<AnyComponent, 'props'> & { props: Props };
+
+/** The props that a component is drawn with. */
+export type ComponentProps<C extends Component> = ResolvePropsAsDefined<
+  C['props']
+>;
 
 /**
  * A component of a plugin. In `offers` other plugins can use it, and in
@@ -47,7 +49,7 @@ export function component({ props = {} }: { props?: PropDefinitions } = {}) {
   return { kind: 'component', props };
 }
 
-const viewSchema = z.strictObject({
+const filledViewSchema = z.strictObject({
   type: z.literal('component'),
   component: z.strictObject({
     /** The name in `uses`. Without it, the component is the plugin's own. */
@@ -55,13 +57,15 @@ const viewSchema = z.strictObject({
     name: keySchema,
   }),
   /** Left out when the placeholder gives them. */
-  props: z.custom<Record<string, unknown>>(isRecord).optional(),
+  props: z.custom<Record<string, unknown>>(isRecord),
 });
+
+const viewSchema = filledViewSchema.partial({ props: true });
+
+type FilledView = z.infer<typeof filledViewSchema>;
 
 /** Which component to draw, as plain data, and its props if it has them. */
 export type View = z.infer<typeof viewSchema>;
-
-type FilledView = View & { props: Record<string, unknown> };
 
 // Never there when it runs. It says what a component takes.
 declare const takes: unique symbol;
