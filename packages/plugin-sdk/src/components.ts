@@ -10,6 +10,7 @@ import { InvalidViewError } from './errors/invalid-view.js';
 import type { FeaturePlugin } from './feature.js';
 import { find } from './find.js';
 import { keySchema } from './key.js';
+import { partError } from './plugin-errors.js';
 import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
 
@@ -184,7 +185,10 @@ export function resolveView(
     owner,
     name: view.component.name,
     props: checkProps(component, props, (...path) => {
-      throw new InvalidViewError({ property: ['props', ...path].join('.') });
+      throw partError(owner, view.component.name, {
+        step: 'props',
+        property: path.join('.'),
+      });
     }),
   };
 }

@@ -5,8 +5,10 @@ import {
   type ClientArgs,
   capabilitiesOf,
 } from './capability.js';
+import { SdkError } from './errors/blueprint.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { FeaturePlugin } from './feature.js';
+import { pluginErrorFrom } from './plugin-errors.js';
 import type { CapabilityRequest } from './server.js';
 
 /** A transport must return the validated result of defineServer.execute. */
@@ -39,6 +41,17 @@ export function createClient<const P extends FeaturePlugin>(
   plugin: P,
   transport: CapabilityTransport,
 ): Client<P> {
+  async function ask(request: CapabilityRequest) {
+    try {
+      return await transport(request);
+    } catch (error) {
+      // Such as `UnknownCapabilityError`, which is no failure of the part.
+      throw error instanceof SdkError
+        ? error
+        : pluginErrorFrom(plugin, request.name, error);
+    }
+  }
+
   async function query<Name extends CapabilityName<P, 'queries'>>(
     name: Name,
     ...args: ClientArgs<CapabilityOf<P, 'queries', Name>>
@@ -48,7 +61,7 @@ export function createClient<const P extends FeaturePlugin>(
     }
 
     // Runtime validation occurs once at the server boundary, including schema transforms.
-    return (await transport({
+    return (await ask({
       kind: 'query',
       name,
       input: inputOf(args),
@@ -63,7 +76,7 @@ export function createClient<const P extends FeaturePlugin>(
       throw new UnknownCapabilityError();
     }
 
-    return (await transport({
+    return (await ask({
       kind: 'action',
       name,
       input: inputOf(args),

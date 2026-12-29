@@ -1,7 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
-import { InvalidInputError } from './errors/invalid-input.js';
-import { InvalidOutputError } from './errors/invalid-output.js';
 import type { FeaturePlugin } from './feature.js';
 import type { PartsIn } from './find.js';
 import { keySchema } from './key.js';
@@ -155,23 +153,27 @@ export function capabilitiesOf(
   return new Map(Object.entries(kind === 'query' ? queries : actions));
 }
 
+/** The value as `schema` reads it. `fail` makes the error if it does not fit. */
 export async function validateValue(
   schema: StandardSchemaV1,
   value: unknown,
-  code: 'invalid_input' | 'invalid_output',
+  fail: (property: string | undefined, cause: unknown) => Error,
 ): Promise<unknown> {
-  const error =
-    code === 'invalid_input' ? InvalidInputError : InvalidOutputError;
+  let result: StandardSchemaV1.Result<unknown>;
 
   try {
-    const result = await schema['~standard'].validate(value);
-
-    if (result.issues) {
-      throw new error();
-    }
-
-    return result.value;
-  } catch {
-    throw new error();
+    result = await schema['~standard'].validate(value);
+  } catch (error) {
+    throw fail(undefined, error);
   }
+
+  if (result.issues) {
+    const path = result.issues[0]?.path?.map((part) =>
+      String(typeof part === 'object' ? part.key : part),
+    );
+
+    throw fail(path?.join('.') || undefined, result.issues);
+  }
+
+  return result.value;
 }

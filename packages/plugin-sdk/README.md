@@ -21,16 +21,17 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
-A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` throws comes through as it is. When no single field is wrong, as in an `assets` plugin without assets, the message is only `Invalid plugin`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
+A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` throws comes through as it is. It also names the plugin, unless its `name` is what is wrong. When no single field is wrong, as in an `assets` plugin without assets, the message only says which plugin it is, such as `Invalid plugin of Shapes`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
-`definePlugin` returns the plugin with two methods. TypeScript offers two more after `withEdits`:
+`definePlugin` returns the plugin with these methods. TypeScript offers the last two after `withEdits`:
 
-| Method              | What it returns                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `describe(options)` | [Everything there is to show about it](#present-a-plugin)                              |
-| `withEdits(edits)`  | [The same plugin, of which these parts can change](#edit-a-plugin)                     |
-| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`              |
-| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits` |
+| Method              | What it returns                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `isError(error)`    | [Whether something is an error of this plugin](#errors-of-a-plugin). Only a `feature` has it |
+| `describe(options)` | [Everything there is to show about it](#present-a-plugin)                                    |
+| `withEdits(edits)`  | [The same plugin, of which these parts can change](#edit-a-plugin)                           |
+| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`                    |
+| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits`       |
 
 The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author`, `edits`, `queries`, `actions`, `components`, `placeholders`, `settings` and the lists in `about` and `onboarding` are frozen too, but not every object deeper in it, such as `icons.license`. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
 
@@ -395,7 +396,7 @@ The server's `execute(request, host)` accepts an unknown wire request. A trusted
 
 `createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument, and one whose schema takes `undefined` can be called without it. The transport must route the request to `execute` with trusted server context and return its validated output. Its type is `Client`. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
 
-Boundary failures use concrete classes such as `InvalidInputError` and `PermissionDeniedError`, with codes: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
+A query or an action that fails throws [its own error](#errors-of-a-plugin). A request that is not one throws an `InvalidRequestError`, and one for a name that the plugin does not have an `UnknownCapabilityError`. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
 
 ### Keep data in tables
 
@@ -477,12 +478,12 @@ const tasksServer = defineServer(tasks, {
 
 - When the host refuses a `commit`, it throws a `PermissionDeniedError`, and nothing of that `commit` is written. The host checks in the same write that the actor may still use this action.
 - When a value or a column is wrong, the host never gets the `commit` or `find`.
-- If the function does not catch it, the first ends the call with a `PermissionDeniedError`, and the second with an `ExecutionFailedError`. An earlier `commit` of the same call stays, so put changes that belong together in one.
+- If the function does not catch it, the call ends with [the error](#errors-of-a-plugin) of the action. Its `step` is `permission` for the first and `running` for the second. An earlier `commit` of the same call stays, so put changes that belong together in one.
 - `tables` and `commit` only work until the function is done. They are of no use in a later call.
 
 `defineServer` throws an `InvalidPluginError` for a table that is not described well. Outside of the call, add `satisfies Table` to one table, or `satisfies PluginTables` to an object of them. TypeScript then checks them there and knows their exact types.
 
-A host needs `storage` to run a plugin with tables. It is a function that gets the tables, the `kind` and `name` of the query or action, and the context, once the call is authorized. Without it, the call ends with an `ExecutionFailedError`. It returns two functions:
+A host needs `storage` to run a plugin with tables. It is a function that gets the tables, the `kind` and `name` of the query or action, and the context, once the call is authorized. Without it, every call that is allowed and has the right input fails while `running`. It returns two functions:
 
 - `find` gets `table`, `where`, `orderBy`, `limit` and `after`, and returns the rows. In `where`, each column has a list of the values that count. The order is by the column in `orderBy` and then by `id`, both in the same direction, and `after` follows it.
 - `commit` gets a list of changes, each with a `type` of `insert`, `update` or `delete`, and returns a list of rows for each. It makes them in one write or none. It throws a `PermissionDeniedError`, or any error with the code `permission_denied`, when the actor may no longer use the action or an `update` finds no row.
@@ -771,7 +772,7 @@ for (const { value } of contributionsTo(roles, workspace, 'personAccess')) {
 }
 ```
 
-Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component or a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
+Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component, and [the error](#errors-of-a-plugin) of the component when a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
 
 `needs` is data as well: `own.unfinished` is kept as `{ "kind": "query", "name": "unfinished" }`, and `notes.create` as `{ "kind": "action", "uses": "notes", "name": "create" }`. `contributionsTo` returns it next to `key` and `value`, and `resolveCapability` finds the plugin that it belongs to:
 
@@ -791,13 +792,97 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 
 The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
 
-## Custom errors
+## Errors of a plugin
 
-SDK-owned error definition/context schemas use Zod. Plugin capability schemas still accept any Standard Schema v1 implementation; authors do not need to use Zod.
+`definePlugin` makes an error for each query, action, component and placeholder of a feature, so an error says exactly where something went wrong. You set up nothing. Here `notes` is the plugin from [Features](#features):
 
-Core uses `@jfdevelops/create-error` to define its shared blueprint. Each failure is a named class extending the configured factory directly, such as `InvalidInputError`, `InvalidOrderError` or `SetupFailedError`. Code and category are class-level definition metadata. Catch a concrete class for a specific failure, or catch `SdkError` to recognize any SDK failure.
+```ts
+import type { CapabilityRequest } from '@texivora/plugin-sdk';
 
-Definition failures identify invalid contracts or prompts; onboarding failures identify failed setup attempts. Most errors take no instance context: use `new InvalidInputError()` instead of the former `new CapabilityError('invalid_input')`. `InvalidPluginError`, `InvalidViewError` and `LockedFieldError` take the name of the field, as in `new LockedFieldError({ property: 'icons.license' })`. The category classes and their code-union exports have been removed. The blueprint owns properties and JSON serialization, which exposes only name, code and message. Constructors inherit optional native ErrorOptions; caller-supplied causes are excluded from JSON. SDK boundaries never retain caught provider or schema errors.
+async function addNote(send: (request: CapabilityRequest) => Promise<unknown>) {
+  try {
+    return await createClient(notes, send).action('create', { title: 'Hi' });
+  } catch (error) {
+    if (notes.isError(error)) {
+      console.log(error.message); // Notes › create failed while running
+      console.log(error.part, error.step); // create running
+    }
+
+    throw error;
+  }
+}
+```
+
+- `notes.isError(error)` tells whether it is an error of this plugin. TypeScript then knows which names `part` can be.
+- `notes.errors.create` is the class of one part, and `notes.Error` is what all of them are, for `instanceof`.
+- `isPluginError(error)` tells whether it is an error of any plugin.
+
+Each error has a `name` such as `NotesCreateError`, the name of the `plugin`, the `kind` and the name of the `part`, and the `step` that failed. `code` is a fixed text for each step:
+
+| `step`       | What failed                                                    | `code`              |
+| ------------ | -------------------------------------------------------------- | ------------------- |
+| `input`      | A query or an action was given something else than its `input` | `invalid_input`     |
+| `permission` | The person may not use it, or the host could not tell          | `permission_denied` |
+| `running`    | The function for it threw something, or its storage failed     | `execution_failed`  |
+| `output`     | It gave something else than its `output`                       | `invalid_output`    |
+| `connection` | The client got no answer, or one that is not an error of it    | `no_answer`         |
+| `props`      | A component was given something else than its `props`          | `invalid_props`     |
+| `drawing`    | A component threw something while it was drawn                 | `drawing_failed`    |
+| `accepting`  | A placeholder does not accept what a plugin puts in it         | `not_accepted`      |
+
+An error can also have the `property` that was wrong, such as `title`, and never its value. An `accepting` error has the name of the other plugin in `from`. It is the `cause` of the `InvalidPluginError` that `definePlugin` throws for that plugin. Settings have no errors, because others only choose one of their values.
+
+### Say why
+
+An author can give a reason for people to read:
+
+```ts
+const limited = defineServer(notes, {
+  queries: { list: () => [] },
+  actions: {
+    create: (context, { title }) => {
+      if (title.length > 500) {
+        throw new notes.errors.create('A title can have 500 characters.');
+      }
+
+      return { id: context.executionId, title };
+    },
+    tidy: () => undefined,
+  },
+});
+```
+
+It is in `reason`, and at the end of the message. Write it for the person who uses the plugin, and put nothing secret in it.
+
+### Send an error to a browser
+
+The `cause` is what caused it, if there is something, for the logs of a server. For a value that a schema refused, that is the list of what was wrong. JSON leaves the `cause` out, and has the message and the fields above. When the transport of a client throws that JSON, or the error itself, the client throws the same error again, with its class:
+
+```ts
+import { isPluginError } from '@texivora/plugin-sdk';
+
+function responseFor(error: unknown) {
+  if (isPluginError(error)) {
+    console.error(error, error.cause);
+
+    return Response.json(error, { status: 400 });
+  }
+
+  return new Response(null, { status: 500 });
+}
+```
+
+If the transport throws an [error of the SDK](#errors-of-the-sdk), such as an `UnknownCapabilityError`, the client throws the same one. For anything else it throws an error with the step `connection` and that as its `cause`.
+
+A host that calls plugins in another way can use `pluginErrorFrom(plugin, name, error)`. It returns the error of that part, and wraps everything that is not one, also an error of the SDK. The step is then `connection`, or `drawing` for a component. It throws an `UnknownCapabilityError` when the plugin has no such part.
+
+The types are `PluginError`, `PluginErrors`, `PartErrorClass`, `PluginErrorStep`, `PluginErrorData` and `ErrorMethods`.
+
+## Errors of the SDK
+
+Everything else that the SDK refuses has a class of its own, such as `InvalidPluginError`, `InvalidOrderError` or `SetupFailedError`. Catch one of these for a specific failure, or `SdkError` for any of them. The errors of a plugin are not an `SdkError`.
+
+Each has a fixed `code`, and a `family` of `capability`, `definition` or `onboarding`. JSON has only the name, code and message, and never a `cause`. `InvalidPluginError`, `InvalidViewError` and `LockedFieldError` name the field, as in `new LockedFieldError({ property: 'icons.license' })`, and `InvalidPluginError` also the plugin, if it has a valid name. They never include the value of a field.
 
 ## Onboarding proof
 

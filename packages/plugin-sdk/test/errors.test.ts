@@ -3,15 +3,15 @@ import {
   AuthoredIdentityError,
   createOnboarding,
   definePlugin,
-  InvalidInputError,
   InvalidOrderError,
+  InvalidRequestError,
   SdkError,
   SetupFailedError,
 } from '../src/index.js';
 
 it('creates concrete native error classes with fixed definitions and safe serialization', () => {
   for (const error of [
-    new InvalidInputError(),
+    new InvalidRequestError(),
     new InvalidOrderError(),
     new SetupFailedError(),
   ]) {
@@ -26,15 +26,15 @@ it('creates concrete native error classes with fixed definitions and safe serial
     expect(Object.hasOwn(error, 'cause')).toBe(false);
   }
 
-  expect(new InvalidInputError()).toMatchObject({
-    name: 'InvalidInputError',
-    code: 'invalid_input',
+  expect(new InvalidRequestError()).toMatchObject({
+    name: 'InvalidRequestError',
+    code: 'invalid_request',
     family: 'capability',
   });
 });
 
 it('rejects constructor payloads and omits caller-supplied causes from JSON', () => {
-  expect(() => new InvalidInputError('private credential' as never)).toThrow(
+  expect(() => new InvalidRequestError('private credential' as never)).toThrow(
     TypeError,
   );
   const cause = new Error('secret');
@@ -71,7 +71,7 @@ it('raises specific definition and onboarding failures at their boundaries', asy
 
 function typeContracts() {
   // @ts-expect-error error identity belongs to the class definition
-  new InvalidInputError('setup_failed');
+  new InvalidRequestError('setup_failed');
   // @ts-expect-error this error has no instance context
   new SetupFailedError({ token: 'secret' });
 }

@@ -26,7 +26,7 @@ export function InspectedPluginHost(props: PluginHostProps) {
 
 It keeps the last 50 calls. Pass another number, from 1 to 500, to keep more or fewer. `clearCalls` removes them.
 
-It never keeps what a query or an action was given or gave, and of an error only its code or its name. The message of an error in a component is kept.
+It never keeps what a query or an action was given or gave, and of an error only its name and the step that failed, such as `NotesCreateError (input)`. For an error that is not one of a plugin, that is its code, or its name without one. The message of what a component threw is kept, or [the reason](../plugin-sdk/README.md#say-why) that its author gave.
 
 ## Inspect a plugin's onboarding
 

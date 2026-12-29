@@ -76,7 +76,7 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
+  `import { resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidRequestError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import { createPluginRenderer, defineViews, useOnboarding, usePlugin } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
@@ -132,17 +132,21 @@ definePlugin({type:'feature',name:'Invalid',queries:{list:{output:z.string()}}})
 // @ts-expect-error all declared handlers must be implemented
 defineServer(notes,{queries:{},actions:{}});
 void [result,list];
-const failure = new InvalidInputError();
+const refused: Error = new notes.errors.create('Too long.');
+// @ts-expect-error it has no such part
+new notes.errors.missing('Too long.');
+void refused;
+const failure = new InvalidRequestError();
 const code: string = failure.code;
 const familyMatch: boolean = failure instanceof SdkError;
 // @ts-expect-error onboarding codes cannot be used as capability codes
-new InvalidInputError('setup_failed');
+new InvalidRequestError('setup_failed');
 void [code,familyMatch,SetupFailedError];
 `,
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
+  `import {createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidRequestError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-sdk-devtools';
 import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
@@ -174,16 +178,16 @@ const host={context:{executionId:'fixture',actor:{id:'user'},scope:{workspaceId:
 const client=createClient(contract,request=>server.execute(request,host));
 if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Packed capability invocation failed');
 let rejected=false;
-try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input';}
+try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input'&&error instanceof contract.errors.create;}
 if(!rejected) throw new Error('Packed schema validation failed');
 const kept=toDrizzle('notes',{belongsTo:'project',columns:{title:z.string()}});
 if(Object.keys(getTableColumns(kept)).join()!=='id,applicationId,title') throw new Error('Packed Drizzle table failed');
 // Drizzle Kit loads a schema this way.
 if(nextRelease(definePlugin({type:'feature',name:'Released',version:'0.2.0'})).release.version!=='0.2.0') throw new Error('packed release failed');
 createRequire(import.meta.url)('@texivora/plugin-sdk-drizzle/sqlite');
-const error=new InvalidInputError();
+const error=new InvalidRequestError();
 if(!(error instanceof Error)||!(error instanceof SdkError)) throw new Error('Packed error family failed');
-if(JSON.stringify(error)!==JSON.stringify({name:'InvalidInputError',code:'invalid_input',message:'invalid_input'})) throw new Error('Packed error serialization failed');
+if(JSON.stringify(error)!==JSON.stringify({name:'InvalidRequestError',code:'invalid_request',message:'invalid_request'})) throw new Error('Packed error serialization failed');
 `,
 );
 run(['install', '--ignore-scripts'], directory);

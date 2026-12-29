@@ -1,11 +1,11 @@
-type Path = PropertyKey[];
+type Path = readonly PropertyKey[];
 
 /** Leaves `contributes` from any depth. The plugin's schema reports it. */
 export class RefusedContribution extends Error {
   readonly path: Path;
 
-  constructor(path: Path) {
-    super('Refused contribution');
+  constructor(path: Path, options?: ErrorOptions) {
+    super('Refused contribution', options);
     this.path = path;
   }
 }

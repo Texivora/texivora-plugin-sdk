@@ -16,7 +16,8 @@ import type { FeaturePlugin } from './feature.js';
 import { find, isInternal, type Part, type PartsIn, partsOf } from './find.js';
 import { keySchema } from './key.js';
 import type { PluginMethods } from './plugin.js';
-import { refuse } from './refusal.js';
+import { partError } from './plugin-errors.js';
+import { RefusedContribution, refuse } from './refusal.js';
 import {
   type PartRef,
   type Placeholder,
@@ -328,7 +329,13 @@ export function checkContributions(
         String(typeof part === 'object' ? part.key : part),
       );
 
-      return refuse('contributes', index, 'value', ...path);
+      throw new RefusedContribution(['contributes', index, 'value', ...path], {
+        cause: partError(placeholder.owner, to.name, {
+          step: 'accepting',
+          from: plugin.name,
+          property: [key, ...path].join('.'),
+        }),
+      });
     }
 
     return { to, key, ...(needs && { needs }), value: result.value };

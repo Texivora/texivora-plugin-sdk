@@ -8,7 +8,6 @@ import {
   defineServer,
   type ExecutionHost,
   type Query,
-  SdkError,
 } from '../src/index.js';
 
 const note = z.object({ id: z.string(), title: z.string() });
@@ -187,9 +186,9 @@ describe('capability execution', () => {
         await invalid.execute(request, host());
         expect.unreachable();
       } catch (error) {
-        expect(error).toBeInstanceOf(SdkError);
+        expect(error).toBeInstanceOf(notes.Error);
         expect(String(error)).not.toContain('private');
-        expect(Object.keys(error as object)).not.toContain('cause');
+        expect(JSON.stringify(error)).not.toContain('private');
       }
     }
   });

@@ -37,8 +37,10 @@ import {
   featurePluginSchema,
 } from './feature.js';
 import { partsOf } from './find.js';
+import { pluginBaseSchema } from './plugin-base.js';
+import { addErrors, type ErrorMethods } from './plugin-errors.js';
 import type { Placeholder, Setting } from './settings-and-placeholders.js';
-import { freezeDeep, issueProperty, type Strict } from './utils.js';
+import { freezeDeep, isRecord, issueProperty, type Strict } from './utils.js';
 
 /**
  * The general categories of plugins, and the fields each adds. A new kind of
@@ -202,6 +204,7 @@ export type DefinedFeaturePlugin<
   Edits extends PluginEdits | undefined = undefined,
 > = Readonly<FeaturePlugin<Feature>> &
   PluginMethods &
+  ErrorMethods<Feature> &
   FeatureMethods<Feature> &
   (Edits extends PluginEdits
     ? { readonly edits: Edits } & EditableFeature<Feature, Edits>
@@ -262,9 +265,20 @@ export function parsePlugin(plugin: unknown): Plugin {
   const result = pluginSchema.safeParse(plugin);
 
   if (!result.success) {
-    throw new InvalidPluginError({
-      property: issueProperty(result.error.issues[0]),
-    });
+    const [issue] = result.error.issues;
+    const name = pluginBaseSchema.shape.name.safeParse(
+      isRecord(plugin) ? plugin['name'] : undefined,
+    );
+    const cause = issue?.code === 'custom' && issue.params?.['cause'];
+
+    throw new InvalidPluginError(
+      {
+        property: issueProperty(issue),
+        // A value that was refused stays out of the message.
+        ...(name.success && { plugin: name.data }),
+      },
+      cause ? { cause } : undefined,
+    );
   }
 
   return result.data;
@@ -292,6 +306,7 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
   markDefined(plugin, identity);
 
   if (plugin.type === 'feature') {
+    addErrors(plugin);
     freezeDeep(plugin.contributes);
 
     for (const { kind, part } of partsOf(plugin).values()) {

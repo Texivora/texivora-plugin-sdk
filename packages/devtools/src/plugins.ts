@@ -1,7 +1,8 @@
-import type {
-  FeaturePlugin,
-  ObservedCall,
-  PluginObserver,
+import {
+  type FeaturePlugin,
+  isPluginError,
+  type ObservedCall,
+  type PluginObserver,
 } from '@texivora/plugin-sdk';
 
 /** A placeholder on the page, and what is in it. */
@@ -45,12 +46,12 @@ export interface PluginActivity {
   calls: readonly InspectedCall[];
 }
 
-function messageOf(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Which error it was. Its message could have what the call was given. */
-function codeOf(error: unknown) {
+function nameOf(error: unknown) {
+  if (isPluginError(error)) {
+    return `${error.name} (${error.step})`;
+  }
+
   if (!(error instanceof Error)) {
     return 'Error';
   }
@@ -58,6 +59,15 @@ function codeOf(error: unknown) {
   return 'code' in error && typeof error.code === 'string'
     ? error.code
     : error.name;
+}
+
+/** Which error it was, and what the component threw. */
+function messageOf(error: unknown) {
+  // With a reason, its author said what others can see of it.
+  const cause =
+    isPluginError(error) && !error.reason ? (error.cause ?? error) : error;
+
+  return `${nameOf(error)}: ${cause instanceof Error ? cause.message : String(cause)}`;
 }
 
 function ownerOf(plugin: FeaturePlugin, uses: string | undefined) {
@@ -185,7 +195,7 @@ export function createPluginInspector(limit = 50) {
                   ...call,
                   state: failure ? 'failed' : 'done',
                   duration: Math.round(performance.now() - startedAt),
-                  ...(failure && { error: codeOf(failure.error) }),
+                  ...(failure && { error: nameOf(failure.error) }),
                 }
               : call,
           ),
