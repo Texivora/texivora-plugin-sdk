@@ -44,13 +44,13 @@ The first release has the `version` of the plugin, or `1.0.0` without one. After
 
 What counts as each of them:
 
-- **Major:** a query, action, component, placeholder, setting, option of a setting or contribution is gone, or became `internal`. One takes less than before, needs something new, or gives something else or possibly nothing. The `type` of the plugin is another one.
-- **Minor:** there is a new one of these, or a new plugin in `uses`. One takes more than before, or gives more fields.
+- **Major:** a query, action, component, placeholder, setting, option of a setting or contribution is gone, or a query, action or component became `internal`. One takes less than before, needs something new, or gives something else or possibly nothing. The `type` of the plugin is another one.
+- **Minor:** there is a new one of these, or a new plugin in `uses`. One takes more than before, or gives something else that still fits its old schema, such as an object with more fields.
 - **Patch:** a label, the `name`, the `author`, the `about`, the `icons` or the `onboarding` changed. A contribution has the same key and another value or `needs`, or they are in another order. A plugin is no longer in `uses`.
 
 Something `internal` does not count, because no other plugin can use it. An application can still use it, so say so with `atLeast` when you change one that yours does. A change of `edits` does not count either.
 
-`changes` has everything that changed, with the `level`, `what` happened (`added`, `removed` or `changed`) and the `path`, such as `queries.count.output`. It is empty for a first release. It can also be empty for a later one, when only `atLeast` or the plugin's own `version` made it higher.
+`changes` has everything that changed, with the `level`, `what` happened (`added`, `removed` or `changed`) and the `path`, such as `queries.count.output`. When the `type` of the plugin changed, it only has that. It is empty for a first release. It can also be empty for a later one, when only `atLeast` or the plugin's own `version` made it higher.
 
 ## Choose a higher version
 
