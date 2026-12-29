@@ -282,6 +282,46 @@ it('names columns like Drizzle does', () => {
   expect(imageURL?.name).toBe('image_url');
 });
 
+it('keeps a plugin away from the columns of the host', async () => {
+  const tableWith = (column: string) =>
+    table({ belongsTo: 'project', columns: { [column]: z.string() } });
+
+  for (const column of ['applicationID', 'Id']) {
+    expect(() => toDrizzle('sneaky', tableWith(column))).toThrow('same name');
+  }
+
+  expect(() =>
+    fromDrizzle(
+      sqliteTable('sneaky', {
+        id: text().notNull(),
+        applicationId: text('application_id').notNull(),
+        other: text('application_id').notNull(),
+      }),
+    ),
+  ).toThrow('same name');
+
+  const storage = drizzleStorage({
+    db,
+    tables: drizzleTables,
+    scope: {
+      workspaceId: 'workspace',
+      applicationId: 'project',
+      installationId: 'installation',
+    },
+    write,
+  });
+  await expect(
+    storage.commit([
+      {
+        type: 'update',
+        table: 'tags',
+        where: { id: ['a'] },
+        values: { name: sql`(SELECT title FROM notes)` },
+      },
+    ]),
+  ).rejects.toThrow('cannot be SQL');
+});
+
 it('goes through every row once, page by page', async () => {
   const orders = [2, null, 1, 2, null, 1, 3];
   await run(({ commit }) =>

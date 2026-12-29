@@ -15,6 +15,7 @@ import {
   gt,
   isNotNull,
   isNull,
+  isSQLWrapper,
   lt,
   or,
   type SQL,
@@ -48,6 +49,13 @@ export interface DrizzleStorageOptions<Result, Schema extends Values> {
    * to check in that same write that the actor may still do this.
    */
   write(steps: readonly WriteStep[]): Promise<readonly unknown[]>;
+}
+
+/** Refuses what Drizzle would run as SQL, which could reach any row. */
+function ensurePlain(values: Values) {
+  if (Object.values(values).some(isSQLWrapper)) {
+    throw new Error('A value of a plugin cannot be SQL');
+  }
 }
 
 /** Where a value is one of these. SQL never finds `null` as a value. */
@@ -154,6 +162,7 @@ export function drizzleStorage<Result, Schema extends Values>({
     if ('values' in change) {
       // Drizzle leaves out a column that it does not know without a word.
       Object.keys(change.values).forEach(columnOf);
+      ensurePlain(change.values);
     }
 
     switch (change.type) {
@@ -191,6 +200,7 @@ export function drizzleStorage<Result, Schema extends Values>({
   return {
     find: async ({ table: name, where, orderBy, limit, after }) => {
       const { table, columns, columnOf, within } = open(name);
+      ensurePlain(after ?? {});
       const order = orderBy.descending ? desc : asc;
 
       return db

@@ -6,10 +6,11 @@ import {
   type InferInsertModel,
   type InferSelectModel,
   is,
+  isSQLWrapper,
   SQL,
 } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { ownColumns, type ScopeColumn } from './columns.js';
+import { ownColumns, type ScopeColumn, withOwnNames } from './columns.js';
 
 /** A Drizzle table that a plugin can keep data in. */
 export type DrizzleTable = SQLiteTable & { id: Column } & (
@@ -50,9 +51,9 @@ function withDefault(column: Column): unknown {
 }
 
 function schemaOf(name: string, column: Column): StandardSchemaV1 {
-  const isPlain = ['string', 'number', 'boolean', 'json'].includes(
-    column.dataType,
-  );
+  const isPlain =
+    ['string', 'number', 'boolean', 'json'].includes(column.dataType) &&
+    column.getSQLType() !== 'blob';
 
   if (!isPlain) {
     throw new Error(`Column ${name} does not hold plain data`);
@@ -69,6 +70,11 @@ function schemaOf(name: string, column: Column): StandardSchemaV1 {
       vendor: 'texivora',
       validate: (given) => {
         const value = given === undefined ? withDefault(column) : given;
+
+        if (isSQLWrapper(value)) {
+          return { issues: [{ message: `Column ${name} got SQL` }] };
+        }
+
         const isValid = value === null ? !column.notNull : fits(column, value);
 
         return isValid ? { value } : { issues: [{ message: 'Invalid value' }] };
@@ -104,7 +110,7 @@ type Described<T extends DrizzleTable> = Table<{
 export function fromDrizzle<T extends DrizzleTable>(
   drizzleTable: T,
 ): Described<T> {
-  const all = getTableColumns(drizzleTable);
+  const all = getTableColumns(withOwnNames(drizzleTable));
   const { id, ...columns } = ownColumns(all);
 
   if (id?.dataType !== 'string') {

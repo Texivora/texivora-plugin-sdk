@@ -43,8 +43,8 @@ export const tables = { tasks: fromDrizzle(tasksTable) };
 - The table needs a text `id`, and an `applicationId` when its rows belong to a project or a `workspaceId` when they belong to a workspace. It can have both, and an `installationId`. With an `applicationId`, the rows belong to a project.
 - A plugin can choose the `id` of a row, so make it unique within the project or workspace. With `id` alone as the primary key, an id that one project uses is taken in all others.
 - The plugin does not see `workspaceId`, `applicationId` and `installationId`. The host fills them in, and only finds rows where all of them fit.
-- Defaults from `.default(value)`, `.$defaultFn()` and `.$onUpdateFn()` work, and the last also sets a value on an update that has none. A column that can be empty is `null` without a value.
-- A column has to hold a text, a number, a boolean or JSON. `fromDrizzle` throws an error for any other, such as a date, and for a default in SQL.
+- Defaults from `.default(value)`, `.$defaultFn()` and `.$onUpdateFn()` work, and the last also sets a value on an update that has none. Both functions have to return a plain value and not SQL. A column that can be empty is `null` without a value.
+- A column has to hold a text, a number, a boolean or JSON. `fromDrizzle` throws an error for any other, such as a date or a blob, and for a default in SQL.
 - Give a JSON column a type with `.$type<...>()`. Without one, TypeScript lets a plugin leave out a value that is required.
 - It checks the type of a value and the choices of an `enum`. It does not check what is in a JSON column, or a length. Use `table` with a schema for that.
 
@@ -61,7 +61,7 @@ export const tasks = toDrizzle('tasks', tables.tasks);
 
 `toDrizzle` gives back the table that `fromDrizzle` got, with its own name. For one that was described with `table`, it makes a table with the name you give, and names its columns in snake case, as Drizzle does. Its primary key is the project or workspace with the `id`. Give it the same object that `table` or `fromDrizzle` returned. Two plugins can use the same name for a table, so give each its own in your database.
 
-It makes a column from the JSON Schema of what a schema returns, as Zod 4.2 and others provide under `~standard`. Without that, it throws an error. Texts, numbers and booleans get a column of their own, and anything else is kept as JSON.
+It makes a column from the JSON Schema of what a schema returns, as Zod 4.2 and others provide under `~standard`. Without that, it throws an error. It also does for two columns with the same name in the database, such as `applicationID`, which is `application_id` like the column of the host. Texts, numbers and booleans get a column of their own, and anything else is kept as JSON.
 
 It does not create the table in the database. Export the tables from the schema that Drizzle Kit reads, or write the migration yourself.
 

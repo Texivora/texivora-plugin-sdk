@@ -1,4 +1,6 @@
-import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
+import { getTableColumns } from 'drizzle-orm';
+import { toSnakeCase } from 'drizzle-orm/casing';
+import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 /** The columns that say whose a row is. The host fills them in. */
 export const scopeColumns = [
@@ -20,4 +22,26 @@ export function ownColumns(columns: Columns): Columns {
   return Object.fromEntries(
     Object.entries(columns).filter(([name]) => !isScopeColumn(name)),
   );
+}
+
+/**
+ * Refuses two columns that are one in the database. A plugin could otherwise
+ * reach a column of the host, such as with `applicationID`.
+ */
+export function withOwnNames<T extends SQLiteTable>(table: T): T {
+  const taken = new Map<string, string>();
+
+  for (const [key, { name }] of Object.entries(getTableColumns(table))) {
+    // Drizzle can still change the name to this one when it makes the SQL.
+    const stored = toSnakeCase(name);
+    const other = taken.get(stored);
+
+    if (other) {
+      throw new Error(`Columns ${other} and ${key} have the same name`);
+    }
+
+    taken.set(stored, key);
+  }
+
+  return table;
 }

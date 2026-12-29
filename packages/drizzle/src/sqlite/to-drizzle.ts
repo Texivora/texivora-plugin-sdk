@@ -10,6 +10,7 @@ import {
   sqliteTable,
   text,
 } from 'drizzle-orm/sqlite-core';
+import { withOwnNames } from './columns.js';
 import { sourceOf } from './from-drizzle.js';
 
 interface JsonSchema {
@@ -87,7 +88,9 @@ export function toDrizzle(name: string, description: Table): SQLiteTable {
   }
 
   // A plugin can choose an id, which others may have chosen too.
-  return sqliteTable(name, builders, (table) => [
-    primaryKey({ columns: [table[owner]!, table['id']!] }),
-  ]);
+  return withOwnNames(
+    sqliteTable(name, builders, (table) => [
+      primaryKey({ columns: [table[owner]!, table['id']!] }),
+    ]),
+  );
 }
