@@ -10,7 +10,8 @@ import type {
 import type { IconAssets } from './assets.js';
 import { authorLabel, namesOf } from './author.js';
 import type { Permission, PermissionDefinition } from './capability.js';
-import type { ElementAction } from './element-actions.js';
+import type { FeaturePlugin } from './feature.js';
+import type { Placeholder } from './offers.js';
 import type { Plugin, PluginType } from './plugin.js';
 
 export interface DescribedGalleryItem extends GalleryItem {
@@ -140,16 +141,29 @@ function permissionSections(
     : [];
 }
 
-function elementActionSections(
-  actions: Readonly<Record<string, ElementAction>>,
-): DescribedSection[] {
-  const items = Object.values(actions).map(
-    ({ label, description }): Fact => ({ label, value: description }),
-  );
+/** What it puts in each placeholder, as the owner of that presents it. */
+function contributionSections({
+  uses = {},
+  contributes = [],
+}: FeaturePlugin): DescribedSection[] {
+  const sections = new Map<Placeholder, Fact[]>();
 
-  return items.length > 0
-    ? [{ type: 'facts', title: 'What elements can do', items }]
-    : [];
+  for (const { to, value } of contributes) {
+    const offer = uses[to.uses]?.offers?.[to.offer];
+
+    if (offer?.kind === 'placeholder' && offer.describe) {
+      sections.set(offer, [
+        ...(sections.get(offer) ?? []),
+        offer.describe(value),
+      ]);
+    }
+  }
+
+  return [...sections].map(([{ label }, items]) => ({
+    type: 'facts',
+    title: label,
+    items,
+  }));
 }
 
 /** What follows from the plugin's own fields, so no author has to repeat it. */
@@ -159,7 +173,7 @@ function ownSections(plugin: Plugin, options: DescribeOptions) {
       return plugin.icons ? iconSections(plugin.icons, options) : [];
     case 'feature':
       return [
-        ...elementActionSections(plugin.elementActions ?? {}),
+        ...contributionSections(plugin),
         ...permissionSections(plugin.permissions ?? {}),
       ];
   }

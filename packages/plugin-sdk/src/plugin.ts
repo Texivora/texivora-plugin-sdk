@@ -5,6 +5,13 @@ import {
   assetsPluginSchema,
 } from './assets.js';
 import {
+  type Contribution,
+  checkContributions,
+  type Handles,
+  markDefined,
+  type UsedPlugins,
+} from './contributions.js';
+import {
   type DescribeOptions,
   describePlugin,
   type PluginDescription,
@@ -46,6 +53,11 @@ export type Plugin<Type extends PluginType = PluginType> = {
   feature: FeaturePlugin;
 }[Type];
 
+/** A plugin as it is written, where `contributes` is still a function. */
+type PluginInput =
+  | AssetPlugin
+  | (Omit<FeaturePlugin, 'contributes'> & { contributes?: unknown });
+
 /**
  * `T` with general texts and numbers, because checking a plugin trims its
  * texts and an edit can change them.
@@ -59,9 +71,11 @@ type Widened<T> = T extends string
       : T;
 
 /** A field of a plugin as it is once the plugin is checked and frozen. */
-type CheckedField<Key, Value> = Key extends 'elementActions' | 'icons'
+type CheckedField<Key, Value> = Key extends 'icons'
   ? Widened<Value>
-  : Value;
+  : Key extends 'contributes'
+    ? readonly Contribution[]
+    : Value;
 
 /**
  * What every defined plugin can do. It is a class only for its type: a spread
@@ -151,7 +165,7 @@ type EditsIn<T> = T extends { edits: infer Edits extends PluginEdits }
  * What `definePlugin` returns for `T`: the plugin type it names, with the
  * fields it was defined with, and what a defined plugin can do.
  */
-export type DefinedPlugin<T extends Plugin = Plugin> = T extends {
+export type DefinedPlugin<T extends PluginInput = Plugin> = T extends {
   type: 'assets';
 }
   ? {
@@ -203,7 +217,16 @@ export function parsePlugin(plugin: unknown) {
   }
 
   // The schema checks it, but its type has `undefined` for what is left out.
-  return result.data as Plugin;
+  const checked = result.data as Plugin;
+
+  if (checked.type === 'feature' && checked.contributes !== undefined) {
+    return {
+      ...checked,
+      contributes: checkContributions(checked.contributes, checked.uses),
+    };
+  }
+
+  return checked;
 }
 
 /**
@@ -221,6 +244,14 @@ function addMethods(plugin: Plugin): LoadedPlugin {
 
   Object.freeze(plugin.author);
   freezeDeep(plugin.edits);
+  markDefined(plugin);
+
+  if (plugin.type === 'feature') {
+    freezeDeep(plugin.contributes);
+    Object.values(plugin.offers ?? {}).forEach(Object.freeze);
+    Object.freeze(plugin.offers);
+    Object.freeze(plugin.uses);
+  }
 
   return Object.freeze(
     Object.defineProperties(
@@ -237,8 +268,15 @@ function addMethods(plugin: Plugin): LoadedPlugin {
  * TypeScript and again when it runs. The result is a copy that keeps the types
  * of what it adds, and can be described. `withEdits` lets it be edited too.
  */
-export function definePlugin<const T extends Plugin>(
-  plugin: T & Strict<T, Plugin<T['type']>>,
+export function definePlugin<
+  const T extends PluginInput,
+  const Uses extends UsedPlugins = Record<never, never>,
+>(
+  plugin: T &
+    Strict<T, Plugin<T['type']>> & {
+      uses?: Uses;
+      contributes?: (used: Handles<Uses>) => readonly Contribution[];
+    },
 ): DefinedPlugin<T> {
   return loadPlugin(plugin) as unknown as DefinedPlugin<T>;
 }

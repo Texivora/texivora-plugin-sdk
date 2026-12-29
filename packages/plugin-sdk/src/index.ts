@@ -23,6 +23,8 @@ export type {
 } from './capability.js';
 export { permissionSchema } from './capability.js';
 export * from './client.js';
+export type { Contribution, Handles, UsedPlugins } from './contributions.js';
+export { changesSetting, contributionsTo } from './contributions.js';
 export * from './definition.js';
 export type {
   DescribedAuthor,
@@ -43,10 +45,6 @@ export type {
   FormValues,
 } from './edit-form.js';
 export type { AssetEdits, PluginEdits } from './edits.js';
-export type {
-  ElementAction,
-  ElementActionOption,
-} from './element-actions.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
@@ -70,6 +68,14 @@ export { UndeclaredPermissionError } from './errors/undeclared-permission.js';
 export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
+export type {
+  Offer,
+  OfferRef,
+  Placeholder,
+  Setting,
+  SettingChange,
+} from './offers.js';
+export { placeholder, setting, settingChangeSchema } from './offers.js';
 export * from './onboarding.js';
 export type {
   DefinedAssetPlugin,

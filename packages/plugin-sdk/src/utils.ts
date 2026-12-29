@@ -14,6 +14,13 @@ export function httpsUrl(error?: string) {
     .max(500);
 }
 
+/** A schema of any library that follows Standard Schema v1. */
+export const standardSchema = z.custom<StandardSchemaV1>((value) => {
+  const standard = (value as StandardSchemaV1 | undefined)?.['~standard'];
+
+  return standard?.version === 1 && typeof standard.validate === 'function';
+});
+
 const packagePath =
   /^(?:\.\/|@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*\/|[a-z0-9][\w.-]*\/)(?:\w[\w.-]*\/)*\w[\w.-]*$/i;
 
@@ -55,6 +62,8 @@ type At<Shape, Key> = Shape extends unknown
   : never;
 type Leaf =
   | StandardSchemaV1
+  // A plugin that is defined already, as in `uses`.
+  | { withEdits(edits: never): unknown }
   | readonly unknown[]
   | string
   | number
