@@ -1,5 +1,5 @@
 import isEqual from 'fast-deep-equal';
-import type { Contract, ContractOffer, ContractType } from './contract.js';
+import type { Contract, ContractType } from './contract.js';
 import { covers, isSameSchema, withOtherFields } from './schemas.js';
 
 export type ChangeLevel = 'major' | 'minor' | 'patch';
@@ -8,7 +8,7 @@ export type ChangeLevel = 'major' | 'minor' | 'patch';
 export interface Change {
   level: ChangeLevel;
   what: 'added' | 'removed' | 'changed';
-  /** Where it is, such as `offers.create.input`. */
+  /** Where it is, such as `actions.create.input`. */
   path: string;
 }
 
@@ -96,44 +96,63 @@ function compareLabels(path: string, last: string, next: string): Change[] {
   return last === next ? [] : [{ level: 'patch', what: 'changed', path }];
 }
 
-function compareOffers(
-  path: string,
-  last: ContractOffer,
-  next: ContractOffer,
-): Change[] {
-  if (last.kind === 'component' && next.kind === 'component') {
-    return pairs(last.props, next.props).flatMap(({ name, last, next }) =>
-      compareTypes(`${path}.props.${name}`, 'takes', last, next),
-    );
-  }
+type Compare<Part> = (path: string, last: Part, next: Part) => Change[];
 
-  if (last.kind === 'placeholder' && next.kind === 'placeholder') {
-    return [
-      ...compareLabels(`${path}.label`, last.label, next.label),
-      ...compareTypes(`${path}.accepts`, 'takes', last.accepts, next.accepts),
-    ];
-  }
+const compareCapabilities: Compare<Contract['actions'][string]> = (
+  path,
+  last,
+  next,
+) => [
+  ...compareLabels(`${path}.label`, last.label, next.label),
+  ...compareTypes(`${path}.input`, 'takes', last.input, next.input),
+  ...compareTypes(`${path}.output`, 'gives', last.output, next.output),
+];
 
-  if (last.kind === 'setting' && next.kind === 'setting') {
-    return [
-      ...compareLabels(`${path}.label`, last.label, next.label),
-      ...compareNamed(`${path}.options`, last.values, next.values, 'minor'),
-    ];
-  }
+const compareComponents: Compare<Contract['components'][string]> = (
+  path,
+  last,
+  next,
+) =>
+  pairs(last.props, next.props).flatMap(({ name, last, next }) =>
+    compareTypes(`${path}.props.${name}`, 'takes', last, next),
+  );
 
-  if (
-    (last.kind === 'query' || last.kind === 'action') &&
-    (next.kind === 'query' || next.kind === 'action') &&
-    last.kind === next.kind
-  ) {
-    return [
-      ...compareLabels(`${path}.label`, last.label, next.label),
-      ...compareTypes(`${path}.input`, 'takes', last.input, next.input),
-      ...compareTypes(`${path}.output`, 'gives', last.output, next.output),
-    ];
-  }
+const comparePlaceholders: Compare<Contract['placeholders'][string]> = (
+  path,
+  last,
+  next,
+) => [
+  ...compareLabels(`${path}.label`, last.label, next.label),
+  ...compareTypes(`${path}.accepts`, 'takes', last.accepts, next.accepts),
+];
 
-  return [{ level: 'major', what: 'changed', path }];
+const compareSettings: Compare<Contract['settings'][string]> = (
+  path,
+  last,
+  next,
+) => [
+  ...compareLabels(`${path}.label`, last.label, next.label),
+  ...compareNamed(`${path}.options`, last.options, next.options, 'minor'),
+];
+
+/** What changed in one group of parts, such as `queries`. */
+function compareParts<Part>(
+  group: string,
+  last: Readonly<Record<string, Part>>,
+  next: Readonly<Record<string, Part>>,
+  compare: Compare<Part>,
+) {
+  return pairs(last, next).flatMap(({ name, last, next }): Change[] => {
+    const path = `${group}.${name}`;
+
+    if (last && next) {
+      return compare(path, last, next);
+    }
+
+    return last
+      ? [{ level: 'major', what: 'removed', path }]
+      : [{ level: 'minor', what: 'added', path }];
+  });
 }
 
 /** Values that others know by name, where only the name matters to them. */
@@ -178,19 +197,21 @@ export function compareContracts(last: Contract, next: Contract): Change[] {
   }
 
   return [
-    ...pairs(last.offers, next.offers).flatMap(
-      ({ name, last, next }): Change[] => {
-        const path = `offers.${name}`;
-
-        if (last && next) {
-          return compareOffers(path, last, next);
-        }
-
-        return last
-          ? [{ level: 'major', what: 'removed', path }]
-          : [{ level: 'minor', what: 'added', path }];
-      },
+    ...compareParts('queries', last.queries, next.queries, compareCapabilities),
+    ...compareParts('actions', last.actions, next.actions, compareCapabilities),
+    ...compareParts(
+      'components',
+      last.components,
+      next.components,
+      compareComponents,
     ),
+    ...compareParts(
+      'placeholders',
+      last.placeholders,
+      next.placeholders,
+      comparePlaceholders,
+    ),
+    ...compareParts('settings', last.settings, next.settings, compareSettings),
     ...compareNamed('contributes', last.contributes, next.contributes, 'minor'),
     ...compareOrder(last.contributes, next.contributes),
     // Whoever has the plugin has to get these with it.

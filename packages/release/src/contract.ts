@@ -2,7 +2,14 @@ import type {
   StandardJSONSchemaV1,
   StandardSchemaV1,
 } from '@standard-schema/spec';
-import type { Offer, Plugin } from '@texivora/plugin-sdk';
+import type {
+  Action,
+  Component,
+  Placeholder,
+  Plugin,
+  Query,
+  Setting,
+} from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const typeSchema = z.strictObject({
@@ -15,36 +22,34 @@ const typeSchema = z.strictObject({
 /** What a schema of a plugin takes or gives, as plain data. */
 export type ContractType = z.infer<typeof typeSchema>;
 
-const offerSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.enum(['query', 'action']),
-    label: z.string(),
-    input: typeSchema.optional(),
-    output: typeSchema.optional(),
-  }),
-  z.strictObject({
-    kind: z.literal('placeholder'),
-    label: z.string(),
-    accepts: typeSchema,
-  }),
-  z.strictObject({
-    kind: z.literal('component'),
-    props: z.record(z.string(), typeSchema),
-  }),
-  z.strictObject({
-    kind: z.literal('setting'),
-    label: z.string(),
-    /** The label of each value. */
-    values: z.record(z.string(), z.string()),
-  }),
-]);
+const capabilitySchema = z.strictObject({
+  label: z.string(),
+  input: typeSchema.optional(),
+  output: typeSchema.optional(),
+});
 
-export type ContractOffer = z.infer<typeof offerSchema>;
+const componentSchema = z.strictObject({
+  props: z.record(z.string(), typeSchema),
+});
+
+const placeholderSchema = z.strictObject({
+  label: z.string(),
+  accepts: typeSchema,
+});
+
+const settingSchema = z.strictObject({
+  label: z.string(),
+  /** The label of each value. */
+  options: z.record(z.string(), z.string()),
+});
 
 export const contractSchema = z.strictObject({
   type: z.enum(['assets', 'feature']),
-  /** What others can use, by its name. */
-  offers: z.record(z.string(), offerSchema),
+  queries: z.record(z.string(), capabilitySchema),
+  actions: z.record(z.string(), capabilitySchema),
+  components: z.record(z.string(), componentSchema),
+  placeholders: z.record(z.string(), placeholderSchema),
+  settings: z.record(z.string(), settingSchema),
   /** What it puts in others: the plugin, the placeholder and its key. */
   contributes: z.record(z.string(), z.json()),
   /** The names of the plugins that it needs. */
@@ -103,41 +108,48 @@ function typeOf(
   };
 }
 
-function contractOffer(offer: Offer): ContractOffer {
-  switch (offer.kind) {
-    case 'query':
-    case 'action':
-      return {
-        kind: offer.kind,
-        label: offer.label,
-        ...(offer.input && { input: typeOf(offer.input, 'input') }),
-        ...(offer.output && { output: typeOf(offer.output, 'output') }),
-      };
-    case 'placeholder':
-      return {
-        kind: offer.kind,
-        label: offer.label,
-        accepts: typeOf(offer.accepts, 'input'),
-      };
-    case 'component':
-      return {
-        kind: offer.kind,
-        props: Object.fromEntries(
-          Object.entries(offer.props).map(([name, schema]) => [
-            name,
-            typeOf(schema, 'input'),
-          ]),
-        ),
-      };
-    case 'setting':
-      return {
-        kind: offer.kind,
-        label: offer.label,
-        values: Object.fromEntries(
-          offer.options.map(({ value, label }) => [value, label]),
-        ),
-      };
-  }
+/** Each of these that others can use, as `describe` says it. */
+function sharedParts<Part extends object, Described>(
+  parts: Readonly<Record<string, Part>> = {},
+  describe: (part: Part) => Described,
+) {
+  return Object.fromEntries(
+    Object.entries(parts)
+      .filter(([, part]) => !('internal' in part && part.internal))
+      .map(([name, part]) => [name, describe(part)]),
+  );
+}
+
+function capability({ label, input, output }: Query | Action) {
+  return {
+    label,
+    ...(input && { input: typeOf(input, 'input') }),
+    ...(output && { output: typeOf(output, 'output') }),
+  };
+}
+
+function component({ props = {} }: Component) {
+  return {
+    props: Object.fromEntries(
+      Object.entries(props).map(([name, schema]) => [
+        name,
+        typeOf(schema, 'input'),
+      ]),
+    ),
+  };
+}
+
+function placeholder({ label, accepts }: Placeholder) {
+  return { label, accepts: typeOf(accepts, 'input') };
+}
+
+function setting({ label, options }: Setting) {
+  return {
+    label,
+    options: Object.fromEntries(
+      options.map(({ value, label }) => [value, label]),
+    ),
+  };
 }
 
 /** The name of each used plugin, with its name in `uses` if two are the same. */
@@ -154,7 +166,7 @@ function namesOf(uses: NonNullable<Plugin<'feature'>['uses']>) {
   );
 }
 
-/** What others can see of `plugin`. What it keeps to itself is left out. */
+/** What others can see of `plugin`. What is internal is left out. */
 export function contractOf(plugin: Plugin): Contract {
   const { type, name, author, about } = plugin;
   const presents = { name, author, about };
@@ -162,28 +174,31 @@ export function contractOf(plugin: Plugin): Contract {
   if (plugin.type === 'assets') {
     return {
       type,
-      offers: {},
+      queries: {},
+      actions: {},
+      components: {},
+      placeholders: {},
+      settings: {},
       contributes: {},
       uses: [],
       presents: toRecord({ ...presents, icons: plugin.icons }),
     };
   }
 
-  const { offers = {}, uses = {}, contributes = [], onboarding } = plugin;
+  const { uses = {}, contributes = [], onboarding } = plugin;
   const names = namesOf(uses);
 
   return {
     type,
-    offers: Object.fromEntries(
-      Object.entries(offers).map(([name, offer]) => [
-        name,
-        contractOffer(offer),
-      ]),
-    ),
+    queries: sharedParts(plugin.queries, capability),
+    actions: sharedParts(plugin.actions, capability),
+    components: sharedParts(plugin.components, component),
+    placeholders: sharedParts(plugin.placeholders, placeholder),
+    settings: sharedParts(plugin.settings, setting),
     contributes: toRecord(
       Object.fromEntries(
         contributes.map(({ to, key, needs, value }) => [
-          `${names.get(to.uses)}.${to.offer}.${key}`,
+          `${names.get(to.uses)}.${to.name}.${key}`,
           { ...(needs && { needs }), value },
         ]),
       ),

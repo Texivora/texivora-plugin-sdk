@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { type Change, type ChangeLevel, compareContracts } from './compare.js';
 import {
   type Contract,
-  type ContractOffer,
   type ContractType,
   contractOf,
   contractSchema,
@@ -24,7 +23,7 @@ export interface NextRelease {
   /** What changed since the last release. Empty for the first one. */
   changes: readonly Change[];
   /**
-   * Where a change can't be noticed, such as `offers.save.input`, because its
+   * Where a change can't be noticed, such as `actions.save.input`, because its
    * schema can't say what it takes or gives.
    */
   unknown: readonly string[];
@@ -36,27 +35,36 @@ function largest(found: readonly ChangeLevel[]) {
   return levels.findLast((level) => found.includes(level));
 }
 
-/** What a contract says about each schema of an offer. */
-function typesIn(offer: ContractOffer) {
-  switch (offer.kind) {
-    case 'query':
-    case 'action':
-      return { input: offer.input, output: offer.output };
-    case 'placeholder':
-      return { accepts: offer.accepts };
-    case 'component':
-      return offer.props;
-    case 'setting':
-      return {};
-  }
+/** The schemas in one group of a contract that could not say what they are. */
+function unknownIn<Part>(
+  group: string,
+  parts: Readonly<Record<string, Part>>,
+  typesOf: (part: Part) => Readonly<Record<string, ContractType | undefined>>,
+) {
+  return Object.entries(parts).flatMap(([name, part]) =>
+    Object.entries(typesOf(part))
+      .filter(([, type]) => type && !type.schema)
+      .map(([field]) => `${group}.${name}.${field}`),
+  );
 }
 
-function unknownIn({ offers }: Contract) {
-  return Object.entries(offers).flatMap(([name, offer]) =>
-    Object.entries<ContractType | undefined>(typesIn(offer))
-      .filter(([, type]) => type && !type.schema)
-      .map(([field]) => `offers.${name}.${field}`),
-  );
+function unknownTypes(contract: Contract) {
+  return [
+    ...(['queries', 'actions'] as const).flatMap((group) =>
+      unknownIn(group, contract[group], ({ input, output }) => ({
+        input,
+        output,
+      })),
+    ),
+    ...unknownIn('components', contract.components, ({ props }) =>
+      Object.fromEntries(
+        Object.entries(props).map(([name, type]) => [`props.${name}`, type]),
+      ),
+    ),
+    ...unknownIn('placeholders', contract.placeholders, ({ accepts }) => ({
+      accepts,
+    })),
+  ];
 }
 
 /**
@@ -70,7 +78,7 @@ export function nextRelease(
   { atLeast }: { atLeast?: ChangeLevel | undefined } = {},
 ): NextRelease {
   const contract = contractOf(plugin);
-  const unknown = unknownIn(contract);
+  const unknown = unknownTypes(contract);
 
   if (!last) {
     return {

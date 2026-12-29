@@ -1,45 +1,37 @@
-import {
-  action,
-  component,
-  definePlugin,
-  type Plugin,
-  placeholder,
-  query,
-  setting,
-  view,
-} from '@texivora/plugin-sdk';
+import { definePlugin, type Plugin, view } from '@texivora/plugin-sdk';
 import { expect, it } from 'vite-plus/test';
 import { z } from 'zod';
 import { nextRelease, releaseSchema } from '../src/index.js';
 
 const note = z.strictObject({ id: z.string(), text: z.string().max(100) });
 
-const offers = {
-  notes: query({ label: 'See notes', output: z.array(note) }),
-  create: action({
-    label: 'Add a note',
-    input: z.strictObject({ text: z.string().max(100) }),
-    output: note,
-  }),
-  card: component({ props: { title: z.string() } }),
-  menu: placeholder({
-    label: 'Menu',
-    accepts: z.strictObject({ view: view() }),
-  }),
-  order: setting({
-    label: 'Order',
-    options: [
-      { value: 'newest', label: 'Newest first' },
-      { value: 'oldest', label: 'Oldest first' },
-    ],
-  }),
+const list = { label: 'See notes', output: z.array(note) };
+const create = {
+  label: 'Add a note',
+  input: z.strictObject({ text: z.string().max(100) }),
+  output: note,
+};
+const menu = { label: 'Menu', accepts: z.strictObject({ view: view() }) };
+const order = {
+  label: 'Order',
+  options: [
+    { value: 'newest', label: 'Newest first' },
+    { value: 'oldest', label: 'Oldest first' },
+  ],
+};
+const parts = {
+  queries: { list },
+  actions: { create },
+  components: { card: { props: { title: z.string() } } },
+  placeholders: { menu },
+  settings: { order },
 };
 
 function notes(changes: object = {}): Plugin {
   return definePlugin({
     type: 'feature',
     name: 'Notes',
-    offers,
+    ...parts,
     ...changes,
   } as never);
 }
@@ -50,10 +42,7 @@ const last = releaseSchema.parse(
 );
 
 function versionWith(changed: object) {
-  const { release, changes } = nextRelease(
-    notes({ offers: { ...offers, ...changed } }),
-    last,
-  );
+  const { release, changes } = nextRelease(notes(changed), last);
 
   return [release.version, ...changes.map(({ path }) => path)];
 }
@@ -73,41 +62,56 @@ it('is a patch when others see no difference in what they can use', () => {
       .version,
   ).toBe('1.2.4');
   expect(
-    versionWith({ notes: { ...offers.notes, label: 'Read notes' } }),
-  ).toEqual(['1.2.4', 'offers.notes.label']);
+    versionWith({ queries: { list: { ...list, label: 'Read notes' } } }),
+  ).toEqual(['1.2.4', 'queries.list.label']);
+  expect(
+    nextRelease(
+      notes({
+        actions: { create, tidy: { label: 'Tidy up', internal: true } },
+      }),
+      last,
+    ).release,
+  ).toBe(last);
 });
 
 it('is a minor one when everything that others use still works', () => {
   for (const [changed, path] of [
-    [{ remove: action({ label: 'Remove a note' }) }, 'offers.remove'],
     [
-      {
-        create: {
-          ...offers.create,
-          input: z.strictObject({
-            text: z.string().max(200),
-            color: z.string().optional(),
-          }),
-        },
-      },
-      'offers.create.input',
+      { actions: { create, remove: { label: 'Remove a note' } } },
+      'actions.remove',
     ],
     [
       {
-        notes: {
-          ...offers.notes,
-          output: z.array(note.extend({ createdAt: z.string() })),
+        actions: {
+          create: {
+            ...create,
+            input: z.strictObject({
+              text: z.string().max(200),
+              color: z.string().optional(),
+            }),
+          },
         },
       },
-      'offers.notes.output',
+      'actions.create.input',
     ],
     [
       {
-        card: component({
-          props: { title: z.string(), icon: z.string().optional() },
-        }),
+        queries: {
+          list: {
+            ...list,
+            output: z.array(note.extend({ createdAt: z.string() })),
+          },
+        },
       },
-      'offers.card.props.icon',
+      'queries.list.output',
+    ],
+    [
+      {
+        components: {
+          card: { props: { title: z.string(), icon: z.string().optional() } },
+        },
+      },
+      'components.card.props.icon',
     ],
   ] as const) {
     expect(versionWith(changed)).toEqual(['1.3.0', path]);
@@ -115,59 +119,60 @@ it('is a minor one when everything that others use still works', () => {
 });
 
 it('is a major one when something that others use stops working', () => {
-  const { menu, ...withoutMenu } = offers;
-  expect(
-    nextRelease(notes({ offers: withoutMenu }), last).release.version,
-  ).toBe('2.0.0');
-
   for (const [changed, path] of [
+    [{ placeholders: {} }, 'placeholders.menu'],
+    [{ actions: { create: { ...create, internal: true } } }, 'actions.create'],
     [
-      { notes: { ...offers.notes, output: z.array(note).optional() } },
-      'offers.notes.output',
+      { queries: { list: { ...list, output: z.array(note).optional() } } },
+      'queries.list.output',
     ],
     [
       {
-        create: {
-          ...offers.create,
-          input: z.strictObject({ text: z.string().max(50) }),
+        actions: {
+          create: {
+            ...create,
+            input: z.strictObject({ text: z.string().max(50) }),
+          },
         },
       },
-      'offers.create.input',
+      'actions.create.input',
     ],
     [
-      { notes: { ...offers.notes, output: z.array(z.string()) } },
-      'offers.notes.output',
+      { queries: { list: { ...list, output: z.array(z.string()) } } },
+      'queries.list.output',
     ],
     [
       {
-        notes: {
-          ...offers.notes,
-          input: z.strictObject({ search: z.string() }),
+        queries: {
+          list: { ...list, input: z.strictObject({ search: z.string() }) },
         },
       },
-      'offers.notes.input',
-    ],
-    [
-      { card: component({ props: { title: z.string(), icon: z.string() } }) },
-      'offers.card.props.icon',
+      'queries.list.input',
     ],
     [
       {
-        menu: placeholder({
-          label: 'Menu',
-          accepts: z.strictObject({ view: view(), label: z.string() }),
-        }),
+        components: {
+          card: { props: { title: z.string(), icon: z.string() } },
+        },
       },
-      'offers.menu.accepts',
+      'components.card.props.icon',
     ],
     [
       {
-        order: setting({
-          label: 'Order',
-          options: [{ value: 'newest', label: 'Newest first' }],
-        }),
+        placeholders: {
+          menu: {
+            label: 'Menu',
+            accepts: z.strictObject({ view: view(), label: z.string() }),
+          },
+        },
       },
-      'offers.order.options.oldest',
+      'placeholders.menu.accepts',
+    ],
+    [
+      {
+        settings: { order: { ...order, options: order.options.slice(0, 1) } },
+      },
+      'settings.order.options.oldest',
     ],
   ] as const) {
     expect(versionWith(changed)).toEqual(['2.0.0', path]);
@@ -178,14 +183,14 @@ it('keeps what a plugin puts in others', () => {
   const host = definePlugin({
     type: 'feature',
     name: 'Host',
-    offers: { menu: offers.menu },
+    placeholders: { menu },
   });
   const filling = (...keys: string[]) =>
     definePlugin({
       type: 'feature',
       name: 'Filling',
       uses: { host },
-      components: { item: component() },
+      components: { item: {} },
       contributes: ({ host }, own) =>
         keys.map((key) => host.menu.add({ key, view: own.item() })),
     });
@@ -204,8 +209,8 @@ it('keeps what a plugin puts in others', () => {
 });
 
 it('tells two used plugins with one name apart', () => {
-  const one = definePlugin({ type: 'feature', name: 'Host', offers });
-  const two = definePlugin({ type: 'feature', name: 'Host', offers });
+  const one = definePlugin({ type: 'feature', name: 'Host' });
+  const two = definePlugin({ type: 'feature', name: 'Host' });
   const filling = (uses: object) =>
     definePlugin({ type: 'feature', name: 'Filling', uses } as never) as Plugin;
   const { release } = nextRelease(filling({ one }));
@@ -217,27 +222,25 @@ it('tells two used plugins with one name apart', () => {
 
 it('compares patterns where they are, and names that mean something else', () => {
   const save = (input: z.ZodType) => ({
-    save: action({ label: 'Save', input }),
+    actions: { save: { label: 'Save', input } },
   });
   const slug = z.string().regex(/^[a-z]+$/);
   const { release } = nextRelease(
-    notes({
-      offers: save(z.strictObject({ title: slug, link: z.string() })),
-    }),
+    notes(save(z.strictObject({ title: slug, link: z.string() }))),
   );
 
   for (const input of [
     z.strictObject({ title: z.string(), link: slug }),
     z.strictObject({ link: z.string() }),
   ]) {
-    expect(
-      nextRelease(notes({ offers: save(input) }), release).release.version,
-    ).toBe('2.0.0');
+    expect(nextRelease(notes(save(input)), release).release.version).toBe(
+      '2.0.0',
+    );
   }
 });
 
 it('lets the author go further, and never back', () => {
-  const removed = { offers: {} };
+  const removed = { queries: {} };
 
   expect(nextRelease(notes(), last, { atLeast: 'patch' }).release.version).toBe(
     '1.2.4',
@@ -254,9 +257,9 @@ it('lets the author go further, and never back', () => {
 });
 
 it('says where it cannot tell what changed', () => {
-  const upload = action({ label: 'Upload', input: z.instanceof(Blob) });
+  const upload = { label: 'Upload', input: z.instanceof(Blob) };
 
-  expect(nextRelease(notes({ offers: { upload } })).unknown).toEqual([
-    'offers.upload.input',
+  expect(nextRelease(notes({ actions: { upload } })).unknown).toEqual([
+    'actions.upload.input',
   ]);
 });
