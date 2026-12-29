@@ -11,6 +11,7 @@ const updates = definePlugin({
   type: 'feature',
   name: 'Updates',
   uses: { core },
+  components: { version: {} },
 });
 
 it('follows what is on the page, and keeps the newest calls', () => {
@@ -24,6 +25,18 @@ it('follows what is on the page, and keeps the newest calls', () => {
     plugins: ['Core', 'Updates'],
     views: [{ plugin: 'Updates', owner: 'Core', component: 'button' }],
   });
+  const secret = new Error('hunter2');
+  const leaveFailed = observer.view({
+    plugin: updates,
+    view: { type: 'component', component: { name: 'version' } },
+    failure: {
+      error: new updates.errors.version('Offline.', { cause: secret }),
+    },
+  });
+  expect(inspector.getSnapshot().views[1]?.error).toBe(
+    'UpdatesVersionError (drawing): Updates \u203a version failed while drawing: Offline.',
+  );
+  leaveFailed();
   leave();
   expect(inspector.getSnapshot()).toMatchObject({ plugins: [], views: [] });
 

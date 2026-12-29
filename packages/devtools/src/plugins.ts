@@ -63,7 +63,9 @@ function nameOf(error: unknown) {
 
 /** Which error it was, and what the component threw. */
 function messageOf(error: unknown) {
-  const cause = isPluginError(error) ? (error.cause ?? error) : error;
+  // With a reason, its author said what others can see of it.
+  const cause =
+    isPluginError(error) && !error.reason ? (error.cause ?? error) : error;
 
   return `${nameOf(error)}: ${cause instanceof Error ? cause.message : String(cause)}`;
 }
