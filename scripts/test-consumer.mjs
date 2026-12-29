@@ -65,15 +65,19 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
+  `import { component, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
+import { createPluginRenderer, defineViews, useOnboarding } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
 import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
 const plugin = definePlugin({type: 'feature', name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
 void describePlugin(plugin).category;
 // @ts-expect-error every type of section needs a component
 createPluginRenderer({text:()=>null});
+const card = definePlugin({type: 'feature', name: 'Card', offers: {card: component({props: {label: z.string()}})}});
+defineViews(card, {card: ({label}) => label.trim()});
+// @ts-expect-error every component needs a view
+defineViews(card, {});
 const external: FeaturePlugin<{onboarding: {readonly mode: 'form'; readonly prompts: {readonly title: {readonly type: 'text'; readonly label: 'Title'}}}}> = plugin;
 // @ts-expect-error registry identity is not author-provided
 definePlugin({type: 'feature', name: 'Invalid', id: 'manual'});
