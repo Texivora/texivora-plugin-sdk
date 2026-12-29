@@ -134,7 +134,8 @@ export type ServerHandlers<
   tables?: Tables;
   queries: Handlers<P, 'queries', QueryContext<Tables>>;
   actions: Handlers<P, 'actions', ActionContext<Tables>>;
-};
+  // Functions that use tables would find none if these were left out.
+} & (keyof Tables extends never ? unknown : { tables: unknown });
 
 /** Goes by the code, as a host can have a copy of the SDK of its own. */
 function isDenied(error: unknown) {
@@ -189,7 +190,10 @@ export function defineServer<
     host: Partial<StorageHost>,
   ) {
     if (Object.keys(declaredTables).length === 0) {
-      return { context: { ...context, tables: {} }, close: () => {} };
+      return {
+        context: Object.freeze({ ...context, tables: {} }),
+        close: () => {},
+      };
     }
 
     if (!host.storage) {
@@ -203,12 +207,12 @@ export function defineServer<
     );
 
     return {
-      context: {
+      context: Object.freeze({
         ...context,
         tables,
         // A query that writes would skip what decides who can change something.
         ...(capability.kind === 'action' && { commit }),
-      },
+      }),
       close,
     };
   }

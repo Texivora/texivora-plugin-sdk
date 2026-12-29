@@ -5,7 +5,22 @@ import type { PluginTables, Table } from './tables.js';
 import { isRecord } from './utils.js';
 
 type Values = Readonly<Record<string, unknown>>;
-type StoredValue = string | number | boolean | null;
+
+const storedValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+]);
+type StoredValue = z.infer<typeof storedValueSchema>;
+
+/** What someone looks for in a column, as a list of the values that count. */
+const searchedSchema = z.union([
+  storedValueSchema.transform((value) => [value]),
+  z
+    .strictObject({ anyOf: z.array(storedValueSchema) })
+    .transform(({ anyOf }) => anyOf),
+]);
 
 /** For each column the values that count. With none, no row does. */
 export type StoredWhere = Readonly<Record<string, readonly StoredValue[]>>;
@@ -76,28 +91,17 @@ function changedWhere(name: string, table: Table, where: Values) {
     : storedWhere(name, table, where);
 }
 
-function isStoredValue(value: unknown): value is StoredValue {
-  return (
-    value === null || ['string', 'number', 'boolean'].includes(typeof value)
-  );
-}
-
 function storedWhere(name: string, table: Table, where: Values): StoredWhere {
   checkColumns(name, table, Object.keys(where));
 
   return Object.fromEntries(
     Object.entries(where).map(([column, value]) => {
-      const values: unknown[] =
-        isRecord(value) && Array.isArray(value['anyOf'])
-          ? value['anyOf']
-          : [value];
+      const values = searchedSchema.safeParse(value);
 
       // Without a value, it would count for every row instead of none.
-      if (!values.every(isStoredValue)) {
-        return misuse(name, `${column} has nothing to look for`);
-      }
-
-      return [column, values];
+      return values.success
+        ? [column, values.data]
+        : misuse(name, `${column} has nothing to look for`);
     }),
   );
 }
@@ -112,7 +116,9 @@ async function storedValues(
   const entries = await Promise.all(
     used.map(async (column) => {
       const schema = columns[column] as StandardSchemaV1;
-      const result = await schema['~standard'].validate(values[column]);
+      // A column can have the name of something that every object has.
+      const value = Object.hasOwn(values, column) ? values[column] : undefined;
+      const result = await schema['~standard'].validate(value);
 
       // A database has no `undefined`, so it would come back as something else.
       return result.issues || result.value === undefined
@@ -189,7 +195,10 @@ function readerOf(name: string, table: Table, storage: PluginStorage) {
       const { where = {}, orderBy, limit, after } = findSchema.parse(options);
       checkColumns(name, table, [orderBy.column, ...Object.keys(after ?? {})]);
 
-      if (after && !('id' in after && orderBy.column in after)) {
+      if (
+        after &&
+        !['id', orderBy.column].every((column) => Object.hasOwn(after, column))
+      ) {
         misuse(name, `after needs id and ${orderBy.column}`);
       }
 
