@@ -36,4 +36,5 @@ To update a plugin:
 - In the data of a contribution, `to` and the `setting` of a change have a `name` instead of an `offer`. The type `OfferRef` is now `PartRef`, and `Offer` is gone.
 - `Query`, `Action`, `Component`, `Placeholder` and `Setting` have no `kind`. The `kind` of a `CapabilityRef` still says whether it is a query or an action. `Component` has no type argument, and its `props` can be left out.
 - `OwnHandles` takes `Components, Queries, Actions`. `CapabilityHandle` takes the kind as its second type argument, such as `CapabilityHandle<Query, 'query'>`.
+- `createClient` and `usePlugin` return a `Client`, which has a name so that the types of a package can have it.
 - Update plugins that use each other together. A plugin that was defined with an older version is refused in `uses`.

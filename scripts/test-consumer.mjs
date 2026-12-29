@@ -77,7 +77,7 @@ writeFileSync(
   join(directory, 'consumer.ts'),
   `import { resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
 import {z} from 'zod';
-import { createPluginRenderer, defineViews, useOnboarding } from '@texivora/plugin-sdk-react';
+import { createPluginRenderer, defineViews, useOnboarding, usePlugin } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
 import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
 import { fromDrizzle, toDrizzle } from '@texivora/plugin-sdk-drizzle/sqlite';
@@ -121,6 +121,7 @@ const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_conte
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{workspaceId:'workspace',applicationId:'application',installationId:'installation'}},authorize:()=>true}));
 const result:Promise<string> = client.action('create',{title:'Hello'});
 const list:Promise<string[]> = client.query('list');
+export function useNotes(): Promise<string[]> { return usePlugin(notes).query('list'); }
 // @ts-expect-error capability name must be declared
 client.query('missing');
 // @ts-expect-error wrong input type
