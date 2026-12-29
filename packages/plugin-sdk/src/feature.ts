@@ -1,15 +1,26 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
+import {
+  type Contribution,
+  checkContributions,
+  RefusedContribution,
+  type UsedPlugins,
+  usesSchema,
+} from './contributions.js';
 import type { Condition, Onboarding } from './definition.js';
 import { type PluginEdits, pluginEditsSchema } from './edits.js';
-import { type ElementAction, elementActionsSchema } from './element-actions.js';
+import { type Offer, offersSchema } from './offers.js';
 import { type PluginBase, pluginBaseSchema } from './plugin-base.js';
+import { standardSchema } from './utils.js';
 
 /** What a `feature` plugin declares: what it can do and how to set it up. */
 export interface FeatureFields extends CapabilityContract {
-  /** What elements of a page can do with it, by a name of your own. */
-  elementActions?: Readonly<Record<string, ElementAction>>;
+  /** What others can build on: settings and placeholders, by their names. */
+  offers?: Readonly<Record<string, Offer>>;
+  /** The plugins it builds on, by names of its own. */
+  uses?: UsedPlugins;
+  /** What it puts in the placeholders of those plugins. */
+  contributes?: readonly Contribution[];
   onboarding?: Onboarding;
 }
 
@@ -20,12 +31,6 @@ export type FeaturePlugin<Feature extends FeatureFields = FeatureFields> =
     /** What `withEdits` lets change. Without it, nothing can. */
     edits?: PluginEdits;
   } & Feature;
-
-const standardSchema = z.custom<StandardSchemaV1>((value) => {
-  const standard = (value as StandardSchemaV1 | undefined)?.['~standard'];
-
-  return standard?.version === 1 && typeof standard.validate === 'function';
-});
 
 const capability = z.strictObject({
   description: z.string().optional(),
@@ -85,7 +90,10 @@ const featureSchema = pluginBaseSchema.extend({
     .optional(),
   queries: z.record(z.string(), capability).optional(),
   actions: z.record(z.string(), capability).optional(),
-  elementActions: elementActionsSchema.optional(),
+  offers: offersSchema.optional(),
+  uses: usesSchema.optional(),
+  // Checked with the placeholders it goes in, once the rest is.
+  contributes: z.unknown().optional(),
   onboarding: z
     .discriminatedUnion('mode', [
       z.strictObject({ mode: z.literal('form'), prompts }),
@@ -97,8 +105,12 @@ const featureSchema = pluginBaseSchema.extend({
     .optional(),
 });
 
-export const featurePluginSchema = featureSchema.superRefine(
-  ({ about }, context) => {
+type CheckedFeature = Omit<z.infer<typeof featureSchema>, 'contributes'> & {
+  contributes?: readonly Contribution[];
+};
+
+export const featurePluginSchema = featureSchema
+  .superRefine(({ about }, context) => {
     const index =
       about?.sections?.findIndex(({ type }) => type === 'gallery') ?? -1;
 
@@ -109,5 +121,24 @@ export const featurePluginSchema = featureSchema.superRefine(
         path: ['about', 'sections', index, 'type'],
       });
     }
-  },
-);
+  })
+  .transform(({ contributes, ...feature }, context): CheckedFeature => {
+    if (contributes === undefined) {
+      return feature;
+    }
+
+    try {
+      return {
+        ...feature,
+        contributes: checkContributions(contributes, feature.uses),
+      };
+    } catch (error) {
+      if (!(error instanceof RefusedContribution)) {
+        throw error;
+      }
+
+      context.addIssue({ code: 'custom', path: error.path });
+
+      return z.NEVER;
+    }
+  });

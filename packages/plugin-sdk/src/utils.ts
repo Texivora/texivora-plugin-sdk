@@ -14,6 +14,13 @@ export function httpsUrl(error?: string) {
     .max(500);
 }
 
+/** A schema of any library that follows Standard Schema v1. */
+export const standardSchema = z.custom<StandardSchemaV1>((value) => {
+  const standard = (value as StandardSchemaV1 | undefined)?.['~standard'];
+
+  return standard?.version === 1 && typeof standard.validate === 'function';
+});
+
 const packagePath =
   /^(?:\.\/|@[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*\/|[a-z0-9][\w.-]*\/)(?:\w[\w.-]*\/)*\w[\w.-]*$/i;
 
@@ -26,12 +33,17 @@ export function packageFile(extension: RegExp) {
   return z.string().max(200).regex(packagePath).regex(extension);
 }
 
-/** The path of the field an issue is about, never its value. */
-export function issueProperty(issue: z.core.$ZodIssue | undefined) {
+/** Where the field is that an issue is about. */
+export function issuePath(issue: z.core.$ZodIssue | undefined) {
   const field =
     issue?.code === 'unrecognized_keys' ? issue.keys.slice(0, 1) : [];
 
-  return [...(issue?.path ?? []), ...field].map(String).join('.');
+  return [...(issue?.path ?? []), ...field];
+}
+
+/** The path of the field an issue is about, never its value. */
+export function issueProperty(issue: z.core.$ZodIssue | undefined) {
+  return issuePath(issue).map(String).join('.');
 }
 
 /** Whether a value is an object with fields, rather than a list. */
@@ -55,6 +67,8 @@ type At<Shape, Key> = Shape extends unknown
   : never;
 type Leaf =
   | StandardSchemaV1
+  // A plugin that is defined already, as in `uses`.
+  | { withEdits(edits: never): unknown }
   | readonly unknown[]
   | string
   | number
