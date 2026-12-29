@@ -252,7 +252,7 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 
 `useContributions` returns what the plugins put in a placeholder, in the order of `plugins`. Each one has an `id` for React's `key`, the `plugin` that contributed it, and the `key`, `value` and `needs` that it gave. It does not leave anything out, so check `needs` yourself.
 
-`PluginView` draws one view, and an error while it is drawn stays inside.
+`PluginView` draws one view, and an error while it is drawn stays inside. The `observer` gets it as [the error](../plugin-sdk/README.md#errors-of-a-plugin) of that component.
 
 | Prop      | What it is                                                                                                                                          |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

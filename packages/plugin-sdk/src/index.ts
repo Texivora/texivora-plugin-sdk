@@ -74,12 +74,9 @@ export type { AssetEdits, PluginEdits } from './edits.js';
 export { AuthoredIdentityError } from './errors/authored-identity.js';
 export { SdkError } from './errors/blueprint.js';
 export { DisposedError } from './errors/disposed.js';
-export { ExecutionFailedError } from './errors/execution-failed.js';
 export { IncompleteError } from './errors/incomplete.js';
 export { InvalidHandlersError } from './errors/invalid-handlers.js';
-export { InvalidInputError } from './errors/invalid-input.js';
 export { InvalidOrderError } from './errors/invalid-order.js';
-export { InvalidOutputError } from './errors/invalid-output.js';
 export { InvalidPluginError } from './errors/invalid-plugin.js';
 export { InvalidPromptKeysError } from './errors/invalid-prompt-keys.js';
 export { InvalidRequestError } from './errors/invalid-request.js';
@@ -120,6 +117,15 @@ export type {
 } from './plugin.js';
 export { definePlugin, loadPlugin, pluginSchema } from './plugin.js';
 export type { PluginBase } from './plugin-base.js';
+export type {
+  ErrorMethods,
+  PartErrorClass,
+  PluginError,
+  PluginErrorData,
+  PluginErrorStep,
+  PluginErrors,
+} from './plugin-errors.js';
+export { isPluginError, pluginErrorFrom } from './plugin-errors.js';
 export { listFacts, matchesSearch } from './search.js';
 export type {
   ActionContext,

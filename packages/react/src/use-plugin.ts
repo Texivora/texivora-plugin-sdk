@@ -3,6 +3,7 @@ import {
   createClient,
   type FeaturePlugin,
   isSamePlugin,
+  pluginErrorFrom,
   UnknownCapabilityError,
   UnusedPluginError,
 } from '@texivora/plugin-sdk';
@@ -47,7 +48,8 @@ export function usePlugin<const P extends FeaturePlugin>(plugin: P): Client<P> {
         end?.();
 
         return result;
-      } catch (error) {
+      } catch (cause) {
+        const error = pluginErrorFrom(plugin, name, cause);
         end?.({ error });
 
         throw error;

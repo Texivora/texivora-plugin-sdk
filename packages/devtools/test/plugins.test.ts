@@ -1,8 +1,12 @@
-import { definePlugin } from '@texivora/plugin-sdk';
+import { definePlugin, pluginErrorFrom } from '@texivora/plugin-sdk';
 import { expect, it } from 'vite-plus/test';
 import { createPluginInspector } from '../src/index.js';
 
-const core = definePlugin({ type: 'feature', name: 'Core' });
+const core = definePlugin({
+  type: 'feature',
+  name: 'Core',
+  actions: { check: { label: 'Check for updates' } },
+});
 const updates = definePlugin({
   type: 'feature',
   name: 'Updates',
@@ -23,13 +27,14 @@ it('follows what is on the page, and keeps the newest calls', () => {
   leave();
   expect(inspector.getSnapshot()).toMatchObject({ plugins: [], views: [] });
 
-  const call = { plugin: core, kind: 'query', name: 'versions' } as const;
+  const call = { plugin: core, kind: 'action', name: 'check' } as const;
   const [endFirst, , endLast] = [1, 2, 3].map(() => observer.call(call));
   // It is no longer listed.
   endFirst?.();
-  endLast?.({ error: new Error('Wrong password: hunter2') });
+  const cause = new Error('Wrong password: hunter2');
+  endLast?.({ error: pluginErrorFrom(core, 'check', cause) });
 
   const { calls } = inspector.getSnapshot();
   expect(calls.map(({ state }) => state)).toEqual(['failed', 'running']);
-  expect(calls[0]?.error).toBe('Error');
+  expect(calls[0]?.error).toBe('CoreCheckError (connection)');
 });

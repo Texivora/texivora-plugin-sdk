@@ -133,8 +133,8 @@ importers:
   packages/plugin-sdk:
     dependencies:
       '@jfdevelops/create-error':
-        specifier: ^0.2.3
-        version: 0.2.3
+        specifier: ^0.3.1
+        version: 0.3.1
       '@jfdevelops/multi-step-form-core':
         specifier: 1.0.0
         version: 1.0.0
@@ -636,6 +636,10 @@ packages:
 
   '@jfdevelops/create-error@0.3.0':
     resolution: {integrity: sha512-0FSqcHGsxhIAAdupeU6JPkwtNMjejsIIFA3Zqr2n/dOaOE0h8pq/xJOyTrI/rpCP2fJBgN2CeMAq5FSIzQ33Nw==}
+    engines: {node: '>=20.19.0'}
+
+  '@jfdevelops/create-error@0.3.1':
+    resolution: {integrity: sha512-i3hPmgBAJQUyDkTnH20Wb6zg9iTQN6y1GSNHxCwx/pqpFpCswKU4lYlid6XLMycDfhSZuGJqd3/XX3WK2zPlEA==}
     engines: {node: '>=20.19.0'}
 
   '@jfdevelops/multi-step-form-core@1.0.0':
@@ -3010,6 +3014,10 @@ snapshots:
       '@standard-schema/spec': 1.1.0
 
   '@jfdevelops/create-error@0.3.0':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+
+  '@jfdevelops/create-error@0.3.1':
     dependencies:
       '@standard-schema/spec': 1.1.0
 

@@ -9,15 +9,14 @@ import {
   type HandlerOutput,
   validateValue,
 } from './capability.js';
-import { ExecutionFailedError } from './errors/execution-failed.js';
 import { InvalidHandlersError } from './errors/invalid-handlers.js';
-import { InvalidInputError } from './errors/invalid-input.js';
 import { InvalidPluginError } from './errors/invalid-plugin.js';
 import { InvalidRequestError } from './errors/invalid-request.js';
 import { PermissionDeniedError } from './errors/permission-denied.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { FeaturePlugin } from './feature.js';
 import { type Plugin, parsePlugin } from './plugin.js';
+import { isPluginError, partError } from './plugin-errors.js';
 import { type PluginStorage, storageFor } from './storage.js';
 import {
   type Commit,
@@ -125,6 +124,28 @@ function isDenied(error: unknown) {
   return isRecord(error) && error['code'] === new PermissionDeniedError().code;
 }
 
+/** What the function of a query or an action threw, as an error of that. */
+function failureOf(plugin: FeaturePlugin, name: string, cause: unknown) {
+  // What a `commit` refused is not a failure of the plugin.
+  if (isDenied(cause)) {
+    return partError(plugin, name, { step: 'permission' }, { cause });
+  }
+
+  if (!isPluginError(cause) || cause.plugin !== plugin.name) {
+    return partError(plugin, name, { step: 'running' }, { cause });
+  }
+
+  // Its author chose this one, so people can read the reason.
+  return cause.part === name
+    ? cause
+    : partError(
+        plugin,
+        name,
+        { step: 'running', reason: cause.reason },
+        { cause },
+      );
+}
+
 /** Binds handlers to the contract without exposing a transport or choosing a database. */
 export function defineServer<
   const P extends Plugin<'feature'>,
@@ -185,7 +206,7 @@ export function defineServer<
     }
 
     if (!host.storage) {
-      throw new ExecutionFailedError();
+      throw new Error('A host needs `storage` to run a plugin with tables');
     }
 
     const { tables, commit, close } = storageFor(
@@ -224,27 +245,37 @@ export function defineServer<
         throw new UnknownCapabilityError();
       }
 
+      function failed(
+        failure: Parameters<typeof partError>[2],
+        cause: unknown,
+      ) {
+        return partError(plugin, name, failure, { cause });
+      }
+
       let context: ExecutionContext;
+      let allowed: unknown;
 
       try {
         context = structuredClone(host.context);
         freezeDeep(context);
-        const allowed = await host.authorize({ kind, name }, context);
-
-        if (allowed !== true) {
-          throw new PermissionDeniedError();
-        }
-      } catch {
-        throw new PermissionDeniedError();
+        allowed = await host.authorize({ kind, name }, context);
+      } catch (error) {
+        throw failed({ step: 'permission' }, error);
       }
 
-      const input = capability.input
-        ? await validateValue(capability.input, sent, 'invalid_input')
-        : undefined;
+      if (allowed !== true) {
+        throw partError(plugin, name, { step: 'permission' });
+      }
 
       if (!capability.input && sent !== undefined) {
-        throw new InvalidInputError();
+        throw partError(plugin, name, { step: 'input' });
       }
+
+      const input =
+        capability.input &&
+        (await validateValue(capability.input, sent, (property, cause) =>
+          failed({ step: 'input', property }, cause),
+        ));
 
       let output: unknown;
       let close: (() => void) | undefined;
@@ -254,16 +285,15 @@ export function defineServer<
         close = call.close;
         output = await handler(call.context, input);
       } catch (error) {
-        // What a `commit` refused is not a failure of the plugin.
-        throw isDenied(error)
-          ? new PermissionDeniedError()
-          : new ExecutionFailedError();
+        throw failureOf(plugin, name, error);
       } finally {
         close?.();
       }
 
       return capability.output
-        ? validateValue(capability.output, output, 'invalid_output')
+        ? validateValue(capability.output, output, (property, cause) =>
+            failed({ step: 'output', property }, cause),
+          )
         : undefined;
     },
   };

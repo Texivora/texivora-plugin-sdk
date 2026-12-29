@@ -122,7 +122,7 @@ it('draws what plugins contribute, and runs what they ask', async () => {
       return () => seen.push(`${name} gone`);
     },
     view({ view, failure }) {
-      seen.push(`${view.component.name}${failure ? ' failed' : ''}`);
+      seen.push(failure ? `${failure.error}` : `${view.component.name} drawn`);
 
       return () => {};
     },
@@ -155,7 +155,7 @@ it('draws what plugins contribute, and runs what they ask', async () => {
   expect(seen).toEqual(
     expect.arrayContaining([
       'bar 3',
-      'broken failed',
+      'GreeterBrokenError: Greeter \u203a broken failed while drawing',
       'Greeter asks greeting',
       'greeting done',
       'bar gone',

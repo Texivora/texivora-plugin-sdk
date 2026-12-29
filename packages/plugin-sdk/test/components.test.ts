@@ -114,20 +114,23 @@ it('finds the plugin and the props of a view', () => {
 it('refuses a view that it cannot draw', () => {
   const { view } = roleChoice!.value;
 
-  for (const [other, given, property] of [
-    [view, {}, 'props.person'],
-    [view, { person: { id: 7 } }, 'props.person.id'],
-    [{ ...view, component: { name: 'toString' } }, {}, 'component'],
-    // Only its own plugin can use this one.
-    [{ ...view, component: { uses: 'card', name: 'shadow' } }, {}, 'component'],
-    [
-      { ...view, component: { uses: 'workspace', name: 'settings' } },
-      {},
-      'component',
-    ],
+  for (const [given, property] of [
+    [{}, 'person'],
+    [{ person: { id: 7 } }, 'person.id'],
   ] as const) {
-    expect(() => resolveView(permissions, other, given), property).toThrow(
-      new InvalidViewError({ property }),
+    expect(() => resolveView(permissions, view, given)).toThrow(
+      `Permissions \u203a roleChoice failed while checking its props (${property})`,
+    );
+  }
+
+  for (const component of [
+    { name: 'toString' },
+    // Only its own plugin can use this one.
+    { uses: 'card', name: 'shadow' },
+    { uses: 'workspace', name: 'settings' },
+  ]) {
+    expect(() => resolveView(permissions, { ...view, component })).toThrow(
+      InvalidViewError,
     );
   }
 });

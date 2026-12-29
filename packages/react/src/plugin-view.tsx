@@ -3,6 +3,7 @@ import {
   InvalidViewError,
   isSamePlugin,
   type ObservedView,
+  pluginErrorFrom,
   resolveView,
   type View,
 } from '@texivora/plugin-sdk';
@@ -21,11 +22,31 @@ export interface PluginViewProps {
   failed?: ReactNode;
 }
 
+/** What went wrong, as an error of the component if there is one. */
+function drawingError(
+  plugin: FeaturePlugin,
+  { component: { uses, name } }: View,
+  error: unknown,
+) {
+  const owner = uses === undefined ? plugin : plugin.uses?.[uses];
+
+  return owner?.components && Object.hasOwn(owner.components, name)
+    ? pluginErrorFrom(owner, name, error)
+    : error;
+}
+
 function ObserveView({ plugin, view, failure }: ObservedView) {
   const { observer } = useHost();
 
   useEffect(
-    () => observer?.view({ plugin, view, failure }),
+    () =>
+      observer?.view({
+        plugin,
+        view,
+        failure: failure && {
+          error: drawingError(plugin, view, failure.error),
+        },
+      }),
     [observer, plugin, view, failure],
   );
 

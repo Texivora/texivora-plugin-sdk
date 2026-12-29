@@ -108,7 +108,11 @@ export const featurePluginSchema = featureSchema
         throw error;
       }
 
-      context.addIssue({ code: 'custom', path: error.path });
+      context.addIssue({
+        code: 'custom',
+        path: [...error.path],
+        params: { cause: error.cause },
+      });
 
       return z.NEVER;
     }
