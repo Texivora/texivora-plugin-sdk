@@ -134,8 +134,9 @@ export type OwnHandles<
   CapabilityHandles<Queries, 'query'> &
   CapabilityHandles<Actions, 'action'>;
 
-// Shared by every copy of the SDK, as plugins can be on different versions.
-const definedMark = Symbol.for('@texivora/plugin-sdk/defined');
+// Shared by every copy of the SDK, as plugins can be on different versions. It
+// has another name when their form changes, so that no plugin misreads another.
+const definedMark = Symbol.for('@texivora/plugin-sdk/defined/2');
 
 /** What tells one defined plugin from another. A copy of it has none. */
 export function identityOf(plugin: object | undefined): unknown {
