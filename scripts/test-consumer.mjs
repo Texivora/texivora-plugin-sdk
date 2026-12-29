@@ -24,7 +24,13 @@ function run(args, cwd) {
 
 const artifacts = [];
 
-for (const folder of ['plugin-sdk', 'react', 'devtools', 'devtools-react']) {
+for (const folder of [
+  'plugin-sdk',
+  'drizzle',
+  'react',
+  'devtools',
+  'devtools-react',
+]) {
   const cwd = join(root, 'packages', folder);
   const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'));
   const tarball = join(directory, `${folder}.tgz`);
@@ -41,6 +47,7 @@ writeFileSync(
     type: 'module',
     dependencies: {
       ...Object.fromEntries(artifacts),
+      'drizzle-orm': '^0.45.1',
       react: '^19.0.0',
       'react-dom': '^19.0.0',
       '@types/react': '^19.0.0',
@@ -73,6 +80,11 @@ import {z} from 'zod';
 import { createPluginRenderer, defineViews, useOnboarding } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
 import { OnboardingInspector } from '@texivora/plugin-sdk-devtools-react';
+import { fromDrizzle, toDrizzle } from '@texivora/plugin-sdk-drizzle/sqlite';
+import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+export const kept = { notes: fromDrizzle(sqliteTable('notes', {id: text().primaryKey(), applicationId: text().notNull(), title: text().notNull()})) };
+toDrizzle('notes', kept.notes);
+defineServer(definePlugin({type: 'feature', name: 'Kept'}), {tables: kept, queries: {}, actions: {}});
 const plugin = definePlugin({type: 'feature', name: 'External', onboarding: {mode: 'form', prompts: {title: {type: 'text', label: 'Title'}}}});
 void describePlugin(plugin).category;
 // @ts-expect-error every type of section needs a component
@@ -128,11 +140,14 @@ void [code,familyMatch,SetupFailedError];
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {action,createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
+  `import {action,table,createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-sdk-devtools';
 import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
 import {OnboardingInspector} from '@texivora/plugin-sdk-devtools-react';
+import {toDrizzle} from '@texivora/plugin-sdk-drizzle/sqlite';
+import {getTableColumns} from 'drizzle-orm';
+import {createRequire} from 'node:module';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const controller = createOnboarding({type:'feature',name:'External'}, {resolve:async()=>({}),submit:async()=>{}});
@@ -158,6 +173,10 @@ if(await client.action('create',{title:'Hello'})!=='Hello') throw new Error('Pac
 let rejected=false;
 try {await server.execute({kind:'action',name:'create',input:{title:123}},host);} catch(error) {rejected=error.code==='invalid_input';}
 if(!rejected) throw new Error('Packed schema validation failed');
+const kept=toDrizzle('notes',table({belongsTo:'project',columns:{title:z.string()}}));
+if(Object.keys(getTableColumns(kept)).join()!=='id,applicationId,title') throw new Error('Packed Drizzle table failed');
+// Drizzle Kit loads a schema this way.
+createRequire(import.meta.url)('@texivora/plugin-sdk-drizzle/sqlite');
 const error=new InvalidInputError();
 if(!(error instanceof Error)||!(error instanceof SdkError)) throw new Error('Packed error family failed');
 if(JSON.stringify(error)!==JSON.stringify({name:'InvalidInputError',code:'invalid_input',message:'invalid_input'})) throw new Error('Packed error serialization failed');

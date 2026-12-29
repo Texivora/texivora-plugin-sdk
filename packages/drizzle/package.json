@@ -1,0 +1,42 @@
+{
+  "name": "@texivora/plugin-sdk-drizzle",
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./sqlite": {
+      "types": "./dist/sqlite.d.mts",
+      "default": "./dist/sqlite.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "prepack": "vp pack"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "drizzle-orm": "^0.45.4",
+    "miniflare": "^5.20261217.1",
+    "typescript": "^6.0.3",
+    "vite-plus": "^1.5.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.1"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "^1.1.0",
+    "@texivora/plugin-sdk": "workspace:^"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Texivora/texivora-plugin-sdk.git",
+    "directory": "packages/drizzle"
+  }
+}
