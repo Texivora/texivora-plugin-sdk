@@ -1,5 +1,17 @@
 # @texivora/plugin-sdk-react
 
+## 0.4.0
+
+### Minor Changes
+
+- e344e5e: Let a plugin have components. `component` declares one with the props it takes, `view` lets a placeholder accept one, and `resolveView` finds what a host has to draw. `defineViews` in `@texivora/plugin-sdk-react` binds the React component of each.
+
+### Patch Changes
+
+- Updated dependencies [aa61c46]
+- Updated dependencies [e344e5e]
+  - @texivora/plugin-sdk@0.14.0
+
 ## 0.3.6
 
 ### Patch Changes
