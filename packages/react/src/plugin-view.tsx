@@ -1,0 +1,101 @@
+import {
+  type FeaturePlugin,
+  InvalidViewError,
+  isSamePlugin,
+  type ObservedView,
+  resolveView,
+  type View,
+} from '@texivora/plugin-sdk';
+import { Component, type ReactNode, Suspense, useEffect } from 'react';
+import { useHost } from './host-context.js';
+
+export interface PluginViewProps {
+  /** The plugin that contributed the view. */
+  plugin: FeaturePlugin;
+  view: View;
+  /** What the placeholder gives. The component gets only what it takes. */
+  props?: Readonly<Record<string, unknown>> | undefined;
+  /** Shown while the plugin's views load. */
+  loading?: ReactNode;
+  /** Shown when it cannot be drawn. */
+  failed?: ReactNode;
+}
+
+function ObserveView({ plugin, view, failure }: ObservedView) {
+  const { observer } = useHost();
+
+  useEffect(
+    () => observer?.view({ plugin, view, failure }),
+    [observer, plugin, view, failure],
+  );
+
+  return null;
+}
+
+function Drawn({ plugin, view, props }: PluginViewProps) {
+  const { plugins } = useHost();
+  const resolved = resolveView(plugin, view, props);
+  const hosted = plugins.find((known) =>
+    isSamePlugin(known.plugin, resolved.owner),
+  );
+
+  if (!hosted?.View) {
+    throw new InvalidViewError({ property: 'component' });
+  }
+
+  return <hosted.View view={resolved} />;
+}
+
+/** Whether both give the same, as a placeholder can make them each time. */
+function givesSame(one: PluginViewProps['props'], other: typeof one) {
+  const [before, after] = [Object.entries(one ?? {}), other ?? {}];
+
+  return (
+    before.length === Object.keys(after).length &&
+    before.every(
+      ([name, value]) =>
+        Object.hasOwn(after, name) && Object.is(value, after[name]),
+    )
+  );
+}
+
+type State = { failure?: { error: unknown } | undefined };
+
+/** Draws one view of a plugin. An error in it stays inside. */
+export class PluginView extends Component<PluginViewProps, State> {
+  override state: State = {};
+
+  static getDerivedStateFromError(error: unknown): State {
+    return { failure: { error } };
+  }
+
+  override componentDidUpdate({ plugin, view, props }: PluginViewProps) {
+    // Another view, or the same one with something else, may work.
+    if (
+      this.state.failure &&
+      (plugin !== this.props.plugin ||
+        view !== this.props.view ||
+        !givesSame(props, this.props.props))
+    ) {
+      this.setState({ failure: undefined });
+    }
+  }
+
+  override render() {
+    const { plugin, view, loading, failed } = this.props;
+    const { failure } = this.state;
+
+    return (
+      <>
+        <ObserveView plugin={plugin} view={view} failure={failure} />
+        {failure ? (
+          failed
+        ) : (
+          <Suspense fallback={loading}>
+            <Drawn {...this.props} />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+}

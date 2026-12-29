@@ -739,7 +739,7 @@ An action, or a query that takes or gives something else, is a type error there.
 
 #### In a host
 
-Contributions are data. The SDK does not run them or know what a placeholder is for, so the application makes them work:
+Contributions are data. The SDK does not run them or know what a placeholder is for, so the application makes them work. In React, [`useContributions` and `PluginView`](../react/README.md#draw-what-is-in-a-placeholder) read a placeholder and draw its views. Everything else is up to the application, such as checking `needs`:
 
 ```ts
 import { changesSetting, contributionsTo } from '@texivora/plugin-sdk';
@@ -812,7 +812,7 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 
 `capability` is the query or action itself. `resolveCapability` throws an `UnknownCapabilityError` when the plugin has no such query or action and cannot use it either.
 
-The types are `Offer`, `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
+The types are `Offer`, `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
 
 ## Custom errors
 

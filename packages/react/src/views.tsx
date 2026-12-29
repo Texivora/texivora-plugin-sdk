@@ -8,6 +8,7 @@ import {
   type ResolvedView,
 } from '@texivora/plugin-sdk';
 import type { ComponentType } from 'react';
+import { DrawnPluginContext } from './host-context.js';
 
 /** Everything that `P` offers or keeps to itself, by name. */
 type Declared<P extends FeaturePlugin> = NonNullable<P['offers']> &
@@ -69,7 +70,11 @@ export function defineViews<const P extends FeaturePlugin>(
       throw new InvalidViewError({ property: 'component' });
     }
 
-    return <Component {...props} />;
+    return (
+      <DrawnPluginContext value={plugin}>
+        <Component {...props} />
+      </DrawnPluginContext>
+    );
   }
 
   return { plugin, View };
