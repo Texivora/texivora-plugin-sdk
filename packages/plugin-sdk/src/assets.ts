@@ -11,7 +11,7 @@ export type AssetsFields = z.infer<typeof assetsFieldsSchema>;
 const assetsBaseSchema = pluginBaseSchema.extend({
   type: z.literal('assets'),
   /** What `withEdits` lets change. Without it, nothing can. */
-  edits: assetEditsSchema.optional(),
+  edits: assetEditsSchema.readonly().optional(),
 });
 
 /** A plugin that brings `Assets`: any, or exactly those it was defined with. */

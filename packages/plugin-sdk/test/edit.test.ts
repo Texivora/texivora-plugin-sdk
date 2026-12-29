@@ -308,6 +308,13 @@ it('refuses edits of something that no plugin has', () => {
 });
 
 function typeContracts() {
+  const { edits } = loadPlugin({});
+
+  if (typeof edits?.about === 'object') {
+    // @ts-expect-error edits are frozen at any depth
+    edits.about.description = false;
+  }
+
   // @ts-expect-error nothing about it can change without edits
   plain.edit({ name: 'Mine' });
   // @ts-expect-error its author cannot change

@@ -34,7 +34,7 @@ export interface FeatureFields extends z.infer<typeof featureFieldsSchema> {
 const featureBaseSchema = pluginBaseSchema.extend({
   type: z.literal('feature'),
   /** What `withEdits` lets change. Without it, nothing can. */
-  edits: pluginEditsSchema.optional(),
+  edits: pluginEditsSchema.readonly().optional(),
 });
 
 /** A plugin that can do `Feature`: any, or exactly what it was defined with. */
