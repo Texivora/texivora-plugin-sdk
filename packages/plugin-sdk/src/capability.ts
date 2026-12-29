@@ -63,32 +63,41 @@ export type CapabilityRef = z.infer<typeof capabilityRefSchema>;
 
 type CapabilityKinds = { queries: Query; actions: Action };
 
-/** Everything that `P` offers, and what it keeps to itself of this kind. */
-type Declared<
-  P extends FeaturePlugin,
-  K extends keyof CapabilityKinds,
-> = NonNullable<P['offers']> & NonNullable<P[K]>;
+/** What `P` has in a field, or nothing. */
+type In<P extends FeaturePlugin, Field extends keyof FeaturePlugin> = [
+  NonNullable<P[Field]>,
+] extends [never]
+  ? Record<never, never>
+  : NonNullable<P[Field]>;
+
+/** The names in `Things` that are, or can be, of this kind. */
+type NamesOf<Things, Kind> = {
+  [Name in keyof Things]: [Extract<Things[Name], Kind>] extends [never]
+    ? never
+    : Name;
+}[keyof Things] &
+  string;
+
+type Named<Things, Name, Kind> = Name extends keyof Things
+  ? Extract<Things[Name], Kind>
+  : never;
 
 /** The names of the queries or actions that `P` has, offered or its own. */
 export type CapabilityName<
   P extends FeaturePlugin,
   K extends keyof CapabilityKinds,
-> = {
-  [Name in keyof Declared<P, K>]: Declared<
-    P,
-    K
-  >[Name] extends CapabilityKinds[K]
-    ? Name
-    : never;
-}[keyof Declared<P, K>] &
-  string;
+> =
+  | NamesOf<In<P, 'offers'>, CapabilityKinds[K]>
+  | NamesOf<In<P, K>, CapabilityKinds[K]>;
 
 /** One query or action of `P`, by its name. */
 export type CapabilityOf<
   P extends FeaturePlugin,
   K extends keyof CapabilityKinds,
   Name extends CapabilityName<P, K>,
-> = Extract<Declared<P, K>[Name], CapabilityKinds[K]>;
+> =
+  | Named<In<P, 'offers'>, Name, CapabilityKinds[K]>
+  | Named<In<P, K>, Name, CapabilityKinds[K]>;
 
 /**
  * The schema in a field, or `undefined` without one. When only the general type
@@ -104,27 +113,28 @@ type SchemaIn<C, Field extends 'input' | 'output'> = C extends {
       : StandardSchemaV1
     : undefined;
 
-export type HandlerInput<C> =
-  SchemaIn<C, 'input'> extends infer S extends StandardSchemaV1
-    ? StandardSchemaV1.InferOutput<S>
-    : undefined;
+// These take the schema as a type parameter, so that each one of a union counts.
+type Taken<Schema, None> = Schema extends StandardSchemaV1
+  ? StandardSchemaV1.InferInput<Schema>
+  : None;
 
-export type HandlerOutput<C> =
-  SchemaIn<C, 'output'> extends infer S extends StandardSchemaV1
-    ? StandardSchemaV1.InferInput<S>
-    : void;
+type Given<Schema, None> = Schema extends StandardSchemaV1
+  ? StandardSchemaV1.InferOutput<Schema>
+  : None;
 
-export type ClientArgs<C> =
-  SchemaIn<C, 'input'> extends infer S extends StandardSchemaV1
-    ? unknown extends StandardSchemaV1.InferInput<S>
-      ? [input?: unknown]
-      : [input: StandardSchemaV1.InferInput<S>]
-    : [];
+type Args<Schema> = Schema extends StandardSchemaV1
+  ? unknown extends StandardSchemaV1.InferInput<Schema>
+    ? [input?: unknown]
+    : [input: StandardSchemaV1.InferInput<Schema>]
+  : [];
 
-export type CapabilityOutput<C> =
-  SchemaIn<C, 'output'> extends infer S extends StandardSchemaV1
-    ? StandardSchemaV1.InferOutput<S>
-    : undefined;
+export type HandlerInput<C> = Given<SchemaIn<C, 'input'>, undefined>;
+
+export type HandlerOutput<C> = Taken<SchemaIn<C, 'output'>, void>;
+
+export type ClientArgs<C> = Args<SchemaIn<C, 'input'>>;
+
+export type CapabilityOutput<C> = Given<SchemaIn<C, 'output'>, undefined>;
 
 /** Every query or every action of a plugin, offered or its own. */
 export function capabilitiesOf(

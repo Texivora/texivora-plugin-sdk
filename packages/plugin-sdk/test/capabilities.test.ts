@@ -8,6 +8,7 @@ import {
   definePlugin,
   defineServer,
   type ExecutionHost,
+  type Offer,
   type Query,
   query,
   SdkError,
@@ -283,6 +284,28 @@ function typeContracts() {
   const nothing: Promise<undefined> = anyClient.action('say');
   void anyClient.action('say', 'something');
   defineServer(unknown, { queries: {}, actions: { say: () => 'hello' } });
+  // One of several: what it takes and gives is that of any of them.
+  const either = Math.random() > 0.5 ? 'tidy' : 'create';
+  const some = createClient(notes, async () => undefined);
+  // @ts-expect-error creating a note gives it back
+  const lost: Promise<undefined> = some.action(either);
+  const kept: Promise<z.infer<typeof note> | undefined> = some.action(either, {
+    title: 'Hello',
+  });
+  // Offers of which only the general type is known can hide an action.
+  const offers: Record<string, Offer> = {};
+  const wide = definePlugin({
+    type: 'feature',
+    name: 'Wide',
+    offers,
+    actions: { tidy: action({ label: 'Tidy up' }) },
+  });
+  void createClient(wide, async () => 'hello').action('offered');
+  void createClient(wide, async () => 'hello').action('tidy');
+  defineServer(wide, {
+    queries: {},
+    actions: { tidy: () => undefined, offered: () => 'hello' },
+  });
   const server = createNotes();
   const client = createClient(notes, (request) =>
     server.execute(request, host()),
@@ -338,7 +361,7 @@ function typeContracts() {
     },
   });
 
-  return [result, nothing];
+  return [result, nothing, lost, kept];
 }
 
 void typeContracts;
