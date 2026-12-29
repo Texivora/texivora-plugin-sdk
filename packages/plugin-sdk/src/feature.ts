@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { capabilityContractSchema } from './capability.js';
+import { actionSchema, querySchema } from './capability.js';
 import { componentSchema } from './components.js';
 import {
   type Contribution,
@@ -14,7 +14,11 @@ import { type Offer, offersSchema } from './offers.js';
 import { pluginBaseSchema } from './plugin-base.js';
 import { RefusedContribution } from './refusal.js';
 
-const featureFieldsSchema = capabilityContractSchema.extend({
+const featureFieldsSchema = z.strictObject({
+  /** Queries that only this plugin uses, by their names. */
+  queries: z.record(keySchema, querySchema).readonly().optional(),
+  /** Actions that only this plugin uses, by their names. */
+  actions: z.record(keySchema, actionSchema).readonly().optional(),
   /** Components that only this plugin uses, by their names. */
   components: z.record(keySchema, componentSchema).readonly().optional(),
   onboarding: onboardingSchema.optional(),
@@ -50,13 +54,22 @@ const featureSchema = featureBaseSchema.extend({
 });
 
 export const featurePluginSchema = featureSchema
-  .superRefine(({ about, components = {}, offers = {} }, context) => {
-    const shared = Object.keys(components).find((name) =>
-      Object.hasOwn(offers, name),
-    );
+  .superRefine(({ about, offers, components, queries, actions }, context) => {
+    const names = new Set(Object.keys(offers ?? {}));
 
-    if (shared !== undefined) {
-      context.addIssue({ code: 'custom', path: ['components', shared] });
+    // Each has one name, as the plugin itself uses them all the same way.
+    for (const [field, things = {}] of Object.entries({
+      components,
+      queries,
+      actions,
+    })) {
+      for (const name of Object.keys(things)) {
+        if (names.has(name)) {
+          context.addIssue({ code: 'custom', path: [field, name] });
+        }
+
+        names.add(name);
+      }
     }
 
     const index =

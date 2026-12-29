@@ -1,11 +1,17 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import {
+  type Capability,
+  type CapabilityRef,
+  capabilityRefSchema,
+} from './capability.js';
+import {
   type Component,
   type ComponentHandle,
   componentHandle,
 } from './components.js';
 import type { FeaturePlugin } from './feature.js';
+import { everythingOf, find } from './find.js';
 import { keySchema } from './key.js';
 import {
   type Offer,
@@ -24,6 +30,11 @@ const contributionSchema = z.strictObject({
   to: offerRefSchema,
   /** A name of the plugin's own, once for each placeholder. */
   key: keySchema,
+  /**
+   * The query or action that it is for. A host leaves it out for someone who
+   * cannot use that.
+   */
+  needs: capabilityRefSchema.optional(),
   /** What the placeholder accepted. */
   value: z.custom<object>(isRecord),
 });
@@ -48,7 +59,11 @@ export type UsedPlugins = Readonly<Record<string, UsedPlugin>>;
 type PlaceholderHandle<Accepts extends StandardSchemaV1<object>> = {
   /** Puts something in it, under a name of the plugin's own. */
   add(
-    contribution: { key: string } & StandardSchemaV1.InferInput<Accepts>,
+    contribution: {
+      key: string;
+      /** The query or action that it is for. */
+      needs?: CapabilityRef | undefined;
+    } & StandardSchemaV1.InferInput<Accepts>,
   ): Contribution;
 };
 
@@ -66,7 +81,9 @@ type Handle<O> =
       ? SettingHandle<Value>
       : O extends Component<infer Props>
         ? ComponentHandle<Props>
-        : never;
+        : O extends Capability
+          ? CapabilityRef
+          : never;
 
 /** What `contributes` is given: everything that the used plugins offer. */
 export type Handles<Uses> = {
@@ -75,14 +92,23 @@ export type Handles<Uses> = {
     : Record<never, never>;
 };
 
-/** The plugin's own components, those it offers included. */
-export type OwnHandles<Offers, Components> = {
-  readonly [Key in keyof Components]: Handle<Components[Key]>;
-} & {
-  readonly [Key in keyof Offers as Offers[Key] extends Component
+/** The components, queries and actions in `Fields`. */
+type UsableHandles<Fields> = {
+  readonly [Key in keyof Fields as Fields[Key] extends Component | Capability
     ? Key
-    : never]: Handle<Offers[Key]>;
+    : never]: Handle<Fields[Key]>;
 };
+
+/** The plugin's own components, queries and actions, offered or not. */
+export type OwnHandles<
+  Offers,
+  Components,
+  Queries = Record<never, never>,
+  Actions = Record<never, never>,
+> = UsableHandles<Offers> &
+  UsableHandles<Components> &
+  UsableHandles<Queries> &
+  UsableHandles<Actions>;
 
 // Shared by every copy of the SDK, as plugins can be on different versions.
 const definedMark = Symbol.for('@texivora/plugin-sdk/defined');
@@ -126,14 +152,22 @@ export const usesSchema = z
   });
 
 /** What a plugin has itself that `contributes` can use. */
-type OwnFields = Pick<FeaturePlugin, 'offers' | 'components'>;
+type OwnFields = Pick<
+  FeaturePlugin,
+  'offers' | 'components' | 'queries' | 'actions'
+>;
 
 function handleOf(offer: Offer, to: Contribution['to']) {
   if (offer.kind === 'placeholder') {
     return {
-      add: ({ key, ...value }: { key: string }): Contribution => ({
+      add: ({
+        key,
+        needs,
+        ...value
+      }: Pick<Contribution, 'key' | 'needs'>): Contribution => ({
         to,
         key,
+        ...(needs !== undefined && { needs }),
         value,
       }),
     };
@@ -141,6 +175,10 @@ function handleOf(offer: Offer, to: Contribution['to']) {
 
   if (offer.kind === 'component') {
     return componentHandle(offer, { uses: to.uses, name: to.offer });
+  }
+
+  if (offer.kind === 'query' || offer.kind === 'action') {
+    return { kind: offer.kind, uses: to.uses, name: to.offer };
   }
 
   return {
@@ -204,12 +242,20 @@ function handlesOf(uses: UsedPlugins) {
   );
 }
 
-function ownHandlesOf({ offers, components }: OwnFields) {
+function ownHandlesOf(own: OwnFields) {
   return Object.fromEntries(
-    Object.entries({ ...offers, ...components }).flatMap(([name, offer]) =>
-      offer.kind === 'component'
-        ? [[name, componentHandle(offer, { name })]]
-        : [],
+    Object.entries(everythingOf(own)).flatMap(
+      ([name, thing]): [string, unknown][] => {
+        switch (thing.kind) {
+          case 'component':
+            return [[name, componentHandle(thing, { name })]];
+          case 'query':
+          case 'action':
+            return [[name, { kind: thing.kind, name }]];
+          default:
+            return [];
+        }
+      },
     ),
   );
 }
@@ -229,13 +275,14 @@ function offerOf(uses: UsedPlugins, ref: Contribution['to']) {
  */
 export function checkContributions(
   contributes: unknown,
-  { uses = {}, ...own }: Pick<FeaturePlugin, 'uses'> & OwnFields,
+  plugin: FeaturePlugin,
 ): readonly Contribution[] {
+  const { uses = {} } = plugin;
   const listed = z
     .array(contributionSchema)
     .safeParse(
       typeof contributes === 'function'
-        ? contributes(handlesOf(uses), ownHandlesOf(own))
+        ? contributes(handlesOf(uses), ownHandlesOf(plugin))
         : contributes,
     );
 
@@ -245,7 +292,7 @@ export function checkContributions(
 
   const seen = new Set<string>();
 
-  return listed.data.map(({ to, key, value }, index) => {
+  return listed.data.map(({ to, key, needs, value }, index) => {
     const offer = offerOf(uses, to);
 
     if (offer?.kind !== 'placeholder') {
@@ -259,6 +306,11 @@ export function checkContributions(
     }
 
     seen.add(place);
+
+    if (needs && find(plugin, needs)?.found.kind !== needs.kind) {
+      return refuse('contributes', index, 'needs');
+    }
+
     const result = offer.accepts['~standard'].validate(value);
 
     if (result instanceof Promise) {
@@ -276,7 +328,7 @@ export function checkContributions(
       return refuse('contributes', index, 'value', ...path);
     }
 
-    return { to, key, value: result.value };
+    return { to, key, ...(needs && { needs }), value: result.value };
   });
 }
 
@@ -308,8 +360,9 @@ export function contributionsTo<
       ({ to }) =>
         to.offer === name && isSamePlugin(plugin.uses?.[to.uses], owner),
     )
-    .map(({ key, value }) => ({
+    .map(({ key, needs, value }) => ({
       key,
+      ...(needs && { needs }),
       // Checked by this placeholder when the plugin was defined.
       value: value as Accepted<OffersOf<Owner>[Name]>,
     }));

@@ -1,7 +1,9 @@
-import type {
-  CapabilityMap,
-  CapabilityOutput,
-  ClientArgs,
+import {
+  type CapabilityName,
+  type CapabilityOf,
+  type CapabilityOutput,
+  type ClientArgs,
+  capabilitiesOf,
 } from './capability.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { Plugin } from './plugin.js';
@@ -12,17 +14,20 @@ export type CapabilityTransport = (
   request: CapabilityRequest,
 ) => Promise<unknown>;
 
+/** What a call was given, or nothing for one that takes nothing. */
+function inputOf([input]: readonly unknown[]) {
+  return input;
+}
+
 export function createClient<const P extends Plugin<'feature'>>(
   plugin: P,
   transport: CapabilityTransport,
 ) {
-  async function query<
-    K extends Extract<keyof CapabilityMap<P, 'queries'>, string>,
-  >(
-    name: K,
-    ...args: ClientArgs<CapabilityMap<P, 'queries'>[K]>
-  ): Promise<CapabilityOutput<CapabilityMap<P, 'queries'>[K]>> {
-    if (!Object.hasOwn(plugin.queries ?? {}, name)) {
+  async function query<Name extends CapabilityName<P, 'queries'>>(
+    name: Name,
+    ...args: ClientArgs<CapabilityOf<P, 'queries', Name>>
+  ): Promise<CapabilityOutput<CapabilityOf<P, 'queries', Name>>> {
+    if (!capabilitiesOf(plugin, 'query').has(name)) {
       throw new UnknownCapabilityError();
     }
 
@@ -30,25 +35,23 @@ export function createClient<const P extends Plugin<'feature'>>(
     return (await transport({
       kind: 'query',
       name,
-      input: args[0],
-    })) as CapabilityOutput<CapabilityMap<P, 'queries'>[K]>;
+      input: inputOf(args),
+    })) as CapabilityOutput<CapabilityOf<P, 'queries', Name>>;
   }
 
-  async function action<
-    K extends Extract<keyof CapabilityMap<P, 'actions'>, string>,
-  >(
-    name: K,
-    ...args: ClientArgs<CapabilityMap<P, 'actions'>[K]>
-  ): Promise<CapabilityOutput<CapabilityMap<P, 'actions'>[K]>> {
-    if (!Object.hasOwn(plugin.actions ?? {}, name)) {
+  async function action<Name extends CapabilityName<P, 'actions'>>(
+    name: Name,
+    ...args: ClientArgs<CapabilityOf<P, 'actions', Name>>
+  ): Promise<CapabilityOutput<CapabilityOf<P, 'actions', Name>>> {
+    if (!capabilitiesOf(plugin, 'action').has(name)) {
       throw new UnknownCapabilityError();
     }
 
     return (await transport({
       kind: 'action',
       name,
-      input: args[0],
-    })) as CapabilityOutput<CapabilityMap<P, 'actions'>[K]>;
+      input: inputOf(args),
+    })) as CapabilityOutput<CapabilityOf<P, 'actions', Name>>;
   }
 
   return { query, action };

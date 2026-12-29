@@ -68,7 +68,7 @@ writeFileSync(
 );
 writeFileSync(
   join(directory, 'consumer.ts'),
-  `import { component, placeholder, resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
+  `import { action, query, component, placeholder, resolveView, view, definePlugin, describePlugin, loadPlugin, createOnboarding, defineServer, createClient, InvalidInputError, SetupFailedError, SdkError, type FeaturePlugin } from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import { createPluginRenderer, defineViews, useOnboarding } from '@texivora/plugin-sdk-react';
 import { createInspector } from '@texivora/plugin-sdk-devtools';
@@ -104,7 +104,7 @@ definePlugin({type: 'assets', name: 'Invalid', icons: {file: './icons.json'}});
 // @ts-expect-error unsupported prompt kind
 definePlugin({type: 'feature', name: 'Invalid', onboarding: {mode: 'form', prompts: {x: {type: 'invalid', label: 'X'}}}});
 void [external, createOnboarding, useOnboarding, createInspector, OnboardingInspector];
-const notes = definePlugin({type:'feature',name:'Notes',permissions:{read:{description:'Read'},write:{description:'Write'}},queries:{list:{permission:'read',output:z.array(z.string())}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
+export const notes = definePlugin({type:'feature',name:'Notes',offers:{list:query({label:'See notes',output:z.array(z.string())})},actions:{create:action({label:'Write notes',input:z.object({title:z.string()}),output:z.string()})}});
 const server = defineServer(notes,{queries:{list:()=>[]},actions:{create:(_context,input)=>input.title}});
 const client = createClient(notes,request=>server.execute(request,{context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'application',installationId:'installation'}},authorize:()=>true}));
 const result:Promise<string> = client.action('create',{title:'Hello'});
@@ -113,8 +113,8 @@ const list:Promise<string[]> = client.query('list');
 client.query('missing');
 // @ts-expect-error wrong input type
 client.action('create',{title:123});
-// @ts-expect-error unknown permission
-definePlugin({type:'feature',name:'Bad',queries:{list:{permission:'undeclared',output:z.string()}}});
+// @ts-expect-error a query has a label
+query({output:z.string()});
 // @ts-expect-error all declared handlers must be implemented
 defineServer(notes,{queries:{},actions:{}});
 void [result,list];
@@ -128,7 +128,7 @@ void [code,familyMatch,SetupFailedError];
 );
 writeFileSync(
   join(directory, 'smoke.mjs'),
-  `import {createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
+  `import {action,createOnboarding,definePlugin,describePlugin,loadPlugin,defineServer,createClient,InvalidInputError,SdkError} from '@texivora/plugin-sdk';
 import {z} from 'zod';
 import {createInspector} from '@texivora/plugin-sdk-devtools';
 import { createPluginRenderer, useOnboarding } from '@texivora/plugin-sdk-react';
@@ -150,7 +150,7 @@ if(renderToStaticMarkup(createElement(PluginPage,{plugin:shapes}))!=='<p>MIT</p>
 if(renderToStaticMarkup(createElement(PluginSources,{plugin:shapes}))!=='<a href="https://example.com">Website</a>') throw new Error('Packed plugin sources failed');
 const stored=JSON.stringify(definePlugin({type:'assets',name:'Shapes',icons:{file:'./icons.json',license:{name:'MIT',url:'https://example.com/license'}}}).withEdits({name:true}).edit({name:'Figures'}));
 if(loadPlugin(JSON.parse(stored)).editForm().values.name!=='Figures') throw new Error('Packed plugin edit failed');
-const contract=definePlugin({type:'feature',name:'Notes',permissions:{write:{description:'Write'}},actions:{create:{permission:'write',input:z.object({title:z.string()}),output:z.string()}}});
+const contract=definePlugin({type:'feature',name:'Notes',actions:{create:action({label:'Write notes',input:z.object({title:z.string()}),output:z.string()})}});
 const server=defineServer(contract,{queries:{},actions:{create:(_context,input)=>input.title}});
 const host={context:{executionId:'fixture',actor:{id:'user'},scope:{applicationId:'app',installationId:'install'}},authorize:()=>true};
 const client=createClient(contract,request=>server.execute(request,host));
