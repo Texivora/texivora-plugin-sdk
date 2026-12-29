@@ -35,12 +35,12 @@ writeFileSync(file, JSON.stringify(release, null, 2));
 
 The first release has the `version` of the plugin, or `1.0.0` without one. After that, the largest change decides:
 
-| Version            | What changed                                                                                   |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| Major, `2.0.0`     | Something that others use can stop working                                                     |
-| Minor, `1.3.0`     | There is more to use, and everything that others use still works                               |
-| Patch, `1.2.1`     | Only what people read or where they see it changed                                             |
-| The same as before | Nothing of this changed. `release` is then the last release itself                             |
+| Version            | What changed                                                       |
+| ------------------ | ------------------------------------------------------------------ |
+| Major, `2.0.0`     | Something that others use can stop working                         |
+| Minor, `1.3.0`     | There is more to use, and everything that others use still works   |
+| Patch, `1.2.1`     | Only what people read or where they see it changed                 |
+| The same as before | Nothing of this changed. `release` is then the last release itself |
 
 What counts as each of them:
 
