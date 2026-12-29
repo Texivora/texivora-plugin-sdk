@@ -2,6 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import {
   type Capability,
+  type CapabilityHandle,
   type CapabilityRef,
   capabilityRefSchema,
 } from './capability.js';
@@ -82,7 +83,7 @@ type Handle<O> =
       : O extends Component<infer Props>
         ? ComponentHandle<Props>
         : O extends Capability
-          ? CapabilityRef
+          ? CapabilityHandle<O>
           : never;
 
 /** What `contributes` is given: everything that the used plugins offer. */

@@ -396,11 +396,109 @@ const server = defineServer(notes, {
 
 Handlers infer validated input types and the output schema's input type. Both query and action handler maps must be supplied, including empty maps. Missing or extra handlers are rejected at binding time; invalid validators are rejected when defining or binding a plugin. Output validation produces the final result type. Input and output schema validation may be asynchronous; keep schema transformations free of side effects.
 
-The server's `execute(request, host)` accepts an unknown wire request. A trusted host provides execution ID, actor and application/installation scope, plus an authorization callback that must return exactly true. `execute` refuses malformed requests and unknown capabilities, then copies the host's context with `structuredClone`, and only then calls the callback. Input validation and the handler come after it. A context that can't be copied is refused as a denied permission, without calling the callback. That callback gets the `kind` and `name` of the query or action, and must enforce authenticated identity, enabled installation state, current scope, revocation and whether the actor can use it. Context is never taken from request properties. This library supplies a boundary, not the platform's authorization policy or persistence implementation.
+The server's `execute(request, host)` accepts an unknown wire request. A trusted host provides the execution ID, the actor and the scope, plus an authorization callback that must return exactly true. The scope has the workspace and the installation, and the application too unless the plugin runs for the whole workspace. `execute` refuses malformed requests and unknown capabilities, then copies the host's context with `structuredClone`, and only then calls the callback. Input validation and the handler come after it. A context that can't be copied is refused as a denied permission, without calling the callback. That callback gets the `kind` and `name` of the query or action, and must enforce authenticated identity, enabled installation state, current scope, revocation and whether the actor can use it. Context is never taken from request properties. This library supplies a boundary, not the platform's authorization policy or persistence implementation.
 
 `createClient(notes, transport)` offers `action('create', { title: 'Hello' })` and typed `query` calls. A capability without an input schema accepts no input argument. The transport must route the request to `execute` with trusted server context and return its validated output. The client does not reapply schemas or validate arbitrary transport responses: this preserves transformed outputs. Encoding, HTTP endpoints, authentication transport, installation routing, retries and wire serialization remain host responsibilities. Do not expose arbitrary execution hosts to clients.
 
 Boundary failures use concrete classes such as `InvalidInputError` and `PermissionDeniedError`, with codes: invalid_request, unknown_capability, permission_denied, invalid_input, invalid_output or execution_failed. They retain no schema issues, input values, original errors or causes. The SDK emits no logs and does not provide transactions, audit, idempotency, query-purity enforcement or public/AI exposure. An output failure does not roll back a handler's effects. Keep implementation modules on the server and pass only contracts to client code.
+
+### Keep data in tables
+
+A plugin describes the rows it keeps with `table`, and gives its tables to `defineServer`. It never names a database. The host decides where and how the rows are stored.
+
+```ts
+import {
+  action,
+  definePlugin,
+  defineServer,
+  query,
+  table,
+} from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const task = z.object({
+  id: z.string(),
+  title: z.string(),
+  revision: z.number().int(),
+});
+
+const tasks = definePlugin({
+  type: 'feature',
+  name: 'Tasks',
+  queries: { list: query({ label: 'See tasks', output: z.array(task) }) },
+  actions: {
+    create: action({ label: 'Add tasks', input: z.string(), output: task }),
+    rename: action({ label: 'Change tasks', input: task }),
+  },
+});
+
+const tasksServer = defineServer(tasks, {
+  tables: {
+    tasks: table({
+      belongsTo: 'project',
+      columns: {
+        title: z.string().trim().min(1).max(200),
+        revision: z.number().int(),
+      },
+    }),
+  },
+  queries: {
+    list: ({ tables }) => tables.tasks.find({ orderBy: 'title', limit: 100 }),
+  },
+  actions: {
+    create: async ({ commit }, title) => {
+      const [created] = await commit((tables) => [
+        tables.tasks.insert({ title, revision: 1 }),
+      ]);
+
+      return created;
+    },
+    rename: async ({ commit }, { id, title, revision }) => {
+      await commit((tables) => [
+        // Refused when someone else changed the task in the meantime.
+        tables.tasks.update(
+          { id, revision },
+          { title, revision: revision + 1 },
+        ),
+      ]);
+    },
+  },
+});
+```
+
+- `belongsTo` says whose each row is: a `project`, which is the application of the call, or a `workspace`. A plugin only reaches rows that it runs for. When it runs for a whole workspace, using a table of a project is an error, so look at `scope.applicationId` first. The tables above need a project.
+- `columns` has a Standard Schema v1 validator of plain data for each column. The names follow the rule for [other names](#build-on-other-plugins). Every row also has an `id`, so that is no column, and neither are `workspaceId`, `applicationId` and `installationId`, which the host keeps. A column that can be empty is `null` then: use `.nullable()`, with `.default(null)` to leave it out of a new row. A schema that returns `undefined` is refused.
+
+**`tables` reads.** `find` gives rows, and takes:
+
+| Option    | What it does                                                                                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `where`   | Only rows with exactly these values: texts, numbers, booleans or `null`. `{ anyOf: [...] }` takes any of several. Without it, every row of the project or workspace counts |
+| `orderBy` | A column, or `{ column, descending }`. Rows with the same value are ordered by `id` in the same direction, and so are all of them without it                               |
+| `limit`   | How many rows at most, from 1 to 1000. It is required                                                                                                                      |
+| `after`   | The last row of the page before, for the next page. It needs the `id` and the column in `orderBy`                                                                          |
+
+**`commit` writes, and only an action has it.** It makes all the changes in its list or none, and gives back what each one wrote:
+
+- `insert(row)` gives the new row. A row without an `id` gets one.
+- `update(where, values)` gives the changed rows. If there is no such row, the whole `commit` is refused.
+- `delete(where)` gives the deleted rows. It is fine when there are none.
+
+`update` and `delete` need at least one column in `where`. The SDK checks new values with the schemas of their columns, and stores what those return. What you look for in `where` is what was stored, and only TypeScript checks that it fits its column.
+
+- When the host refuses a `commit`, it throws a `PermissionDeniedError`, and nothing of that `commit` is written. The host checks in the same write that the actor may still use this action.
+- When a value or a column is wrong, the host never gets the `commit` or `find`.
+- If the function does not catch it, the first ends the call with a `PermissionDeniedError`, and the second with an `ExecutionFailedError`. An earlier `commit` of the same call stays, so put changes that belong together in one.
+- `tables` and `commit` only work until the function is done. They are of no use in a later call.
+
+`defineServer` throws an `InvalidPluginError` for a table that is not described well.
+
+A host needs `storage` to run a plugin with tables. It is a function that gets the tables, the `kind` and `name` of the query or action, and the context, once the call is authorized. Without it, the call ends with an `ExecutionFailedError`. It returns two functions:
+
+- `find` gets `table`, `where`, `orderBy`, `limit` and `after`, and returns the rows. In `where`, each column has a list of the values that count. The order is by the column in `orderBy` and then by `id`, both in the same direction, and `after` follows it.
+- `commit` gets a list of changes, each with a `type` of `insert`, `update` or `delete`, and returns a list of rows for each. It makes them in one write or none. It throws a `PermissionDeniedError`, or any error with the code `permission_denied`, when the actor may no longer use the action or an `update` finds no row.
+
+The host has to keep both to rows of this plugin and of the scope: of its application for a table that belongs to a project, and of its workspace for any other. Two plugins can use the same name for a table. The rows it returns go to the plugin, so they must not be objects that the host still uses. It also makes the tables in its database. The types are `Table`, `Row`, `NewRow`, `Where`, `Find`, `Change`, `Commit`, `TableReader`, `TableWriter`, `PluginTables`, `PluginStorage`, `StoredFind`, `StoredWhere` and `StoredChange`, and `QueryContext` and `ActionContext` for what a function gets.
 
 ### Build on other plugins
 
@@ -592,6 +690,53 @@ const drafts = definePlugin({
 
 It takes one of the plugin's own, or one that a plugin in `uses` offers. `definePlugin` refuses any other. `needs` only decides what to show: the server still checks every call.
 
+#### Let a plugin answer something
+
+A placeholder can ask for a query, which the host then runs to get an answer. `answeredBy` says what the query is given and what it has to give back:
+
+```ts
+import {
+  answeredBy,
+  definePlugin,
+  placeholder,
+  query,
+} from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const member = z.strictObject({ id: z.string() });
+
+const access = definePlugin({
+  type: 'feature',
+  name: 'Access',
+  offers: {
+    checkpoint: placeholder({
+      label: 'Who can do what',
+      accepts: z.strictObject({
+        decides: answeredBy({ input: member, output: z.boolean() }),
+      }),
+    }),
+  },
+});
+
+const guests = definePlugin({
+  type: 'feature',
+  name: 'Guests',
+  uses: { access },
+  queries: {
+    mayEnter: query({
+      label: 'See who may enter',
+      input: member,
+      output: z.boolean(),
+    }),
+  },
+  contributes: ({ access }, own) => [
+    access.checkpoint.add({ key: 'guests', decides: own.mayEnter }),
+  ],
+});
+```
+
+An action, or a query that takes or gives something else, is a type error there. When the plugin is defined, only the form of the reference is checked. The host finds the query with [`resolveCapability`](#in-a-host), calls `execute` on the server of its `owner`, and checks the answer with a schema of its own.
+
 #### In a host
 
 Contributions are data. The SDK does not run them or know what a placeholder is for, so the application makes them work:
@@ -667,7 +812,7 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 
 `capability` is the query or action itself. `resolveCapability` throws an `UnknownCapabilityError` when the plugin has no such query or action and cannot use it either.
 
-The types are `Offer`, `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
+The types are `Offer`, `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `OfferRef`, `UsedPlugins`, `Handles` and `OwnHandles`.
 
 ## Custom errors
 
