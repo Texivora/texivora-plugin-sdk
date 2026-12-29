@@ -31,7 +31,7 @@ type SettingOption = z.infer<typeof settingOptionSchema>;
 export type Setting<Value extends string = string> = Omit<
   z.infer<typeof settingSchema>,
   'options'
-> & { options: readonly (SettingOption & { value: Value })[] };
+> & { options: readonly Readonly<SettingOption & { value: Value }>[] };
 
 /** A named spot that other plugins put things in. */
 export interface Placeholder<
@@ -41,8 +41,8 @@ export interface Placeholder<
   /** What people read above what is in it, such as `What elements can do`. */
   label: string;
   /**
-   * What can go in it. It has to be a schema that checks without waiting, and
-   * that gives the same result when it checks its own output again.
+   * What can go in it: a schema of an object of plain data. It has to check
+   * without waiting, and to give the same result for its own output.
    */
   accepts: Accepts;
   /** How the plugin that puts something in it presents that to people. */
@@ -78,7 +78,7 @@ export function setting<const Value extends string>({
 }
 
 /** A placeholder for a plugin to offer. Others put in it what it accepts. */
-export function placeholder<Accepts extends StandardSchemaV1>(
+export function placeholder<Accepts extends StandardSchemaV1<object>>(
   fields: Omit<Placeholder<Accepts>, 'kind'>,
 ): Placeholder<Accepts> {
   return { kind: 'placeholder', ...fields };

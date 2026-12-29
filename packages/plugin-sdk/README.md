@@ -384,7 +384,7 @@ A `feature` can build on others through three optional fields:
 | Field         | What it says                                            |
 | ------------- | ------------------------------------------------------- |
 | `offers`      | What others can build on: settings and placeholders     |
-| `uses`        | The plugins it builds on, by names of your own          |
+| `uses`        | The defined features it builds on, by names of your own |
 | `contributes` | What it puts in the placeholders of the plugins it uses |
 
 The first plugins use nothing and only offer. A **setting** is a value that the plugin owns and others can change. A **placeholder** is a spot that others put things in, with a schema of what it accepts:
@@ -452,13 +452,13 @@ const themeToggle = definePlugin({
 
 TypeScript checks the fields that a placeholder takes and the values that a setting has. `definePlugin` calls `contributes` once and checks everything again, so a defined plugin has a frozen list of contributions there instead of the function.
 
-- Names in `offers` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder.
+- Names in `offers` and `uses`, and each `key`, have 1 to 40 characters: letters from `a` to `z` in either case and digits, starting with a letter. A `key` is used once for each placeholder, and a plugin has one name in `uses`.
 - A `setting` has a `label` of 1 to 40 characters and at least one option. A `value` has 1 to 40 letters, digits and hyphens, not starting with a hyphen, and is unique in its setting. An option's `label` has 1 to 40 characters.
-- A `placeholder` has a `label` of 1 to 100 characters and `accepts`, any Standard Schema v1 validator that answers without a promise. What it returns is checked again when the plugin is edited, so it must accept its own output. It has no field named `key`, because `add` takes that for itself.
+- A `placeholder` has a `label` of 1 to 100 characters and `accepts`, a Standard Schema v1 validator of an object that answers without a promise. It returns plain data, which is frozen. That is checked again when the plugin is edited, so checking its own output must change nothing: trimming a text is fine, and adding one to a number is not. It has no field named `key`, because `add` takes that for itself.
 - `describe`, optional, is how a contribution shows on the page of the plugin that made it: a fact under the placeholder's `label`. Without it, nothing shows there.
 - `cycle` takes at least one value of the setting, each once. Pressing or choosing goes through them in the order you write them. Each can have an `icon`, the import specifier of an SVG file, which follows the same path rules as [`icons.file`](#assets).
 
-`uses` takes the defined plugin itself, so it has to be defined first, and two plugins cannot use each other. If both need something of the other, move that into a third one that both use. For the same reason `loadPlugin` refuses a plugin that `uses` others: a copy from JSON names no plugin that the host knows.
+`uses` takes the defined plugin itself, so it has to be defined first, and two plugins cannot use each other. If both need something of the other, move that into a third one that both use. JSON keeps neither the used plugins nor the schema of a placeholder, so `loadPlugin` refuses a JSON copy of a plugin that `uses` others or offers a placeholder. Keep such a plugin as code.
 
 #### In a host
 
@@ -478,7 +478,30 @@ for (const { key, value } of contributionsTo(
 }
 ```
 
-`contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells which setting a change is of. Both compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
+A defined plugin keeps each contribution as `{ to, key, value }`. This is the one of `themeToggle`:
+
+```json
+{
+  "to": { "uses": "editor", "offer": "elementActions" },
+  "key": "toggleTheme",
+  "value": {
+    "label": "Toggle theme",
+    "description": "Switches between light and dark.",
+    "does": {
+      "type": "cycle",
+      "setting": { "uses": "theme", "offer": "colorScheme" },
+      "options": [
+        { "value": "light", "label": "Light", "icon": "./light.svg" },
+        { "value": "dark", "label": "Dark" }
+      ]
+    }
+  }
+}
+```
+
+`uses` in `to` and `setting` is the name that `themeToggle` has for the other plugin. `cycle` copies each label from the setting.
+
+`contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells whether a change is of one setting, to values that the setting has. `settingChangeSchema` checks only the form of a change, so ask `changesSetting` before you apply one. Both functions compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
 
 The types are `Offer`, `Setting`, `Placeholder`, `Contribution`, `SettingChange`, `OfferRef`, `UsedPlugins` and `Handles`.
 

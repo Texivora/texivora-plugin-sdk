@@ -6,6 +6,7 @@ import {
   definePlugin,
   loadPlugin,
   placeholder,
+  pluginSchema,
   setting,
   settingChangeSchema,
 } from '../src/index.js';
@@ -99,15 +100,45 @@ it('puts what a plugin contributes in the placeholder of another', () => {
 it('tells plugins apart that offer the same names', () => {
   const lookalike = definePlugin({
     type: 'feature',
-    name: 'Theme',
-    offers: theme.offers,
+    name: 'Both',
+    offers: { ...theme.offers, ...editor.offers },
   });
   const [action] = contributionsTo(toggle, editor, 'elementActions');
 
-  expect(contributionsTo(toggle, lookalike, 'colorScheme')).toEqual([]);
+  expect(contributionsTo(toggle, lookalike, 'elementActions')).toEqual([]);
   expect(
     changesSetting(toggle, action!.value.does, lookalike, 'colorScheme'),
   ).toBe(false);
+});
+
+it('does not confirm a change that the setting cannot make', () => {
+  const [action] = contributionsTo(toggle, editor, 'elementActions');
+  const { does } = action!.value;
+
+  expect(
+    changesSetting(
+      toggle,
+      { ...does, options: [{ value: 'sepia', label: 'Sepia' }] },
+      theme,
+      'colorScheme',
+    ),
+  ).toBe(false);
+  expect(
+    changesSetting(
+      toggle,
+      { ...does, setting: { uses: 'editor', offer: 'elementActions' } },
+      editor,
+      'elementActions' as never,
+    ),
+  ).toBe(false);
+});
+
+it('checks contributions without throwing too', () => {
+  const plugin = { type: 'feature', name: 'Other', contributes: 7 };
+
+  expect(pluginSchema.safeParse(plugin).error?.issues[0]?.path).toEqual([
+    'contributes',
+  ]);
 });
 
 it('keeps what it contributes when it is edited', () => {
@@ -128,6 +159,7 @@ it('refuses what the used plugins do not offer or accept', () => {
     // A copy is not the plugin itself, so its schemas may be gone.
     [{ uses: { editor: JSON.parse(JSON.stringify(editor)) } }, 'uses.editor'],
     [{ uses: { editor: undefined } }, 'uses.editor'],
+    [{ uses: { one: editor, two: editor } }, 'uses'],
     [
       { contributes: [{ ...valid, to: { ...to, uses: 'other' } }] },
       'contributes.0.to',
@@ -160,7 +192,15 @@ it('refuses what the used plugins do not offer or accept', () => {
           theme: { colorScheme: { cycle(values: string[]): unknown } };
         }) => [used.theme.colorScheme.cycle(['sepia'])],
       },
-      'contributes.theme.colorScheme.sepia',
+      'contributes.theme.colorScheme.options.0.value',
+    ],
+    [
+      {
+        contributes: (used: {
+          theme: { colorScheme: { cycle(values: string[]): unknown } };
+        }) => [used.theme.colorScheme.cycle([])],
+      },
+      'contributes.theme.colorScheme.options',
     ],
     [{ offers: { '1': theme.offers.colorScheme } }, 'offers.1'],
     [
@@ -219,6 +259,16 @@ function typeContracts() {
       // @ts-expect-error nothing goes in a setting
       theme.colorScheme.add({ key: 'three' }),
     ],
+  });
+  // @ts-expect-error `add` takes an object
+  placeholder({ label: 'Text', accepts: z.string() });
+  // @ts-expect-error a setting takes no contributions
+  contributionsTo(toggle, theme, 'colorScheme');
+  definePlugin({
+    type: 'feature',
+    name: 'Other',
+    // @ts-expect-error only a defined plugin can be used
+    uses: { plain: { type: 'feature', name: 'Plain' } },
   });
   definePlugin({
     type: 'assets',

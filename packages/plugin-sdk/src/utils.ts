@@ -33,12 +33,17 @@ export function packageFile(extension: RegExp) {
   return z.string().max(200).regex(packagePath).regex(extension);
 }
 
-/** The path of the field an issue is about, never its value. */
-export function issueProperty(issue: z.core.$ZodIssue | undefined) {
+/** Where the field is that an issue is about. */
+export function issuePath(issue: z.core.$ZodIssue | undefined) {
   const field =
     issue?.code === 'unrecognized_keys' ? issue.keys.slice(0, 1) : [];
 
-  return [...(issue?.path ?? []), ...field].map(String).join('.');
+  return [...(issue?.path ?? []), ...field];
+}
+
+/** The path of the field an issue is about, never its value. */
+export function issueProperty(issue: z.core.$ZodIssue | undefined) {
+  return issuePath(issue).map(String).join('.');
 }
 
 /** Whether a value is an object with fields, rather than a list. */

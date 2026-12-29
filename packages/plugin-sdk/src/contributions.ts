@@ -1,6 +1,5 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
-import { InvalidPluginError } from './errors/invalid-plugin.js';
 import type { FeaturePlugin } from './feature.js';
 import {
   keySchema,
@@ -9,8 +8,10 @@ import {
   type Placeholder,
   type Setting,
   type SettingChange,
+  settingChangeSchema,
 } from './offers.js';
-import { issueProperty } from './utils.js';
+import type { PluginMethods } from './plugin.js';
+import { issuePath } from './utils.js';
 
 const contributionSchema = z.strictObject({
   /** The placeholder it goes in. */
@@ -24,8 +25,11 @@ const contributionSchema = z.strictObject({
 /** What a plugin puts in a placeholder of a plugin that it uses. */
 export type Contribution = z.infer<typeof contributionSchema>;
 
+/** A feature that is defined already. */
+type UsedPlugin = FeaturePlugin & PluginMethods;
+
 /** The plugins that a plugin builds on, by names of its own. */
-export type UsedPlugins = Readonly<Record<string, FeaturePlugin>>;
+export type UsedPlugins = Readonly<Record<string, UsedPlugin>>;
 
 type PlaceholderHandle<Accepts extends StandardSchemaV1> = {
   /** Puts something in it, under a name of the plugin's own. */
@@ -63,19 +67,38 @@ export function markDefined(plugin: object) {
   Object.defineProperty(plugin, definedMark, { value: true });
 }
 
-export const usesSchema = z.record(
-  keySchema,
-  z.custom<FeaturePlugin>(
-    (value) =>
-      typeof value === 'object' &&
-      value !== null &&
-      Object.hasOwn(value, definedMark) &&
-      (value as FeaturePlugin).type === 'feature',
-  ),
-);
+export const usesSchema = z
+  .record(
+    keySchema,
+    z.custom<UsedPlugin>(
+      (value) =>
+        typeof value === 'object' &&
+        value !== null &&
+        Object.hasOwn(value, definedMark) &&
+        (value as FeaturePlugin).type === 'feature',
+    ),
+  )
+  // One name for each, so that a key is used once for each placeholder.
+  .refine((uses) => {
+    const plugins = Object.values(uses);
 
-function refuse(...path: (string | number)[]): never {
-  throw new InvalidPluginError({ property: path.join('.') });
+    return new Set(plugins).size === plugins.length;
+  });
+
+type Path = PropertyKey[];
+
+/** Leaves `contributes` from any depth. The plugin's schema reports it. */
+export class RefusedContribution extends Error {
+  readonly path: Path;
+
+  constructor(path: Path) {
+    super('Refused contribution');
+    this.path = path;
+  }
+}
+
+function refuse(...path: Path): never {
+  throw new RefusedContribution(path);
 }
 
 function handleOf(offer: Offer, to: Contribution['to']) {
@@ -92,19 +115,37 @@ function handleOf(offer: Offer, to: Contribution['to']) {
   return {
     cycle: (
       values: readonly (string | { value: string; icon?: string })[],
-    ): SettingChange => ({
-      type: 'cycle',
-      setting: to,
-      options: values.map((item) => {
-        const { value, ...icon } =
-          typeof item === 'string' ? { value: item } : item;
-        const option = offer.options.find((known) => known.value === value);
+    ): SettingChange => {
+      const change = settingChangeSchema.safeParse({
+        type: 'cycle',
+        setting: to,
+        options: values.map((item, index) => {
+          const { value, ...icon } =
+            typeof item === 'string' ? { value: item } : item;
+          const option = offer.options.find((known) => known.value === value);
 
-        return option
-          ? { ...option, ...icon }
-          : refuse('contributes', to.uses, to.offer, value);
-      }),
-    }),
+          return option
+            ? { ...option, ...icon }
+            : refuse(
+                'contributes',
+                to.uses,
+                to.offer,
+                'options',
+                index,
+                'value',
+              );
+        }),
+      });
+
+      return change.success
+        ? change.data
+        : refuse(
+            'contributes',
+            to.uses,
+            to.offer,
+            ...issuePath(change.error.issues[0]),
+          );
+    },
   };
 }
 
@@ -148,7 +189,7 @@ export function checkContributions(
     );
 
   if (!listed.success) {
-    return refuse('contributes', issueProperty(listed.error.issues[0]));
+    return refuse('contributes', ...issuePath(listed.error.issues[0]));
   }
 
   const seen = new Set<string>();
@@ -185,10 +226,29 @@ export function checkContributions(
   });
 }
 
+type OfferingPlugin = FeaturePlugin & {
+  offers: Readonly<Record<string, Offer>>;
+};
+
+/** The names of what `Owner` offers of one kind. */
+type OfferName<Owner extends OfferingPlugin, Kind extends Offer> = {
+  [Name in keyof Owner['offers'] & string]: Extract<
+    Owner['offers'][Name],
+    Kind
+  > extends never
+    ? never
+    : Name;
+}[keyof Owner['offers'] & string];
+
+type Accepted<O> =
+  O extends Placeholder<infer Accepts>
+    ? StandardSchemaV1.InferOutput<Accepts>
+    : never;
+
 /** Everything that `plugin` puts in one placeholder of `owner`, in order. */
 export function contributionsTo<
-  Owner extends FeaturePlugin & { offers: Readonly<Record<string, Offer>> },
-  Name extends keyof Owner['offers'] & string,
+  Owner extends OfferingPlugin,
+  Name extends OfferName<Owner, Placeholder>,
 >(plugin: FeaturePlugin, owner: Owner, name: Name) {
   return (plugin.contributes ?? [])
     .filter(
@@ -199,20 +259,28 @@ export function contributionsTo<
     .map(({ key, value }) => ({
       key,
       // Checked by this placeholder when the plugin was defined.
-      value: value as Owner['offers'][Name] extends Placeholder<infer Accepts>
-        ? StandardSchemaV1.InferOutput<Accepts>
-        : never,
+      value: value as Accepted<Owner['offers'][Name]>,
     }));
 }
 
-/** Whether a change of `plugin` is of this setting of `owner`. */
-export function changesSetting<
-  Owner extends FeaturePlugin & { offers: Readonly<Record<string, Offer>> },
->(
+/**
+ * Whether a change of `plugin` is of this setting of `owner`, to values that
+ * the setting has.
+ */
+export function changesSetting<Owner extends OfferingPlugin>(
   plugin: FeaturePlugin,
-  { setting: { uses, offer } }: SettingChange,
+  { setting: { uses, offer }, options }: SettingChange,
   owner: Owner,
-  name: keyof Owner['offers'] & string,
+  name: OfferName<Owner, Setting>,
 ) {
-  return offer === name && plugin.uses?.[uses] === (owner as FeaturePlugin);
+  const changed: Offer | undefined = owner.offers[name];
+
+  return (
+    offer === name &&
+    plugin.uses?.[uses] === (owner as FeaturePlugin) &&
+    changed?.kind === 'setting' &&
+    options.every(({ value }) =>
+      changed.options.some((option) => option.value === value),
+    )
+  );
 }

@@ -6,7 +6,6 @@ import {
 } from './assets.js';
 import {
   type Contribution,
-  checkContributions,
   type Handles,
   markDefined,
   type UsedPlugins,
@@ -217,16 +216,7 @@ export function parsePlugin(plugin: unknown) {
   }
 
   // The schema checks it, but its type has `undefined` for what is left out.
-  const checked = result.data as Plugin;
-
-  if (checked.type === 'feature' && checked.contributes !== undefined) {
-    return {
-      ...checked,
-      contributes: checkContributions(checked.contributes, checked.uses),
-    };
-  }
-
-  return checked;
+  return result.data as Plugin;
 }
 
 /**
@@ -248,7 +238,16 @@ function addMethods(plugin: Plugin): LoadedPlugin {
 
   if (plugin.type === 'feature') {
     freezeDeep(plugin.contributes);
-    Object.values(plugin.offers ?? {}).forEach(Object.freeze);
+
+    for (const offer of Object.values(plugin.offers ?? {})) {
+      // The schema of a placeholder belongs to its library.
+      if (offer.kind === 'setting') {
+        freezeDeep(offer);
+      }
+
+      Object.freeze(offer);
+    }
+
     Object.freeze(plugin.offers);
     Object.freeze(plugin.uses);
   }

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { type CapabilityContract, permissionSchema } from './capability.js';
 import {
   type Contribution,
+  checkContributions,
+  RefusedContribution,
   type UsedPlugins,
   usesSchema,
 } from './contributions.js';
@@ -103,8 +105,8 @@ const featureSchema = pluginBaseSchema.extend({
     .optional(),
 });
 
-export const featurePluginSchema = featureSchema.superRefine(
-  ({ about }, context) => {
+export const featurePluginSchema = featureSchema
+  .superRefine(({ about }, context) => {
     const index =
       about?.sections?.findIndex(({ type }) => type === 'gallery') ?? -1;
 
@@ -115,5 +117,24 @@ export const featurePluginSchema = featureSchema.superRefine(
         path: ['about', 'sections', index, 'type'],
       });
     }
-  },
-);
+  })
+  .transform(({ contributes, ...feature }, context) => {
+    if (contributes === undefined) {
+      return feature;
+    }
+
+    try {
+      return {
+        ...feature,
+        contributes: checkContributions(contributes, feature.uses),
+      };
+    } catch (error) {
+      if (!(error instanceof RefusedContribution)) {
+        throw error;
+      }
+
+      context.addIssue({ code: 'custom', path: error.path });
+
+      return z.NEVER;
+    }
+  });
