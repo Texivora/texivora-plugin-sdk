@@ -4,7 +4,7 @@ React panels for `@texivora/plugin-sdk-devtools`. Mount them during development 
 
 ## Show the plugins on a page
 
-`PluginInspectorPanel` shows the plugins on the page, what fills each placeholder, which components are drawn, and the queries and actions that ran. Give it the inspector whose `observer` the [host](../devtools/README.md#inspect-the-plugins-on-a-page) has:
+`PluginInspectorPanel` shows which plugins have something on the page, what fills each placeholder, which components are drawn, and the queries and actions that ran. Give it the inspector whose `observer` the [host](../devtools/README.md#inspect-the-plugins-on-a-page) has:
 
 ```tsx
 import type { PluginInspector } from '@texivora/plugin-sdk-devtools';

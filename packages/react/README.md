@@ -119,15 +119,16 @@ The types are `DefinedViews` and `PluginViews`.
 
 ## Host plugins
 
-`PluginHost` lets everything inside it draw and use plugins. It takes two things: the `plugins` that the application has, each with the `View` that `defineViews` returned, and `run`, which runs their queries and actions.
+`PluginHost` lets everything inside it draw and use plugins. It takes the `plugins` that the application has, and `run`, which runs their queries and actions. A plugin with components also needs the `View` that `defineViews` returned.
 
-Here `workspace.ts` offers a placeholder, and the card fills it:
+Here `greeter.ts` has two plugins. The first offers a placeholder and a query. The second fills the placeholder with a component of its own:
 
 ```ts
 import {
   component,
   definePlugin,
   placeholder,
+  query,
   view,
 } from '@texivora/plugin-sdk';
 import { z } from 'zod';
@@ -140,47 +141,85 @@ export const workspace = definePlugin({
       label: 'Home screen',
       accepts: z.strictObject({ view: view() }),
     }),
+    greeting: query({
+      label: 'Greet someone',
+      input: z.strictObject({ name: z.string() }),
+      output: z.string(),
+    }),
   },
 });
 
-export const card = definePlugin({
+export const greeter = definePlugin({
   type: 'feature',
-  name: 'Card',
+  name: 'Greeter',
   uses: { workspace },
-  components: { card: component({ props: { label: z.string() } }) },
+  components: { greeting: component({ props: { name: z.string() } }) },
   contributes: ({ workspace }, own) => [
-    workspace.home.add({ key: 'card', view: own.card({ label: 'Hello' }) }),
+    workspace.home.add({
+      key: 'greeting',
+      view: own.greeting({ name: 'Robin' }),
+    }),
   ],
 });
 ```
 
-And the application shows what is in it:
+`greeter-views.tsx` draws the component. `usePlugin` gives it the queries and actions of a plugin, typed by the definition:
+
+```tsx
+import { defineViews, usePlugin } from '@texivora/plugin-sdk-react';
+import { useEffect, useState } from 'react';
+import { greeter, workspace } from './greeter.js';
+
+function Greeting({ name }: { name: string }) {
+  const { query } = usePlugin(workspace);
+  const [greeting, setGreeting] = useState('');
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    function show(text: string) {
+      if (isCurrent) {
+        setGreeting(text);
+      }
+    }
+
+    query('greeting', { name }).then(show, () => show('Could not load.'));
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [query, name]);
+
+  return <p>{greeting}</p>;
+}
+
+export const { View } = defineViews(greeter, { greeting: Greeting });
+```
+
+And the application shows what is in the placeholder:
 
 ```tsx
 import {
-  defineViews,
   type PluginCall,
   PluginHost,
   PluginView,
   useContributions,
 } from '@texivora/plugin-sdk-react';
-import { card, workspace } from './workspace.js';
+import { greeter, workspace } from './greeter.js';
+import { View } from './greeter-views.js';
 
-const { View } = defineViews(card, {
-  card: ({ label }) => <article>{label}</article>,
-});
-
-const plugins = [{ plugin: workspace }, { plugin: card, View }];
+const plugins = [{ plugin: workspace }, { plugin: greeter, View }];
 
 // How the server knows each one, as a name does not identify a plugin.
 const ids = new Map<object, string>([
   [workspace, 'workspace'],
-  [card, 'card'],
+  [greeter, 'greeter'],
 ]);
 
 async function run({ plugin, kind, name, input }: PluginCall) {
   const response = await fetch('/api/plugins', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ plugin: ids.get(plugin), kind, name, input }),
   });
 
@@ -188,7 +227,8 @@ async function run({ plugin, kind, name, input }: PluginCall) {
     throw new Error('The plugin could not be reached.');
   }
 
-  return response.json();
+  // An action without an `output` gives nothing.
+  return response.status === 204 ? undefined : response.json();
 }
 
 function Home() {
@@ -206,65 +246,45 @@ export function App() {
 }
 ```
 
-Create `plugins` and `run` outside the component, or keep them with `useMemo` and `useCallback`. New ones on each render make every view start its queries again.
+The endpoint is yours. It finds the plugin's server, and answers with what the `execute` of [`defineServer`](../plugin-sdk/README.md#features) gives as JSON, or with an empty `204` when that is nothing. It has to decide who can do what, because a browser can send anything.
+
+`run` gets the `plugin` that has the query or action, its `kind`, `name` and `input`, and the `caller`: the plugin whose view asks, or `undefined` when the application does.
+
+Create `run` outside the component or keep it with `useCallback`. A new one gives every view a new `query` and `action`, so effects that depend on them run again. Keep `plugins` the same too, as a new list makes `useContributions` read every plugin again.
+
+### Draw what is in a placeholder
 
 `useContributions` returns what the plugins put in a placeholder, in the order of `plugins`. Each one has an `id` for React's `key`, the `plugin` that contributed it, and the `key`, `value` and `needs` that it gave. It does not leave anything out, so check `needs` yourself.
 
-`PluginView` draws one view, and an error in it stays inside.
+`PluginView` draws one view, and an error while it is drawn stays inside.
 
-| Prop      | What it is                                                               |
-| --------- | ------------------------------------------------------------------------ |
-| `plugin`  | The plugin that contributed the view                                     |
-| `view`    | The view that it contributed                                             |
-| `props`   | What the placeholder gives. The component gets only the ones it takes    |
-| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one     |
-| `failed`  | Shown when it cannot be drawn. Without it, there is nothing in its place |
+| Prop      | What it is                                                                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin`  | The plugin that contributed the view                                                                                                                |
+| `view`    | The view that it contributed                                                                                                                        |
+| `props`   | What the placeholder gives. The component gets only the ones it takes. A view that the plugin gave props, as above, keeps its own and ignores these |
+| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one                                                                                |
+| `failed`  | Shown when drawing it throws. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that    |
 
-`run` gets the `plugin` that has the query or action, its `kind`, `name` and `input`, and the `caller`: the plugin whose view asks, or `undefined` when the application does. It returns the validated result, such as what the `execute` of [`defineServer`](../plugin-sdk/README.md#features) gave. The server has to decide who can do what, because a browser can send anything.
+### Use a query or an action
 
-### Use a query or an action in a view
-
-`usePlugin` gives the queries and actions of a plugin, typed by its definition:
-
-```tsx
-import { definePlugin, query } from '@texivora/plugin-sdk';
-import { usePlugin } from '@texivora/plugin-sdk-react';
-import { useEffect, useState } from 'react';
-import { z } from 'zod';
-
-export const core = definePlugin({
-  type: 'feature',
-  name: 'Core',
-  offers: {
-    greeting: query({
-      label: 'Greet someone',
-      input: z.strictObject({ name: z.string() }),
-      output: z.string(),
-    }),
-  },
-});
-
-export function Greeting({ name }: { name: string }) {
-  const { query } = usePlugin(core);
-  const [greeting, setGreeting] = useState('');
-
-  useEffect(() => {
-    void query('greeting', { name }).then(setGreeting);
-  }, [query, name]);
-
-  return <p>{greeting}</p>;
-}
-```
+A view can use everything of its own plugin, and what the plugins in its `uses` offer. For a plugin that is not in `uses`, `usePlugin` throws an `UnusedPluginError`. A query or an action that another plugin keeps to itself fails with an `UnknownCapabilityError`. The application can call `usePlugin` as well, and use everything of every plugin.
 
 `query` and `action` stay the same between renders, so they also work with a library that caches results.
 
-A view can use everything of its own plugin, and what the plugins in its `uses` offer. For a plugin that is not in `uses`, `usePlugin` throws an `UnusedPluginError`. A query or an action that another plugin keeps to itself fails with an `UnknownCapabilityError`. The application itself can use everything of every plugin.
-
-All of these throw a `MissingHostError` without a `PluginHost` around them.
+`usePlugin`, `useContributions` and `PluginView` throw a `MissingHostError` without a `PluginHost` around them.
 
 ### Watch what plugins do
 
-`PluginHost` also takes an `observer`, which is told about the placeholders and views on the page and about each query and action that runs. [`createPluginInspector`](../devtools/README.md#inspect-the-plugins-on-a-page) makes one for devtools. To write your own, implement `PluginObserver` from `@texivora/plugin-sdk`.
+`PluginHost` also takes an `observer`, which is told about the placeholders and views on the page and about each query and action that runs. [`createPluginInspector`](../devtools/README.md#inspect-the-plugins-on-a-page) makes one for devtools.
+
+To write your own, implement `PluginObserver` from `@texivora/plugin-sdk`. Each of its functions returns one to call at the end:
+
+| Function      | Gets                  | Returns what is called                                     |
+| ------------- | --------------------- | ---------------------------------------------------------- |
+| `placeholder` | `ObservedPlaceholder` | Once the placeholder is gone                               |
+| `view`        | `ObservedView`        | Once the view is gone, or is reported again with a failure |
+| `call`        | `ObservedCall`        | Once the call ends, with `{ error }` if it failed          |
 
 ## Set up a plugin
 
