@@ -323,3 +323,37 @@ function typeContracts() {
 }
 
 void typeContracts;
+
+it('leaves a schema that is contributed as it is', () => {
+  const forms = definePlugin({
+    type: 'feature',
+    name: 'Forms',
+    placeholders: {
+      fields: {
+        label: 'Fields',
+        accepts: z.strictObject({
+          title: z.string(),
+          values: z.custom<z.ZodObject>(
+            (value) => value instanceof z.ZodObject,
+          ),
+        }),
+      },
+    },
+  });
+  const about = definePlugin({
+    type: 'feature',
+    name: 'About',
+    uses: { forms },
+    contributes: ({ forms }) => [
+      forms.fields.add({
+        key: 'about',
+        title: 'About',
+        values: z.strictObject({ name: z.string() }),
+      }),
+    ],
+  });
+  const value = contributionsTo(about, forms, 'fields')[0]!.value;
+
+  expect(value.values.optional().parse(undefined)).toBeUndefined();
+  expect(Object.isFrozen(value)).toBe(true);
+});

@@ -51,9 +51,24 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Freezes plain data and everything in it. */
+function isPlain(value: unknown): value is object {
+  if (Array.isArray(value)) {
+    return true;
+  }
+
+  const prototype: unknown = isRecord(value)
+    ? Object.getPrototypeOf(value)
+    : undefined;
+
+  return prototype === null || prototype === Object.prototype;
+}
+
+/**
+ * Freezes plain data and everything in it. Anything else, such as a schema,
+ * belongs to its library, which may still change it.
+ */
 export function freezeDeep(value: unknown) {
-  if (typeof value === 'object' && value !== null) {
+  if (isPlain(value)) {
     Object.values(value).forEach(freezeDeep);
     Object.freeze(value);
   }
