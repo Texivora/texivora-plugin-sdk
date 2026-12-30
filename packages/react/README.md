@@ -392,13 +392,13 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 
 `PluginView` draws one view, and an error while it is drawn stays inside. The `observer` gets it as [the error](../plugin-sdk/README.md#errors-of-a-plugin) of that component, or as it is when the plugin has no such component.
 
-| Prop      | What it is                                                                                                                                          |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugin`  | The plugin that contributed the view                                                                                                                |
-| `view`    | The view that it contributed                                                                                                                        |
+| Prop      | What it is                                                                                                                                                                                                            |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin`  | The plugin that contributed the view                                                                                                                                                                                  |
+| `view`    | The view that it contributed                                                                                                                                                                                          |
 | `props`   | What the placeholder gives. The component gets only the ones it takes. A view that the plugin gave props, as above, keeps its own and ignores these. One made with `with` keeps its own and gets the others from here |
-| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one                                                                                |
-| `failed`  | Shown when drawing it throws. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that    |
+| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one                                                                                                                                                  |
+| `failed`  | Shown when drawing it throws. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that                                                                      |
 
 ### Use a query or an action
 
