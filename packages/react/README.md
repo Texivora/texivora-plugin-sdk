@@ -192,7 +192,7 @@ export function Menu() {
 }
 ```
 
-- It is still the plugin: others have it in their `uses`, as `uses: { menuItem: MenuItem }`, and it has the methods and errors of one.
+- It is still the plugin: others have it in their `uses`, as `uses: { menuItem: MenuItem }`, and it has the methods and errors of one. As it is a function, a spread, JSON or `structuredClone` can't copy it. Define a plugin that you store with the `definePlugin` of the SDK, and draw it with [`componentOf`](#use-the-components-of-another-plugin).
 - It has to be drawn inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not.
 - The host needs nothing for it, unless it has no `render`. Then it needs the [`View` of its code](#draw-a-ui-plugin), also when another plugin is made of it.
 - For any other type it returns the same as that of the SDK.
@@ -388,7 +388,7 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 
 ### Draw what is in a placeholder
 
-`useContributions` returns what the plugins put in a placeholder, in the order of `plugins`. Each one has an `id` for React's `key`, the `plugin` that contributed it, and the `key`, `value` and `needs` that it gave. It does not leave anything out, so check `needs` yourself.
+`useContributions` returns what the plugins put in a placeholder, in the order of `plugins`. Each one has an `id` for React's `key`, the `plugin` that contributed it, and the `key`, `value` and `needs` that it gave. It leaves out what [someone can't use](#leave-out-what-someone-cant-use), if the host has `allows`.
 
 `PluginView` draws one view, and an error while it is drawn stays inside. The `observer` gets it as [the error](../plugin-sdk/README.md#errors-of-a-plugin) of that component, or as it is when the plugin has no such component.
 
@@ -396,7 +396,7 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `plugin`  | The plugin that contributed the view                                                                                                                |
 | `view`    | The view that it contributed                                                                                                                        |
-| `props`   | What the placeholder gives. The component gets only the ones it takes. A view that the plugin gave props, as above, keeps its own and ignores these |
+| `props`   | What the placeholder gives. The component gets only the ones it takes. A view that the plugin gave props, as above, keeps its own and ignores these. One made with `with` keeps its own and gets the others from here |
 | `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one                                                                                |
 | `failed`  | Shown when drawing it throws. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that    |
 
@@ -406,7 +406,7 @@ A view can use everything of its own plugin, and what is not internal in the plu
 
 `query` and `action` stay the same between renders, so they also work with a library that caches results.
 
-`usePlugin`, `useContributions` and `PluginView` throw a `MissingHostError` without a `PluginHost` around them.
+`usePlugin`, `useAllowed`, `useContributions`, `PluginView` and the components of plugins throw a `MissingHostError` without a `PluginHost` around them.
 
 ### Use the components of another plugin
 
@@ -494,19 +494,26 @@ export const views = defineViews(core, {
 `PluginHost` also takes `allows`, which says whether the person can use a query or an action. It gets the `plugin` that has it, its `kind` and its `name`:
 
 ```tsx
-<PluginHost
-  plugins={plugins}
-  run={run}
-  allows={({ plugin, name }) => plugin !== workspace || name !== 'remove'}
->
-  <Home />
-</PluginHost>;
+import type { AskedCapability } from '@texivora/plugin-sdk-react';
+
+// Outside the component, so it is the same one each time.
+function allows({ plugin, name }: AskedCapability) {
+  return plugin !== workspace || name !== 'greeting';
+}
+
+function App() {
+  return (
+    <PluginHost plugins={plugins} run={run} allows={allows}>
+      <Home />
+    </PluginHost>
+  );
+}
 ```
 
 - `useContributions` leaves out a contribution whose [`needs`](../plugin-sdk/README.md#say-what-a-contribution-is-for) is not allowed.
-- A view asks for its own buttons with `useAllowed`, such as `const canRemove = useAllowed(workspace, 'remove')`. It throws an `UnknownCapabilityError` for a name that the plugin does not have.
+- A view asks for its own buttons with `useAllowed`, such as `const canGreet = useAllowed(workspace, 'greeting')`. It throws an `UnknownCapabilityError` for a name that the plugin does not have.
 
-Without `allows`, everything is allowed. Keep it the same between renders, like `run`. It only decides what shows: `run`, and the server behind it, still have to refuse a call.
+`allows` is also asked about what has `browser: true`, which nobody has to be allowed, so return `true` for that. Without `allows`, everything is allowed. Keep it the same between renders, like `run`. It only decides what shows: `run`, and the server behind it, still have to refuse a call.
 
 ### Watch what plugins do
 
