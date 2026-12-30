@@ -88,7 +88,7 @@ if (plugin.type === 'assets') {
 }
 ```
 
-Parse the JSON yourself first. A feature with a query, or with an action that has a schema, can't be stored as JSON, or copied with `structuredClone`, because schemas have functions. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`. Only an error that its own `contributes`, `render` or schemas throw still comes through.
+Parse the JSON yourself first. A feature with a query, or with an action that has a schema, can't be stored as JSON, or copied with `structuredClone`, because schemas have functions. The same goes for a [`ui` plugin](#interface-plugins) with `props`. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`. Only an error that its own `contributes`, `render` or schemas throw still comes through.
 
 ### Types of a plugin
 
@@ -854,7 +854,7 @@ An action, or a query that takes or gives something else, is a type error there.
 
 #### In a host
 
-Contributions are data. The SDK does not run them or know what a placeholder is for, so the application makes them work. In React, [`useContributions` and `PluginView`](../react/README.md#draw-what-is-in-a-placeholder) read a placeholder and draw its views. Everything else is up to the application, such as checking `needs`:
+Contributions are data. The SDK does not run them or know what a placeholder is for, so the application makes them work. In React, [`useContributions` and `PluginView`](../react/README.md#draw-what-is-in-a-placeholder) read a placeholder and draw its views. `useContributions` checks `needs` with [`allows`](../react/README.md#leave-out-what-someone-cant-use). Everything else is up to the application. Without React, so is checking `needs`:
 
 ```ts
 import { changesSetting, contributionsTo } from '@texivora/plugin-sdk';
@@ -1035,6 +1035,7 @@ const list = definePlugin({
 - `each(items, draw, key)` draws something for each item of a list. `key`, which is optional, gives what tells an item apart, such as `(item) => item.id`. Give one when the order can change and an item has a state, such as being open. Without it, the state stays at its place in the list.
 - A prop of [`view`](#let-a-component-draw-another-one) can only go to a used plugin that takes one, or in the value of `when`. To draw one itself, a plugin needs [code](#draw-it-with-code).
 - An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `htmlFor`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
+- `htmlFor` takes a whole prop, such as `props.controlId`, and `definePlugin` refuses a text. It only does something when code gives that prop, so a label can't act on a control that is named in a definition, in a view or in a default.
 - `html` has the elements for text, lists, links, buttons, labels and sections. None of them loads or runs anything. `Tag` has their names.
 - A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
 
@@ -1063,7 +1064,7 @@ const help = definePlugin({
 
 ### Style it
 
-`css` on an element is [the CSS of that part](#style-a-component), with the same limits. Whoever uses the plugin can add to it, and theirs wins over the same property, unless yours has `!important` or a stronger selector. `&[aria-current]` and `&[data-open="true"]` select a state of the part.
+`css` on an element is [the CSS of that part](#style-a-component), with the same limits, of which the 5,000 characters are for each text in a list. Whoever uses the plugin can add to it, and theirs wins over the same property, unless yours has `!important` or a stronger selector. `&[aria-current]` and `&[data-open="true"]` select a state of the part.
 
 It can also be a list, with `when` and `match` for what depends on a prop. A later one wins:
 
@@ -1105,7 +1106,7 @@ The parts of a plugin follow from what it draws:
 
 ### Draw it with code
 
-A plugin that needs state or a library, such as a dialog, leaves out `render` and names its `parts` itself. [`defineView`](../react/README.md#draw-a-ui-plugin) binds a React component to it.
+A plugin that needs state or a library, such as a dialog, leaves out `render` and names its `parts` itself. `definePlugin` refuses `parts` beside a `render` function. [`defineView`](../react/README.md#draw-a-ui-plugin) binds a React component to it.
 
 ### Draw it in another framework
 
@@ -1149,14 +1150,14 @@ export function textOf(view: ResolvedView, inside = ''): string {
 - `nodes` has what to put on the page: texts, elements, `used` for the view of another plugin with what is inside it, and `inside` for where the plugin's own children go. An item of a list can have a `key`.
 - `styles` has the CSS that has to be on the page with it.
 - The names of attributes are those of React, such as `tabIndex` and `htmlFor`.
-- `htmlFor` takes a prop, and only does something when code gives that prop. A label can't act on a control that is named in the definition of a plugin, in a view or in a default.
+- `htmlFor` is only there when code gave [the prop that it takes](#say-what-it-draws).
 - `onClick` is the function that the host gave for the action. The promise it gives can reject, which is for the host to handle.
 
 `resolveComponent(plugin, uiPart, props)` resolves a `ui` plugin that is drawn without a contribution. The types are `DrawnUi`, `DrawnNode` and `ResolvedAction`.
 
 ## Errors of a plugin
 
-`definePlugin` makes an error for each query, action, component and placeholder of a feature, so an error says exactly where something went wrong. You set up nothing. Here `notes` is the plugin from [Features](#features):
+`definePlugin` makes an error for each query, action, component and placeholder of a feature, so an error says exactly where something went wrong. You set up nothing. A `ui` plugin has one for its component, which is called `component`: `menuItem.errors.component`. Here `notes` is the plugin from [Features](#features):
 
 ```ts
 import type { CapabilityRequest } from '@texivora/plugin-sdk';
