@@ -30,6 +30,10 @@ const capabilitySchema = z.strictObject({
 
 const componentSchema = z.strictObject({
   props: z.record(z.string(), typeSchema),
+  /** The names of what others can style. */
+  parts: z.array(z.string()).optional(),
+  /** Whether other things go inside it. */
+  children: z.literal(true).optional(),
 });
 
 const placeholderSchema = z.strictObject({
@@ -129,8 +133,10 @@ function capability({ label, input, output }: Query | Action) {
   };
 }
 
-function component({ props = {} }: Component) {
+function component({ props = {}, parts, children }: Component) {
   return {
+    ...(parts && { parts: [...parts].sort() }),
+    ...(children && { children }),
     props: Object.fromEntries(
       Object.entries(props).map(([name, schema]) => [
         name,

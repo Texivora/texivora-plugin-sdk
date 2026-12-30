@@ -17,14 +17,17 @@
     "access": "public"
   },
   "devDependencies": {
+    "@types/stylis": "^4.2.7",
     "typescript": "^6.0.3",
     "vite-plus": "^1.5.0"
   },
   "dependencies": {
+    "@emotion/hash": "^0.9.2",
     "@jfdevelops/create-error": "^0.3.1",
     "@jfdevelops/multi-step-form-core": "1.0.0",
     "@jfdevelops/react-layout-validator": "^1.2.1",
     "@standard-schema/spec": "^1.1.0",
+    "stylis": "^4.4.0",
     "zod": "^4.6.7"
   },
   "repository": {

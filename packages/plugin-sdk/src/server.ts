@@ -111,20 +111,32 @@ type Handler<C, Context = ExecutionContext> = (
   input: HandlerInput<C>,
 ) => HandlerOutput<C> | PromiseLike<HandlerOutput<C>>;
 
+/** The names of those that a server runs. */
+type ServerName<
+  P extends FeaturePlugin,
+  Field extends 'queries' | 'actions',
+> = {
+  [Name in CapabilityName<P, Field>]: CapabilityOf<P, Field, Name> extends {
+    browser: true;
+  }
+    ? never
+    : Name;
+}[CapabilityName<P, Field>];
+
 type Handlers<
   P extends FeaturePlugin,
   Field extends 'queries' | 'actions',
   Context,
 > = {
-  [Name in CapabilityName<P, Field>]: Handler<
+  [Name in ServerName<P, Field>]: Handler<
     CapabilityOf<P, Field, Name>,
     Context
   >;
-} & ([CapabilityName<P, Field>] extends [never]
+} & ([ServerName<P, Field>] extends [never]
   ? Readonly<Record<string, never>>
   : unknown);
 
-/** A function for each query and action of `P`. */
+/** A function for each query and action of `P` that a server runs. */
 export type ServerHandlers<
   P extends FeaturePlugin,
   Tables extends PluginTables = Record<never, never>,
@@ -135,6 +147,12 @@ export type ServerHandlers<
   actions: Handlers<P, 'actions', ActionContext<Tables>>;
   // Functions that use tables would find none if these were left out.
 } & (keyof Tables extends never ? unknown : { tables: unknown });
+
+function onServer(plugin: FeaturePlugin, kind: CapabilityRequest['kind']) {
+  return new Map(
+    [...capabilitiesOf(plugin, kind)].filter(([, { browser }]) => !browser),
+  );
+}
 
 /** Goes by the code, as a host can have a copy of the SDK of its own. */
 function isDenied(error: unknown) {
@@ -194,8 +212,8 @@ export function defineServer<
 
   const { data: declaredTables } = tables;
   const declared = {
-    query: capabilitiesOf(checked, 'query'),
-    action: capabilitiesOf(checked, 'action'),
+    query: onServer(checked, 'query'),
+    action: onServer(checked, 'action'),
   };
   // Types are given up only here. The ones above are for whoever writes these.
   const implemented = {

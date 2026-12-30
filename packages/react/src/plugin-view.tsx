@@ -4,11 +4,13 @@ import {
   isSamePlugin,
   type ObservedView,
   pluginErrorFrom,
+  type ResolvedView,
   resolveView,
   type View,
 } from '@texivora/plugin-sdk';
-import { Component, type ReactNode, Suspense, useEffect } from 'react';
-import { useHost } from './host-context.js';
+import { Component, type ReactNode, Suspense, useEffect, useMemo } from 'react';
+import { type PluginHostOptions, useHost } from './host-context.js';
+import { runWith } from './run-with.js';
 
 export interface PluginViewProps {
   /** The plugin that contributed the view. */
@@ -53,9 +55,40 @@ function ObserveView({ plugin, view, failure }: ObservedView) {
   return null;
 }
 
+/** Gives each prop that does an action a function for it. */
+function withActions(
+  resolved: ResolvedView,
+  caller: FeaturePlugin,
+  host: PluginHostOptions,
+): ResolvedView {
+  const actions = Object.entries(resolved.actions).map(
+    ([prop, { owner, name }]) => [
+      prop,
+      async () => {
+        await runWith(host, {
+          plugin: owner,
+          caller,
+          kind: 'action',
+          name,
+          input: undefined,
+        });
+      },
+    ],
+  );
+
+  return {
+    ...resolved,
+    props: { ...resolved.props, ...Object.fromEntries(actions) },
+  };
+}
+
 function Drawn({ plugin, view, props }: PluginViewProps) {
-  const { plugins } = useHost();
-  const resolved = resolveView(plugin, view, props);
+  const host = useHost();
+  const { plugins } = host;
+  const resolved = useMemo(
+    () => withActions(resolveView(plugin, view, props), plugin, host),
+    [plugin, view, props, host],
+  );
   const hosted = plugins.find((known) =>
     isSamePlugin(known.plugin, resolved.owner),
   );

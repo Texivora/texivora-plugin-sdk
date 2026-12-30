@@ -14,6 +14,11 @@ export const querySchema = z.strictObject({
   output: standardSchema,
   /** Only its own plugin can build on it. */
   internal: z.literal(true).optional(),
+  /**
+   * It only does something in the browser of whoever asks, such as opening a
+   * dialog. No server runs it, so there is nobody to allow it to.
+   */
+  browser: z.literal(true).optional(),
 });
 
 /** Something that a plugin can look up. */
@@ -143,6 +148,46 @@ export function answeredBy<
     Given<Input, undefined>,
     StandardSchemaV1.InferInput<Output>
   >;
+}
+
+const actionRefSchema = capabilityRefSchema.extend({
+  kind: z.literal('action'),
+});
+
+/** Which action, as plain data. */
+export type ActionRef = z.infer<typeof actionRefSchema>;
+
+/** The schema of a prop that does an action. A view gets a function for it. */
+export interface ActionRefSchema
+  extends z.ZodType<
+    () => Promise<void>,
+    ActionRef & Runs<(given: undefined) => void, unknown>
+  > {}
+
+// Shared by every copy of the SDK, as plugins can be on different versions.
+const actionMark = Symbol.for('@texivora/plugin-sdk/does-action');
+
+/**
+ * A prop of a component that does an action, such as `onPress`. Whoever uses
+ * the component chooses which one, as long as that needs no input.
+ */
+export function doneBy(): ActionRefSchema {
+  return Object.assign(actionRefSchema.clone(), {
+    [actionMark]: true,
+  }) as unknown as ActionRefSchema;
+}
+
+function optionalOf(schema: object) {
+  return 'unwrap' in schema && typeof schema.unwrap === 'function'
+    ? (schema.unwrap() as object)
+    : undefined;
+}
+
+/** Whether a prop does an action, also when it can be left out. */
+export function doesAction(schema: object): boolean {
+  const inner = optionalOf(schema);
+
+  return actionMark in schema || (inner !== undefined && doesAction(inner));
 }
 
 /** Every query or every action of a plugin. */
