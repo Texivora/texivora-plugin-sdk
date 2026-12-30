@@ -4,11 +4,11 @@
 
 `definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), say [what can change](#edit-a-plugin) about it, and have a `version` to start at. [`@texivora/plugin-sdk-release`](../release/README.md) works out the versions after that one. The type is a general category, which decides the other fields:
 
-| `type`    | What it adds                                         | Fields                                                                                              |
-| --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `assets`  | Content for the builder. It is data and runs no code | `icons`                                                                                             |
-| `feature` | Something an application can do                      | `queries`, `actions`, `components`, `placeholders`, `settings`, `uses`, `contributes`, `onboarding` |
-| `ui`      | [Something to draw](#interface-plugins), for others to use | `props`, `parts`, `children`, `uses`, `render` |
+| `type`    | What it adds                                               | Fields                                                                                              |
+| --------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `assets`  | Content for the builder. It is data and runs no code       | `icons`                                                                                             |
+| `feature` | Something an application can do                            | `queries`, `actions`, `components`, `placeholders`, `settings`, `uses`, `contributes`, `onboarding` |
+| `ui`      | [Something to draw](#interface-plugins), for others to use | `props`, `parts`, `children`, `uses`, `render`                                                      |
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
@@ -27,13 +27,13 @@ A plugin that breaks a rule throws `InvalidPluginError`. Its message names the f
 
 `definePlugin` returns the plugin with these methods. TypeScript offers the last two after `withEdits`:
 
-| Method              | What it returns                                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------- |
+| Method              | What it returns                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
 | `isError(error)`    | [Whether something is an error of this plugin](#errors-of-a-plugin). An `assets` plugin does not have it |
-| `describe(options)` | [Everything there is to show about it](#present-a-plugin)                                    |
-| `withEdits(edits)`  | [The same plugin, of which these parts can change](#edit-a-plugin)                           |
-| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`                    |
-| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits`       |
+| `describe(options)` | [Everything there is to show about it](#present-a-plugin)                                                |
+| `withEdits(edits)`  | [The same plugin, of which these parts can change](#edit-a-plugin)                                       |
+| `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`                                |
+| `editForm()`        | [What a form needs](#show-a-form-for-it) to ask for them. Only there after `withEdits`                   |
 
 The result is a checked copy of what you pass. Spaces around its `name` and `author`, the texts and addresses in `about`, and the license are removed. TypeScript treats the copy as read-only. Its own fields, `author`, `edits`, `queries`, `actions`, `components`, `placeholders`, `settings` and the lists in `about` and `onboarding` are frozen too, but not every object deeper in it, such as `icons.license`. Use `edit` to change it. Its methods are not enumerable, so a copy of it, such as a spread or JSON, leaves them out. To get them back, load the copy.
 
@@ -171,7 +171,7 @@ Lengths are counted after trimming. An icon can be in a gallery once, and a labe
 - `type` and `name`.
 - `description`: the one in `about`, or a sentence made from `icons.count` and [who made the icons](#say-who-made-it). It is empty when the plugin has neither a description nor a count.
 - `authors`: a list with the `id`, `label` and `name` of each part in `author`, where `id` is the part. It is empty when the plugin has no `author`.
-- `category`. Without one, it is `Icons` for an `assets` plugin `Feature` for a `feature` and `Interface` for a `ui` plugin.
+- `category`. Without one, it is `Icons` for an `assets` plugin, `Feature` for a `feature` and `Interface` for a `ui` plugin.
 - `sources`: a list with the `id`, `label` and `url` of each, where `id` is its key in `about.sources`. One that has an `icon` also gets an `iconUrl`, when you pass where you serve it. The list is empty without any.
 - `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
 - `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature gets a `facts` section for each placeholder it contributes to that has a `describe`, titled with the placeholder's `label`. One with queries or actions gets a section titled `What it can do`, with the labels of its queries under `Can read` and those of its actions under `Can change`. Authors don't repeat these.
@@ -894,10 +894,12 @@ export const row = definePlugin({
   name: 'Row',
   props: { label: z.string(), onPress: doneBy() },
   render: ({ html, props }) =>
-    html.button(
-      { part: 'root', onClick: props.onPress, css: 'display: flex;' },
-      html.span({ part: 'label' }, props.label),
-    ),
+    html.button({
+      part: 'root',
+      onClick: props.onPress,
+      css: 'display: flex;',
+      children: [html.span({ part: 'label', children: props.label })],
+    }),
 });
 
 export const menuItem = definePlugin({
@@ -939,9 +941,9 @@ const theme = definePlugin({
 
 ### Say what it draws
 
-`render` gets `html`, `props`, a function for each plugin in `uses`, and `children` if the plugin has `children: true`. A function of `html` takes the options of the element, and then what goes inside. That of a plugin takes its props, and what goes inside if that plugin has `children: true`.
+`render` gets `html`, `props`, a function for each plugin in `uses`, and `children` if the plugin has `children: true`. A function of `html` takes the options of the element, of which `children` is what goes inside: one thing or a list. That of a plugin takes its props, and `children` if that plugin has `children: true`.
 
-`render` runs once, when the plugin is defined, and the plugin keeps what it gives as plain data. The values of the props are not known then: they can go in an option, a prop or inside something, but code can't read them. Two functions decide with them:
+`render` runs once, when the plugin is defined, and the plugin keeps what it gives as plain data. The values of the props are not known then: they can go in an option, a prop or inside something, but code can't read them. These functions decide with them:
 
 ```ts
 import { definePlugin, each, when } from '@texivora/plugin-sdk';
@@ -955,22 +957,26 @@ const list = definePlugin({
     items: z.array(z.object({ label: z.string(), url: z.string() })),
   },
   render: ({ html, props }) =>
-    html.section(
-      { part: 'root' },
-      when(props.title, html.h2({ part: 'title' }, props.title)),
-      html.ul(
-        {},
-        each(props.items, (item) =>
-          html.li({}, html.a({ href: item.url }, item.label)),
-        ),
-      ),
-    ),
+    html.section({
+      part: 'root',
+      children: [
+        when(props.title, html.h2({ part: 'title', children: props.title })),
+        html.ul({
+          children: each(props.items, (item) =>
+            html.li({
+              children: html.a({ href: item.url, children: item.label }),
+            }),
+          ),
+        }),
+      ],
+    }),
 });
 ```
 
 - `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none.
+- `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing.
 - `each(items, draw)` draws something for each item of a list.
-- An element takes `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
+- An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
 - `html` has the elements for text, lists, links, buttons and sections. None of them loads or runs anything. `Tag` has their names.
 - A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
 
@@ -979,6 +985,38 @@ const list = definePlugin({
 ### Style it
 
 `css` on an element is [the CSS of that part](#style-a-component), with the same limits. Whoever uses the plugin can add to it, and theirs wins. `&[aria-current]` and `&[data-open="true"]` select a state of the part.
+
+It can also be a list, with `when` and `match` for what depends on a prop. A later one wins:
+
+```ts
+import { definePlugin, match, when } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const badge = definePlugin({
+  type: 'ui',
+  name: 'Badge',
+  props: {
+    label: z.string(),
+    isActive: z.boolean().optional(),
+    size: z.enum(['small', 'large']),
+  },
+  render: ({ html, props }) =>
+    html.span({
+      part: 'root',
+      css: [
+        'border-radius: 1rem;',
+        when(props.isActive, 'background: var(--accent);'),
+        match(props.size, {
+          small: 'padding: 0.25rem;',
+          large: 'padding: 0.75rem;',
+        }),
+      ],
+      children: props.label,
+    }),
+});
+```
+
+Use that rather than a selector for a look that others can change: `&[aria-current]` is stronger than the plain CSS of whoever uses the plugin.
 
 The parts of a plugin follow from what it draws:
 

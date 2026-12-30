@@ -29,11 +29,12 @@ const row = definePlugin({
   props: { label: z.string(), onPress: doneBy() },
   children: true,
   render: ({ html, props, children }) =>
-    html.button(
-      { part: 'root', css: 'gap: 1px;', onClick: props.onPress },
-      props.label,
-      children,
-    ),
+    html.button({
+      part: 'root',
+      css: 'gap: 1px;',
+      onClick: props.onPress,
+      children: [props.label, children],
+    }),
 });
 
 const item = definePlugin({
@@ -42,7 +43,11 @@ const item = definePlugin({
   uses: { row },
   props: { label: z.string(), onPress: doneBy() },
   render: ({ html, row, props }) =>
-    row({ ...props, css: { root: 'gap: 2px;' } }, html.small({}, 'New')),
+    row({
+      ...props,
+      css: { root: 'gap: 2px;' },
+      children: html.small({ children: 'New' }),
+    }),
 });
 
 const page = definePlugin({

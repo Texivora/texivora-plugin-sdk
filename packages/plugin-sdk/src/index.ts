@@ -105,14 +105,16 @@ export type { ResolvedCapability, UsablePlugin } from './find.js';
 export { resolveCapability, uiPart } from './find.js';
 export type {
   Content,
+  Css,
   Html,
   Rendered,
   Tag,
+  UiCss,
   UiNode,
   ValueOf,
   ValueRef,
 } from './html.js';
-export { each, when } from './html.js';
+export { each, match, when } from './html.js';
 export type { IconAssets, PluginLicense } from './icons.js';
 export type {
   ObservedCall,

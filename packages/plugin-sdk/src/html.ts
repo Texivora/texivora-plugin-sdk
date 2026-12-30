@@ -74,12 +74,46 @@ const attributesSchema = z.partialRecord(
   valueSchema,
 );
 
+const cssTextSchema = z.string().max(5000);
+
+const whenCssSchema = z.strictObject({
+  type: z.literal('when'),
+  value: refSchema,
+  get children(): z.ZodArray<typeof cssItemSchema> {
+    return z.array(cssItemSchema);
+  },
+  get otherwise(): z.ZodOptional<z.ZodArray<typeof cssItemSchema>> {
+    return z.array(cssItemSchema).optional();
+  },
+});
+
+const matchCssSchema = z.strictObject({
+  type: z.literal('match'),
+  value: refSchema,
+  get cases(): z.ZodRecord<z.ZodString, z.ZodArray<typeof cssItemSchema>> {
+    return z.record(z.string(), z.array(cssItemSchema));
+  },
+});
+
+const cssItemSchema = z.union([cssTextSchema, whenCssSchema, matchCssSchema]);
+
+/** The CSS of a part. Of several, a later one wins. */
+const cssSchema = z.union([
+  cssTextSchema,
+  whenCssSchema,
+  matchCssSchema,
+  z.array(cssItemSchema),
+]);
+
+/** CSS as plain data, some of which can depend on a prop. */
+export type UiCss = z.infer<typeof cssSchema>;
+
 const elementSchema = z.strictObject({
   type: z.literal('element'),
   tag: z.enum(tags),
   /** What others call it to style it. */
   part: keySchema.optional(),
-  css: z.string().max(5000).optional(),
+  css: cssSchema.optional(),
   attributes: attributesSchema.optional(),
   /** The prop that has the action to do. */
   onClick: refSchema.optional(),
@@ -95,7 +129,7 @@ const usedSchema = z.strictObject({
   uses: keySchema,
   props: z.record(z.string(), z.union([refSchema, z.json()])),
   part: keySchema.optional(),
-  css: z.record(keySchema, z.string().max(5000)).optional(),
+  css: z.record(keySchema, cssSchema).optional(),
   get children(): z.ZodOptional<z.ZodArray<typeof nodeSchema>> {
     return z.array(nodeSchema).optional();
   },
@@ -109,6 +143,15 @@ const whenSchema = z.strictObject({
   },
   get otherwise(): z.ZodOptional<z.ZodArray<typeof nodeSchema>> {
     return z.array(nodeSchema).optional();
+  },
+});
+
+const matchSchema = z.strictObject({
+  type: z.literal('match'),
+  value: refSchema,
+  /** What to draw for each value. */
+  get cases(): z.ZodRecord<z.ZodString, z.ZodArray<typeof nodeSchema>> {
+    return z.record(z.string(), z.array(nodeSchema));
   },
 });
 
@@ -131,6 +174,7 @@ export const nodeSchema = z.union([
   elementSchema,
   usedSchema,
   whenSchema,
+  matchSchema,
   eachSchema,
 ]);
 
@@ -141,6 +185,7 @@ export type UiNode = z.infer<typeof nodeSchema>;
 declare const holds: unique symbol;
 declare const has: unique symbol;
 declare const inherits: unique symbol;
+declare const isCss: unique symbol;
 
 interface Holds<T> {
   readonly [holds]: T;
@@ -202,14 +247,31 @@ export type PartsOfRender<C> =
       ? never
       : InheritedBy<C>);
 
+/** What `when` and `match` give for texts, which can be CSS too. */
+interface ChosenCss {
+  readonly [isCss]: true;
+}
+
+/** CSS of a part. Of a list, a later one wins. */
+export type Css =
+  | string
+  | ChosenCss
+  | readonly (string | ChosenCss | undefined)[];
+
+type Chosen<C> = Rendered<PartsInside<C>, InheritedBy<C>> &
+  ([C] extends [Css | undefined] ? ChosenCss : unknown);
+
 type Given<T> = T | Holds<T | undefined>;
 
-type HtmlOptions<Part extends string> = {
+type HtmlOptions<Part extends string, Children extends Content> = {
   /** What others call it to style it, such as `root`. */
   part?: Part;
-  css?: string;
+  /** CSS of its own. Whoever uses the plugin can add to that of a `part`. */
+  css?: Css;
   /** Does the action of a prop when it is pressed. */
   onClick?: Holds<(() => unknown) | undefined>;
+  /** What goes inside: one thing, or a list. */
+  children?: Children;
 } & {
   [Name in
     | z.infer<typeof attributeSchema>
@@ -217,17 +279,13 @@ type HtmlOptions<Part extends string> = {
     | `data-${string}`]?: Given<string | number | boolean>;
 };
 
-/**
- * A function for each element that a plugin can be made of. It takes the
- * options of the element, and then what goes inside.
- */
+/** A function for each element that a plugin can be made of. */
 export type Html = {
   readonly [Name in Tag]: <
     const Part extends string = never,
-    const Children extends readonly Item[] = [],
+    const Children extends Content = undefined,
   >(
-    options?: HtmlOptions<Part>,
-    ...children: Children
+    options?: HtmlOptions<Part, Children>,
   ) => Rendered<Part | PartsInside<Children>>;
 };
 
@@ -271,40 +329,35 @@ type GivenProps<Props> = {
     : Holds<(() => unknown) | Extract<Props[Name], undefined>>;
 };
 
-type UsedOptions<Ui extends Component, Part extends string> = GivenProps<
-  PropsInput<PropsOf<Ui>>
-> &
+type UsedOptions<
+  Ui extends Component,
+  Part extends string,
+  Children extends Content,
+> = GivenProps<PropsInput<PropsOf<Ui>>> &
   ([PartOf<Ui>] extends [never]
     ? unknown
     : {
         /** CSS for its parts, on top of its own. */
-        css?: { readonly [Name in PartOf<Ui>]?: string };
+        css?: { readonly [Name in PartOf<Ui>]?: Css };
       }) &
   ('root' extends PartOf<Ui>
     ? {
         /** What others call its `root` to style it. */
         part?: Part;
       }
-    : unknown);
-
-type InsideOf<Ui, Children> = Ui extends { children: true } ? Children : [];
+    : unknown) &
+  (Ui extends { children: true } ? { children?: Children } : unknown);
 
 /** What `render` gets for each plugin in `uses`: a function that draws it. */
 export type UsedInRender<Uses> = {
   readonly [Name in keyof Uses]: Uses[Name] extends Component
     ? <
         const Part extends string = never,
-        const Children extends readonly Item[] = [],
+        const Children extends Content = undefined,
       >(
-        ...given: {} extends PropsInput<PropsOf<Uses[Name]>>
-          ? [
-              options?: UsedOptions<Uses[Name], Part>,
-              ...children: InsideOf<Uses[Name], Children>,
-            ]
-          : [
-              options: UsedOptions<Uses[Name], Part>,
-              ...children: InsideOf<Uses[Name], Children>,
-            ]
+        ...options: {} extends PropsInput<PropsOf<Uses[Name]>>
+          ? [options?: UsedOptions<Uses[Name], Part, Children>]
+          : [options: UsedOptions<Uses[Name], Part, Children>]
       ) => Rendered<
         Part | PartsInside<Children>,
         [Part] extends [never] ? PartOf<Uses[Name]> : never
@@ -340,23 +393,26 @@ function childrenOf(content: unknown) {
 export const html = Object.fromEntries(
   tags.map((tag) => [
     tag,
-    (
-      { part, css, onClick, ...attributes }: Record<string, unknown> = {},
-      ...children: unknown[]
-    ) => ({
+    ({
+      part,
+      css,
+      onClick,
+      children,
+      ...attributes
+    }: Record<string, unknown> = {}) => ({
       type: 'element',
       tag,
       part,
       css,
       onClick,
       ...(Object.keys(attributes).length > 0 && { attributes }),
-      ...(children.length > 0 && { children: childrenOf(children) }),
+      ...(children !== undefined && { children: childrenOf(children) }),
     }),
   ]),
 ) as unknown as Html;
 
 /**
- * Draws `content` when there is a value, and `otherwise` when there is not.
+ * Gives `content` when there is a value, and `otherwise` when there is not.
  * `false`, an empty text and an empty list count as none.
  */
 export function when<
@@ -366,16 +422,35 @@ export function when<
   value: Holds<unknown>,
   content: C,
   otherwise?: Otherwise,
-): Rendered<
-  PartsInside<C> | PartsInside<Otherwise>,
-  InheritedBy<C> | InheritedBy<Otherwise>
-> {
+): Chosen<C | Otherwise> {
   return {
     type: 'when',
     value,
     children: childrenOf(content),
     ...(otherwise !== undefined && { otherwise: childrenOf(otherwise) }),
-  } as object;
+  } as never;
+}
+
+/** Gives the one of `cases` that has the value as its name. */
+export function match<
+  Value extends string,
+  const Cases extends { readonly [Name in Value]: Content },
+>(
+  value: Holds<Value | undefined>,
+  cases: Cases & {
+    readonly [Name in Exclude<keyof Cases, Value>]: never;
+  },
+): Chosen<Cases[keyof Cases]> {
+  return {
+    type: 'match',
+    value,
+    cases: Object.fromEntries(
+      Object.entries(cases).map(([name, content]) => [
+        name,
+        childrenOf(content),
+      ]),
+    ),
+  } as never;
 }
 
 // `render` never waits, so this is about the one that runs.
@@ -411,15 +486,12 @@ export function propsFor(names: readonly string[]) {
 
 /** What `render` gets for a plugin in `uses`: a function that draws it. */
 export function usedBy(uses: string) {
-  return (
-    { css, part, ...props }: Record<string, unknown> = {},
-    ...children: unknown[]
-  ) => ({
+  return ({ css, part, children, ...props }: Record<string, unknown> = {}) => ({
     type: 'used',
     uses,
     props,
     part,
     css,
-    ...(children.length > 0 && { children: childrenOf(children) }),
+    ...(children !== undefined && { children: childrenOf(children) }),
   });
 }

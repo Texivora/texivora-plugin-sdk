@@ -14,6 +14,7 @@ import {
   nodeSchema,
   propsFor,
   toData,
+  type UiCss,
   type UiNode,
   usedBy,
   type ValueRef,
@@ -68,6 +69,28 @@ function isSafeAddress(value: unknown) {
   return typeof value === 'string' && safeAddress.test(value.trim());
 }
 
+type Choice<Item> =
+  | { type: 'when'; children: Item[]; otherwise?: Item[] | undefined }
+  | { type: 'match'; cases: Record<string, Item[]> };
+
+/** Everything that a choice can give. */
+function insideOf<Item>(choice: Choice<Item>): Item[][] {
+  return choice.type === 'when'
+    ? [choice.children, choice.otherwise ?? []]
+    : Object.values(choice.cases);
+}
+
+/** What a choice gives for a value. */
+function chosen<Item>(choice: Choice<Item>, value: unknown): Item[] {
+  if (choice.type === 'when') {
+    return isThere(value) ? choice.children : (choice.otherwise ?? []);
+  }
+
+  return typeof value === 'string' && Object.hasOwn(choice.cases, value)
+    ? choice.cases[value]!
+    : [];
+}
+
 /** Finds the parts of what a plugin draws, and refuses what it can't draw. */
 function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
   const { props = {}, uses = {} } = plugin;
@@ -95,6 +118,24 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
 
     if (!isKnown || isAction(ref)) {
       refuse(...at);
+    }
+  }
+
+  function checkCss(css: UiCss, depth: number, at: Path): void {
+    for (const item of [css].flat()) {
+      if (typeof item === 'string') {
+        if (!partStyle(item)) {
+          refuse(...at);
+        }
+
+        continue;
+      }
+
+      checkRef(item.value, depth, at);
+
+      for (const inside of insideOf(item)) {
+        checkCss(inside, depth, at);
+      }
     }
   }
 
@@ -144,9 +185,11 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
     }
 
     for (const [part, css] of Object.entries(node.css ?? {})) {
-      if (!has.includes(part) || !partStyle(css)) {
+      if (!has.includes(part)) {
         refuse(...at, 'css', part);
       }
+
+      checkCss(css, depth, [...at, 'css', part]);
     }
 
     if (node.part !== undefined) {
@@ -194,8 +237,12 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
             checkRef(node.value, depth, here);
           }
 
-          check(node.children, depth, isTop, here);
-          check(node.otherwise ?? [], depth, isTop, here);
+          insideOf(node).forEach((inside) => check(inside, depth, isTop, here));
+          break;
+
+        case 'match':
+          checkRef(node.value, depth, here);
+          insideOf(node).forEach((inside) => check(inside, depth, isTop, here));
           break;
 
         case 'each':
@@ -217,8 +264,8 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
             }
           }
 
-          if (node.css !== undefined && !partStyle(node.css)) {
-            refuse(...here, 'css');
+          if (node.css !== undefined) {
+            checkCss(node.css, depth, [...here, 'css']);
           }
 
           if (node.onClick && !isAction(node.onClick)) {
@@ -391,7 +438,20 @@ export function drawUi(
     }
   }
 
-  function classOf(part: string | undefined, own: string | undefined) {
+  /** Its CSS in one text, with what depends on a value filled in. */
+  function cssOf(css: UiCss | undefined, items: readonly unknown[]): string {
+    return joinCss(
+      [css]
+        .flat()
+        .map((item) =>
+          typeof item === 'object'
+            ? cssOf(chosen(item, valueOf(item.value, items)), items)
+            : item,
+        ),
+    );
+  }
+
+  function classOf(part: string | undefined, own: string) {
     const joined = joinCss([own, part === undefined ? undefined : css[part]]);
     const style = joined ? partStyle(joined) : undefined;
 
@@ -458,7 +518,7 @@ export function drawUi(
       css: Object.fromEntries(
         (used.parts ?? []).map((part) => [
           part,
-          [node.css?.[part], givenTo(part)],
+          [cssOf(node.css?.[part], items), givenTo(part)],
         ]),
       ),
     });
@@ -480,9 +540,8 @@ export function drawUi(
         case 'inside':
           return [node];
         case 'when':
-          return isThere(valueOf(node.value, items))
-            ? draw(node.children, items, isTop)
-            : draw(node.otherwise ?? [], items, isTop);
+        case 'match':
+          return draw(chosen(node, valueOf(node.value, items)), items, isTop);
 
         case 'each': {
           const list = valueOf(node.items, items) ?? [];
@@ -511,7 +570,7 @@ export function drawUi(
               type: 'element',
               tag: node.tag,
               attributes: attributesOf(node, items),
-              className: classOf(node.part, node.css),
+              className: classOf(node.part, cssOf(node.css, items)),
               ...(typeof onClick === 'function' && {
                 onClick: onClick as () => unknown,
               }),

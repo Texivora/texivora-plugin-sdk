@@ -7,6 +7,7 @@ import {
   drawUi,
   each,
   loadPlugin,
+  match,
   resolveComponent,
   resolveView,
   type UiPlugin,
@@ -19,10 +20,12 @@ const row = definePlugin({
   name: 'Row',
   props: { label: z.string(), onPress: doneBy().optional() },
   render: ({ html, props }) =>
-    html.button(
-      { part: 'root', css: 'display: flex;', onClick: props.onPress },
-      html.span({ part: 'label' }, props.label),
-    ),
+    html.button({
+      part: 'root',
+      css: 'display: flex;',
+      onClick: props.onPress,
+      children: [html.span({ part: 'label', children: props.label })],
+    }),
 });
 
 const sidebarItem = definePlugin({
@@ -105,11 +108,10 @@ it('has the parts of what it draws', () => {
     uses: { row },
     children: true,
     render: ({ html, row, children }) =>
-      html.section(
-        { part: 'root' },
-        row({ part: 'top', label: 'Top' }),
-        children,
-      ),
+      html.section({
+        part: 'root',
+        children: [row({ part: 'top', label: 'Top' }), children],
+      }),
   });
 
   expect(sidebarItem.parts).toEqual(['root', 'label']);
@@ -133,7 +135,7 @@ it('draws what depends on a value, and each item of a list', () => {
       ),
     },
     render: ({ html, props }) => [
-      when(props.title, html.h2({}, props.title), 'Untitled'),
+      when(props.title, html.h2({ children: props.title }), 'Untitled'),
       each(props.groups, (group) =>
         each(group.items, (item) => [group.name, item]),
       ),
@@ -153,12 +155,51 @@ it('draws what depends on a value, and each item of a list', () => {
   ]);
 });
 
+it('chooses css and content by the values of its props', () => {
+  const badge = definePlugin({
+    type: 'ui',
+    name: 'Badge',
+    props: {
+      isActive: z.boolean().optional(),
+      size: z.enum(['small', 'large']).optional(),
+    },
+    render: ({ html, props }) =>
+      html.span({
+        part: 'root',
+        css: [
+          'gap: 0;',
+          when(props.isActive, 'color: red;', 'color: blue;'),
+          match(props.size, {
+            small: 'gap: 1px;',
+            large: ['gap: 2px;', when(props.isActive, 'gap: 3px;')],
+          }),
+        ],
+        children: match(props.size, { small: 'S', large: 'L' }),
+      }),
+  });
+  const cssOf = (given: Record<string, unknown>) =>
+    draw(badge, given).styles[0]?.css.replace(/^[^{]*/, '');
+
+  expect(cssOf({})).toBe('{gap:0;color:blue;}');
+  expect(cssOf({ size: 'small' })).toBe('{gap:0;color:blue;gap:1px;}');
+  expect(cssOf({ isActive: true, size: 'large' })).toBe(
+    '{gap:0;color:red;gap:2px;gap:3px;}',
+  );
+  // Whoever uses it comes last.
+  expect(cssOf({ isActive: true, css: { root: 'color: green;' } })).toBe(
+    '{gap:0;color:red;color:green;}',
+  );
+  expect(draw(badge, { size: 'large' }).nodes).toMatchObject([
+    { children: ['L'] },
+  ]);
+});
+
 it('leaves out a link that runs something', () => {
   const link = definePlugin({
     type: 'ui',
     name: 'Link',
     props: { to: z.string() },
-    render: ({ html, props }) => html.a({ href: props.to }, 'Open'),
+    render: ({ html, props }) => html.a({ href: props.to, children: 'Open' }),
   });
 
   const hrefOf = (to: string) => {
@@ -327,14 +368,25 @@ it('checks what it is made of by its types', () => {
     type: 'ui',
     name: 'Typed',
     uses: { row },
-    props: { label: z.string(), count: z.number(), onPress: doneBy() },
+    props: {
+      label: z.string(),
+      count: z.number(),
+      size: z.enum(['small', 'large']),
+      onPress: doneBy(),
+    },
     render: ({ html, row, props }) => {
       // @ts-expect-error It takes a text.
       row({ label: props.count });
+      // @ts-expect-error It has no css for `large`.
+      match(props.size, { small: 'gap: 0;' });
+      // @ts-expect-error There is no such size.
+      match(props.size, { small: '', large: '', huge: '' });
+      // @ts-expect-error An element is no css.
+      html.span({ css: when(props.label, html.span({ part: 'a' })) });
       // @ts-expect-error It does an action.
       html.button({ onClick: props.label });
       // @ts-expect-error There is no such prop.
-      html.span({}, props.title);
+      html.span({ children: props.title });
 
       return row({ label: props.label, onPress: props.onPress });
     },
