@@ -15,6 +15,7 @@ import { afterEach, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   componentOf,
+  createDefinePlugin,
   definePlugin as defineComponent,
   defineView,
   defineViews,
@@ -323,4 +324,25 @@ it('defines a ui plugin that is its own React component', () => {
     </PluginHost>,
   );
   expect(screen.getByRole('separator')).toBeTruthy();
+});
+
+it('makes components with the defaults of all of them', () => {
+  const defineOurs = createDefinePlugin({ author: 'Texivora' });
+  const Label = defineOurs({
+    type: 'ui',
+    name: 'Label',
+    props: { text: z.string() },
+    render: ({ html, props }) =>
+      html.span({ part: 'root', children: props.text }),
+  });
+
+  render(
+    <PluginHost plugins={[]} run={async () => undefined}>
+      <Label text='Saved' />
+    </PluginHost>,
+  );
+
+  expect(screen.getByText('Saved').tagName).toBe('SPAN');
+  expect(Label.author).toBe('Texivora');
+  expectTypeOf<ComponentProps<typeof Label>['text']>().toEqualTypeOf<string>();
 });

@@ -196,6 +196,7 @@ export function Menu() {
 - It has to be drawn inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not.
 - The host needs nothing for it, unless it has no `render`. Then it needs the [`View` of its code](#draw-a-ui-plugin), also when another plugin is made of it.
 - For any other type it returns the same as that of the SDK.
+- `createDefinePlugin` of this package does the same as [that of the SDK](../plugin-sdk/README.md#share-defaults-between-plugins), and what it returns is this `definePlugin` with your defaults.
 - `withEdits` and `edit` return a plugin without the component. [`componentOf`](#use-the-components-of-another-plugin) makes one for it.
 
 Wherever the definition is loaded, React is too. Use `definePlugin` of the SDK for one that has to work without.

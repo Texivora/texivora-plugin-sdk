@@ -442,9 +442,202 @@ export interface Drawing {
 type DrawnAs<How extends Drawing, Ui> = Ui &
   (How & { readonly ui: Ui })['drawn'];
 
-/** The signature of `definePlugin`, also for a package that draws plugins. */
-export type DefinePlugin<How extends Drawing = Drawing> = <
-  const T extends PluginInput,
+/** No defaults: a plugin says everything itself. */
+type NoDefaults = Record<never, never>;
+
+/** The fields that are always there. */
+type RequiredKeys<T> = {
+  [Key in keyof T]-?: {} extends Pick<T, Key> ? never : Key;
+}[keyof T];
+
+/** What a plugin of the type of `P` can leave out. */
+type HasDefault<P extends PluginInput, Defaults> =
+  // One of another type than the default one says so.
+  Defaults extends Pick<P, 'type'>
+    ? RequiredKeys<Defaults>
+    : Exclude<RequiredKeys<Defaults>, 'type'>;
+
+/** The fields of `P`, where a plugin can leave out what has a default. */
+type Defaulted<P extends PluginInput, Defaults> = [keyof Defaults] extends [
+  never,
+]
+  ? P
+  : P extends unknown
+    ? Omit<P, HasDefault<P, Defaults>> &
+        Partial<Pick<P, keyof P & HasDefault<P, Defaults>>>
+    : never;
+
+/** A field of a plugin, or its default if the plugin can be without it. */
+type FieldOrDefault<T, Defaults, Key> = Key extends keyof T
+  ? Key extends RequiredKeys<T>
+    ? T[Key]
+    : T[Key] | (Key extends keyof Defaults ? Defaults[Key] : never)
+  : Key extends keyof Defaults
+    ? Defaults[Key]
+    : never;
+
+/** A plugin with the defaults of the fields that it does not have. */
+type Completed<T, Defaults> = [keyof Defaults] extends [never]
+  ? T
+  : T extends unknown
+    ? {
+        [Key in keyof T | keyof Defaults]: FieldOrDefault<T, Defaults, Key>;
+      }
+    : never;
+
+/** The default of one field, or `Otherwise` when it has none. */
+type DefaultOf<Defaults, Key extends string, Is, Otherwise> =
+  Defaults extends Readonly<Record<Key, infer Value extends Is>>
+    ? Value
+    : Otherwise;
+
+type DrawnIn<Defaults> = Defaults extends {
+  render: (...input: never) => infer Drawn extends Content;
+}
+  ? Drawn
+  : undefined;
+
+type PartIn<Defaults> = Defaults extends {
+  parts: readonly (infer Part extends string)[];
+}
+  ? Part
+  : never;
+
+/** The fields of a plugin that depend on its other fields. */
+interface LinkedFields<
+  Uses,
+  Components,
+  Queries,
+  Actions,
+  Accepts extends Readonly<Record<string, StandardSchemaV1<object>>>,
+  Props extends PropDefinitions,
+  Drawn,
+  Part,
+  Inside,
+> {
+  uses?: Uses;
+  placeholders?: {
+    readonly [Name in keyof Accepts]: Placeholder<Accepts[Name]>;
+  };
+  components?: Components;
+  queries?: Queries;
+  actions?: Actions;
+  contributes?: (
+    used: Handles<Uses>,
+    own: OwnHandles<Components, Queries, Actions>,
+  ) => readonly Contribution[];
+  props?: Props;
+  parts?: readonly Part[];
+  children?: Inside;
+  /**
+   * What a `ui` plugin draws, which also says which parts it has. It runs
+   * once, and what it gives is kept as plain data. So it uses `when` and
+   * `each`, as the values of its props are not known yet.
+   */
+  render?: (input: RenderInput<Uses, Props, Inside>) => Drawn;
+}
+
+/** The names in `uses` that `render` has a meaning of its own for. */
+type FreeNames<T> = T extends { type: 'ui' }
+  ? { uses?: { readonly [Name in RenderName]?: never } }
+  : unknown;
+
+/**
+ * The signature of `definePlugin`, also for a package that draws plugins and
+ * for one with `Defaults`.
+ */
+export type DefinePlugin<
+  How extends Drawing = Drawing,
+  Defaults = NoDefaults,
+> = <
+  const T extends Defaulted<PluginInput, Defaults>,
+  const Uses extends UsedPlugins = DefaultOf<
+    Defaults,
+    'uses',
+    UsedPlugins,
+    Record<never, never>
+  >,
+  const Components extends Readonly<Record<string, Component>> = DefaultOf<
+    Defaults,
+    'components',
+    Readonly<Record<string, Component>>,
+    Record<never, never>
+  >,
+  const Queries extends Readonly<Record<string, Query>> = DefaultOf<
+    Defaults,
+    'queries',
+    Readonly<Record<string, Query>>,
+    Record<never, never>
+  >,
+  const Actions extends Readonly<Record<string, Action>> = DefaultOf<
+    Defaults,
+    'actions',
+    Readonly<Record<string, Action>>,
+    Record<never, never>
+  >,
+  Accepts extends Readonly<Record<string, StandardSchemaV1<object>>> = Record<
+    never,
+    never
+  >,
+  const Props extends PropDefinitions = DefaultOf<
+    Defaults,
+    'props',
+    PropDefinitions,
+    {}
+  >,
+  const Drawn extends Content = DrawnIn<Defaults>,
+  const Part extends string = PartIn<Defaults>,
+  const Inside extends true | undefined = DefaultOf<
+    Defaults,
+    'children',
+    true,
+    undefined
+  >,
+>(
+  plugin: T &
+    Strict<T, Plugin<TypeOf<Completed<T, Defaults>>>> &
+    LinkedFields<
+      Uses,
+      Components,
+      Queries,
+      Actions,
+      Accepts,
+      Props,
+      Drawn,
+      Part,
+      Inside
+    > &
+    FreeNames<Completed<T, Defaults>>,
+) => Completed<T, Defaults> extends infer Whole extends PluginInput
+  ? Whole extends { type: 'ui' }
+    ? DrawnAs<
+        How,
+        DefinedUiPlugin<
+          UiFrom<Uses, Props, Part | PartsOfRender<Drawn>, Inside>,
+          EditsIn<Whole>
+        >
+      >
+    : DefinedPlugin<Whole>
+  : never;
+
+type TypeOf<T> = T extends { type: infer Type extends PluginType }
+  ? Type
+  : PluginType;
+
+/**
+ * Defines a plugin of one type. Its fields are checked against that type, by
+ * TypeScript and again when it runs. The result is a copy that keeps the types
+ * of what it adds, and can be described. `withEdits` lets it be edited too.
+ */
+export const definePlugin: DefinePlugin = (plugin) =>
+  loadPlugin(plugin) as never;
+
+/** Every field that a plugin of some type has, none of which has to be there. */
+type DefaultFields<P = PluginInput> = P extends unknown ? Partial<P> : never;
+
+/** The signature of `createDefinePlugin`, also for a package that draws plugins. */
+export type CreateDefinePlugin<How extends Drawing = Drawing> = <
+  const Defaults extends DefaultFields,
   const Uses extends UsedPlugins = Record<never, never>,
   const Components extends Readonly<Record<string, Component>> = Record<
     never,
@@ -461,48 +654,29 @@ export type DefinePlugin<How extends Drawing = Drawing> = <
   const Part extends string = never,
   const Inside extends true | undefined = undefined,
 >(
-  plugin: T &
-    Strict<T, Plugin<T['type']>> & {
-      uses?: Uses;
-      placeholders?: {
-        readonly [Name in keyof Accepts]: Placeholder<Accepts[Name]>;
-      };
-      components?: Components;
-      queries?: Queries;
-      actions?: Actions;
-      contributes?: (
-        used: Handles<Uses>,
-        own: OwnHandles<Components, Queries, Actions>,
-      ) => readonly Contribution[];
-      props?: Props;
-      parts?: readonly Part[];
-      children?: Inside;
-      /**
-       * What a `ui` plugin draws, which also says which parts it has. It runs
-       * once, and what it gives is kept as plain data. So it uses `when` and
-       * `each`, as the values of its props are not known yet.
-       */
-      render?: (input: RenderInput<Uses, Props, Inside>) => Drawn;
-    } & (T extends { type: 'ui' }
-      ? { uses?: { readonly [Name in RenderName]?: never } }
-      : unknown),
-) => T extends { type: 'ui' }
-  ? DrawnAs<
-      How,
-      DefinedUiPlugin<
-        UiFrom<Uses, Props, Part | PartsOfRender<Drawn>, Inside>,
-        EditsIn<T>
-      >
-    >
-  : DefinedPlugin<T>;
+  defaults: Defaults &
+    Strict<Defaults, Plugin<TypeOf<Defaults>>> &
+    LinkedFields<
+      Uses,
+      Components,
+      Queries,
+      Actions,
+      Accepts,
+      Props,
+      Drawn,
+      Part,
+      Inside
+    > &
+    FreeNames<Defaults>,
+) => DefinePlugin<How, Defaults>;
 
 /**
- * Defines a plugin of one type. Its fields are checked against that type, by
- * TypeScript and again when it runs. The result is a copy that keeps the types
- * of what it adds, and can be described. `withEdits` lets it be edited too.
+ * A `definePlugin` with defaults, such as the author of all your plugins. It
+ * takes any field of a plugin. A plugin that has the field itself keeps its
+ * own, all of it, and the whole is checked once it is defined.
  */
-export const definePlugin: DefinePlugin = (plugin) =>
-  loadPlugin(plugin) as never;
+export const createDefinePlugin: CreateDefinePlugin = (defaults) => (plugin) =>
+  loadPlugin({ ...defaults, ...(plugin as object) }) as never;
 
 /**
  * The plugin in data from elsewhere, such as a definition that was stored as
