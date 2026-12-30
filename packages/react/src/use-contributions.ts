@@ -7,6 +7,14 @@ import {
 import { useEffect, useMemo } from 'react';
 import { useHost } from './host-context.js';
 
+/** Who made a plugin and what it is called, whichever way its author is given. */
+function nameOf({ author, name }: FeaturePlugin) {
+  return JSON.stringify([
+    typeof author === 'object' ? author['plugin'] : author,
+    name,
+  ]);
+}
+
 /**
  * Everything that the host's plugins put in a placeholder of `owner`, in order.
  * Each has an `id` of its own, and the `plugin` that `PluginView` needs. One
@@ -19,7 +27,7 @@ export function useContributions<
   const { plugins, allows, observer } = useHost();
   const contributions = useMemo(
     () =>
-      plugins.flatMap(({ plugin }, index) =>
+      plugins.flatMap(({ plugin }) =>
         // A `ui` plugin puts nothing anywhere. Others do that with it.
         plugin.type === 'ui'
           ? []
@@ -35,8 +43,9 @@ export function useContributions<
               })
               .map((contribution) => ({
                 ...contribution,
-                // Two plugins can use the same key.
-                id: `${index}.${contribution.key}`,
+                // Two plugins can use the same key. An app can keep this one, so
+                // it does not depend on which other plugins there are.
+                id: `${nameOf(plugin)}.${contribution.key}`,
                 plugin,
               })),
       ),
