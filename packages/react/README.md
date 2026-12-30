@@ -471,6 +471,24 @@ const MenuItem = componentOf(menuItem);
 
 The type of what `componentsOf` returns is `UsedComponents`.
 
+### Draw your application inside a plugin
+
+A plugin can draw what goes around your application, such as its layout. What is inside that view counts as the plugin's, so it can only use what the plugin has in `uses`. Put `HostContent` around what belongs to your application, and it can use everything of every plugin again:
+
+```tsx
+import { defineViews, HostContent } from '@texivora/plugin-sdk-react';
+import { core } from './core.js';
+import { CurrentPage } from './current-page.js';
+
+export const views = defineViews(core, {
+  page: () => (
+    <HostContent>
+      <CurrentPage />
+    </HostContent>
+  ),
+});
+```
+
 ### Leave out what someone can't use
 
 `PluginHost` also takes `allows`, which says whether the person can use a query or an action. It gets the `plugin` that has it, its `kind` and its `name`:

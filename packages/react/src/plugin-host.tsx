@@ -1,5 +1,9 @@
 import { type ReactNode, useMemo } from 'react';
-import { HostContext, type PluginHostOptions } from './host-context.js';
+import {
+  DrawnPluginContext,
+  HostContext,
+  type PluginHostOptions,
+} from './host-context.js';
 
 export interface PluginHostProps extends PluginHostOptions {
   children: ReactNode;
@@ -22,4 +26,12 @@ export function PluginHost({
   );
 
   return <HostContext value={host}>{children}</HostContext>;
+}
+
+/**
+ * Something of the application itself, inside the view of a plugin. It can use
+ * everything of every plugin again, not only what that plugin has in `uses`.
+ */
+export function HostContent({ children }: { children: ReactNode }) {
+  return <DrawnPluginContext value={undefined}>{children}</DrawnPluginContext>;
 }

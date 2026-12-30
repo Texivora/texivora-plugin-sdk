@@ -13,6 +13,7 @@ import { z } from 'zod';
 import {
   componentsOf,
   defineViews,
+  HostContent,
   PluginHost,
   PluginView,
   usePlugin,
@@ -191,6 +192,14 @@ it('refuses what a plugin cannot use', () => {
     expect(container.textContent).toBe('Failed');
   }
 
+  // What belongs to the application can use every plugin.
+  const { container } = draw(stranger, () => (
+    <HostContent>
+      <ui.panel title='Search' />
+    </HostContent>
+  ));
+
+  expect(container.textContent).toBe('Search');
   expect(ui).not.toHaveProperty('shadow');
 });
 
