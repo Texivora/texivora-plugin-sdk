@@ -1,7 +1,10 @@
 import {
   type Component,
+  type DefinePlugin,
+  type Drawing,
   type FeaturePlugin,
   isSamePlugin,
+  loadPlugin,
   type PartOf,
   resolveComponent,
   type UiPlugin,
@@ -94,7 +97,33 @@ export function componentsOf<const P extends FeaturePlugin>(
   ) as unknown as UsedComponents<P>;
 }
 
-/** The same for a `ui` plugin, which is one component. */
+/** A `ui` plugin is the React component that it is about, too. */
+interface DrawnByReact extends Drawing {
+  readonly drawn: ComponentType<Given<Extract<this['ui'], Component>>>;
+}
+
+/**
+ * The `definePlugin` of the SDK, of which a `ui` plugin is a React component as
+ * well. Other plugins have it in their `uses`, and their code draws it.
+ */
+export const definePlugin: DefinePlugin<DrawnByReact> = (plugin) => {
+  const defined = loadPlugin(plugin);
+
+  return (
+    defined.type === 'ui'
+      ? Object.defineProperties(
+          componentOf(defined),
+          // With what makes it this plugin, and its methods.
+          Object.getOwnPropertyDescriptors(defined),
+        )
+      : defined
+  ) as never;
+};
+
+/**
+ * The React component of a `ui` plugin that was defined without React, such as
+ * one that was loaded.
+ */
 export function componentOf<const P extends UiPlugin>(
   plugin: P,
 ): ComponentType<Given<P>> {

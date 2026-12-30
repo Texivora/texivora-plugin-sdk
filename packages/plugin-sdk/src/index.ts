@@ -132,6 +132,8 @@ export type {
   DefinedFeaturePlugin,
   DefinedPlugin,
   DefinedUiPlugin,
+  DefinePlugin,
+  Drawing,
   EditMethods,
   LoadedPlugin,
   Plugin,
