@@ -59,6 +59,7 @@ const attributeSchema = z.enum([
   'disabled',
   'hidden',
   'href',
+  'htmlFor',
   'lang',
   'rel',
   'role',

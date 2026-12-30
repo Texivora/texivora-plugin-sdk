@@ -1034,7 +1034,7 @@ const list = definePlugin({
 - `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing. Without a value, as for an optional prop, it gives nothing.
 - `each(items, draw, key)` draws something for each item of a list. `key`, which is optional, gives what tells an item apart, such as `(item) => item.id`. Give one when the order can change and an item has a state, such as being open. Without it, the state stays at its place in the list.
 - A prop of [`view`](#let-a-component-draw-another-one) can only go to a used plugin that takes one, or in the value of `when`. To draw one itself, a plugin needs [code](#draw-it-with-code).
-- An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
+- An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `htmlFor`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
 - `html` has the elements for text, lists, links, buttons, labels and sections. None of them loads or runs anything. `Tag` has their names.
 - A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
 
@@ -1148,7 +1148,8 @@ export function textOf(view: ResolvedView, inside = ''): string {
 
 - `nodes` has what to put on the page: texts, elements, `used` for the view of another plugin with what is inside it, and `inside` for where the plugin's own children go. An item of a list can have a `key`.
 - `styles` has the CSS that has to be on the page with it.
-- The names of attributes are those of React, such as `tabIndex`.
+- The names of attributes are those of React, such as `tabIndex` and `htmlFor`.
+- `htmlFor` takes a prop, and only does something when code gives that prop. A label can't act on a control that is named in the definition of a plugin, in a view or in a default.
 - `onClick` is the function that the host gave for the action. The promise it gives can reject, which is for the host to handle.
 
 `resolveComponent(plugin, uiPart, props)` resolves a `ui` plugin that is drawn without a contribution. The types are `DrawnUi`, `DrawnNode` and `ResolvedAction`.

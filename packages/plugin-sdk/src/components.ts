@@ -351,6 +351,11 @@ export interface ResolvedView {
   owner: UsablePlugin;
   name: string;
   props: Record<string, unknown>;
+  /**
+   * The props that code gave, as it gave them. The others are of a view or have
+   * a default, so they are only data.
+   */
+  given: Readonly<Record<string, unknown>>;
   /** The props that do an action, and which one each of them does. */
   actions: Readonly<Record<string, ResolvedAction>>;
   /**
@@ -440,6 +445,7 @@ function resolve(
       ),
       ...code,
     },
+    given,
     actions: {},
     views: {},
     ...stylesOf(component, joinedCss(css), fail),
