@@ -515,3 +515,32 @@ it('takes a component that lacks only what the other one gives', () => {
     }),
   ).not.toThrow();
 });
+
+it('passes on a value that can be missing, once it is there', () => {
+  const note = definePlugin({
+    type: 'ui',
+    name: 'Note',
+    props: { content: z.string() },
+    render: ({ html, props }) => html.p({ children: props.content }),
+  });
+  const field = definePlugin({
+    type: 'ui',
+    name: 'Field',
+    uses: { note },
+    props: { hint: z.string().optional() },
+    render: ({ note, props }) => [
+      when(props.hint, (hint) => note({ content: hint })),
+      when(
+        props.hint,
+        // @ts-expect-error -- A note needs a text, and this can be missing.
+        note({ content: props.hint }),
+      ),
+    ],
+  });
+
+  expect(draw(field).nodes).toEqual([]);
+  expect(draw(field, { hint: 'Short' }).nodes).toMatchObject([
+    { type: 'used', view: { props: { content: 'Short' } } },
+    { type: 'used' },
+  ]);
+});
