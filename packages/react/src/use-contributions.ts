@@ -19,7 +19,7 @@ export function useContributions<
   const { plugins, allows, observer } = useHost();
   const contributions = useMemo(
     () =>
-      plugins.flatMap(({ plugin }, index) =>
+      plugins.flatMap(({ plugin }) =>
         // A `ui` plugin puts nothing anywhere. Others do that with it.
         plugin.type === 'ui'
           ? []
@@ -35,8 +35,9 @@ export function useContributions<
               })
               .map((contribution) => ({
                 ...contribution,
-                // Two plugins can use the same key.
-                id: `${index}.${contribution.key}`,
+                // Two plugins can use the same key. An app can keep this one, so
+                // it does not depend on which other plugins there are.
+                id: `${plugin.author}.${plugin.name}.${contribution.key}`,
                 plugin,
               })),
       ),
