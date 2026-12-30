@@ -1,5 +1,12 @@
 # @texivora/plugin-sdk-drizzle
 
+## 0.2.2
+
+### Patch Changes
+
+- Updated dependencies [7b93f60]
+  - @texivora/plugin-sdk@0.19.0
+
 ## 0.2.1
 
 ### Patch Changes
