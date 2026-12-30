@@ -26,6 +26,9 @@ const conditions = new Set([
 const argument = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
 const states = String.raw`(?:::?[a-z-]+(?:${argument})?)*`;
 const loadsFiles = /(?:url|src|image|image-set|cross-fade)\s*\(/i;
+/** What shows, or gives a name to, something that is not only of the part. */
+const reachesPage =
+  /^(?:anchor-(?:name|scope)|container-name|timeline-scope|(?:scroll|view)-timeline(?:-name)?|view-transition-[a-z]+)\s*:|^container\s*:.*\/|[\s:,(]element\s*\(/i;
 const quoted = /"[^"\n]*"|'[^'\n]*'/g;
 
 /** Whether this text ends where it seems to, so nothing after it changes. */
@@ -55,7 +58,10 @@ function childrenOf({ children }: Element) {
 function isAllowedDeclaration({ type, value }: Element) {
   return (
     type === COMMENT ||
-    (type === DECLARATION && isClosed(value) && !loadsFiles.test(value))
+    (type === DECLARATION &&
+      isClosed(value) &&
+      !loadsFiles.test(value) &&
+      !reachesPage.test(value))
   );
 }
 
@@ -155,7 +161,11 @@ function readPartStyle(css: string): PartStyle | undefined {
 
   renameKeyframes(elements, className);
 
-  return { className, css: serialize(elements, stringify) };
+  const text = serialize(elements, stringify);
+
+  // It would end the `style` element that a host puts it in. Comments are gone
+  // by now, so one can't hide it.
+  return text.includes('</') ? undefined : { className, css: text };
 }
 
 const read = new Map<string, PartStyle | undefined>();

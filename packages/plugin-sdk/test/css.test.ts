@@ -65,6 +65,12 @@ it.each([
   'width: calc(1px',
   '--x: { a: b };',
   'content: "</style>";',
+  '&:is(</style><img src=x onerror=alert(1)>) { color: red; }',
+  '&:is(</sty/*x*/le>) { color: red; }',
+  'view-transition-name: root;',
+  'anchor-name: --menu;',
+  'container: page / inline-size;',
+  'background: element(#account);',
 ])('refuses CSS that could reach further: %s', (css) => {
   expect(kept(css)).toBeUndefined();
 });

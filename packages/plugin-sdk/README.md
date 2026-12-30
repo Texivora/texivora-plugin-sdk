@@ -721,7 +721,9 @@ It is CSS of up to 5,000 characters for each part, as in a rule for it: declarat
 The CSS stays with its part. `definePlugin` throws an `InvalidPluginError` for CSS of a part that the component does not have, and for CSS that:
 
 - selects anything else, such as `& span` or `body`
-- loads a file, such as with `url()`
+- loads a file, such as with `url()`, or shows another element with `element()`
+- names something for the whole page, such as with `anchor-name`, `container-name` or `view-transition-name`
+- has `</` in it, which could end the `<style>` element that it goes in
 - uses another at-rule, such as `@import` or `@layer`
 - has a `\` outside of quotes, or a value with quotes or brackets that are not closed
 
