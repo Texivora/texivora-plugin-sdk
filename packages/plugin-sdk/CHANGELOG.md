@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.17.1
+
+### Patch Changes
+
+- 002664e: Leave schemas in what a plugin contributes as they are, so they keep working after the plugin is defined.
+
 ## 0.17.0
 
 ### Minor Changes
