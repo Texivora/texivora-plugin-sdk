@@ -1,5 +1,6 @@
 import {
   type Component,
+  type CreateDefinePlugin,
   type DefinePlugin,
   type Drawing,
   type FeaturePlugin,
@@ -122,6 +123,13 @@ export const definePlugin: DefinePlugin<DrawnByReact> = (plugin) => {
       : defined
   ) as never;
 };
+
+/**
+ * The `createDefinePlugin` of the SDK, for the `definePlugin` of this package.
+ */
+export const createDefinePlugin: CreateDefinePlugin<DrawnByReact> =
+  (defaults) => (plugin) =>
+    definePlugin({ ...defaults, ...(plugin as object) } as never) as never;
 
 /**
  * The React component of a `ui` plugin that was defined without React, such as

@@ -128,6 +128,7 @@ export type {
 } from './observer.js';
 export * from './onboarding.js';
 export type {
+  CreateDefinePlugin,
   DefinedAssetPlugin,
   DefinedFeaturePlugin,
   DefinedPlugin,
@@ -141,7 +142,12 @@ export type {
   PluginType,
   PluginTypes,
 } from './plugin.js';
-export { definePlugin, loadPlugin, pluginSchema } from './plugin.js';
+export {
+  createDefinePlugin,
+  definePlugin,
+  loadPlugin,
+  pluginSchema,
+} from './plugin.js';
 export type { PluginBase } from './plugin-base.js';
 export type {
   ErrorMethods,

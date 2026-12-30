@@ -64,6 +64,38 @@ shapes.describe().authors;
 
 `author: 'Texivora'` says the same as `author: { plugin: 'Texivora' }`. You choose the parts. Only `icons` and `plugin`, in lowercase, are used in a [generated description](#present-a-plugin). There can be 1 to 10 parts. A part has 1 to 40 characters: letters from `a` to `z` in either case, digits and hyphens, starting with a letter. A name has 1 to 200 characters after trimming.
 
+### Share defaults between plugins
+
+When your plugins have fields in common, such as their author, `createDefinePlugin` makes a `definePlugin` that fills them in:
+
+```ts
+import { createDefinePlugin } from '@texivora/plugin-sdk';
+
+const defineOurPlugin = createDefinePlugin({ author: 'Texivora' });
+
+const notes = defineOurPlugin({ type: 'feature', name: 'Notes' });
+const shapes = defineOurPlugin({
+  type: 'assets',
+  name: 'Shapes',
+  author: { plugin: 'Texivora', icons: 'Harbor' },
+  icons: {
+    file: './icons.json',
+    license: { name: 'MIT', url: 'https://example.com/shapes/license' },
+  },
+});
+
+notes.author; // 'Texivora'
+shapes.author; // { plugin: 'Texivora', icons: 'Harbor' }
+```
+
+- It takes every field that `definePlugin` takes, and none is required. A plugin can leave out a field that has a default, also its `type` or `name`.
+- A plugin's own field replaces the whole default. The two are not combined, so with a default `uses`, a plugin that has `uses` lists every plugin it uses, also those that a default `contributes` or `render` needs.
+- To leave out a default `author`, `version` or `about`, set it to `undefined` in the plugin.
+- What the defaults add has its types too: `contributes` and `render` of a plugin are given what is in a default `uses`, and `render` the default `props`.
+- The defaults are checked together with each plugin, by the [rules of `definePlugin`](#define-a-plugin). A wrong value, or a default for a field that the plugin's type does not have, throws when you define a plugin, not when you call `createDefinePlugin`.
+
+In React, use [`createDefinePlugin` of the React package](../react/README.md#define-a-ui-plugin) for `ui` plugins that are components as well.
+
 ### Load a stored plugin
 
 `loadPlugin(value)` takes a plugin from elsewhere, such as one you stored as JSON. It checks the value as `definePlugin` does, throws the same errors, and returns a plugin with its methods:
@@ -92,7 +124,7 @@ Parse the JSON yourself first. A feature with a query, or with an action that ha
 
 ### Types of a plugin
 
-`definePlugin` returns a `DefinedAssetPlugin`, a `DefinedFeaturePlugin` or a `DefinedUiPlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `LoadedPlugin` is a plugin of any type, which is what `loadPlugin` returns.
+`definePlugin` returns a `DefinedAssetPlugin`, a `DefinedFeaturePlugin` or a `DefinedUiPlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `DefinePlugin` and `CreateDefinePlugin` are the types of the two functions. `LoadedPlugin` is a plugin of any type, which is what `loadPlugin` returns.
 
 `AssetPlugin`, `FeaturePlugin`, `UiPlugin` and `Plugin` are the same without the methods. They are what you pass to `definePlugin`, except that you can write `contributes` and `render` as functions there. A defined plugin can be used wherever one of these is asked for.
 

@@ -364,21 +364,25 @@ type UsedOptions<
     : unknown) &
   (Ui extends { children: true } ? { children?: Children } : unknown);
 
-/** What `render` gets for each plugin in `uses`: a function that draws it. */
+/** A function that draws a used plugin. */
+type DrawUsed<Ui extends Component> = <
+  const Part extends string = never,
+  const Children extends Content = undefined,
+>(
+  ...options: {} extends PropsInput<PropsOf<Ui>>
+    ? [options?: UsedOptions<Ui, Part, Children>]
+    : [options: UsedOptions<Ui, Part, Children>]
+) => Rendered<
+  Part | PartsInside<Children>,
+  [Part] extends [never] ? PartOf<Ui> : never
+>;
+
+/** What `render` gets for each plugin in `uses`. */
 export type UsedInRender<Uses> = {
-  readonly [Name in keyof Uses]: Uses[Name] extends Component
-    ? <
-        const Part extends string = never,
-        const Children extends Content = undefined,
-      >(
-        ...options: {} extends PropsInput<PropsOf<Uses[Name]>>
-          ? [options?: UsedOptions<Uses[Name], Part, Children>]
-          : [options: UsedOptions<Uses[Name], Part, Children>]
-      ) => Rendered<
-        Part | PartsInside<Children>,
-        [Part] extends [never] ? PartOf<Uses[Name]> : never
-      >
-    : never;
+  readonly [Name in keyof Uses]: DrawUsed<
+    // One with no props, parts or children has nothing of a component.
+    Uses[Name] extends Component ? Uses[Name] : {}
+  >;
 };
 
 /** The same with every stand-in as plain data. */
