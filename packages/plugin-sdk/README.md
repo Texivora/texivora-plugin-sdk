@@ -1028,7 +1028,7 @@ const list = definePlugin({
 });
 ```
 
-- `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none.
+- `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none. A prop that a used plugin requires does not take a value that can be missing, so give `content` as a function, which gets the value: `when(props.hint, (hint) => text({ content: hint }))`.
 - `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing. Without a value, as for an optional prop, it gives nothing.
 - `each(items, draw, key)` draws something for each item of a list. `key`, which is optional, gives what tells an item apart, such as `(item) => item.id`. Give one when the order can change and an item has a state, such as being open. Without it, the state stays at its place in the list.
 - A prop of [`view`](#let-a-component-draw-another-one) can only go to a used plugin that takes one, or in the value of `when`. To draw one itself, a plugin needs [code](#draw-it-with-code).

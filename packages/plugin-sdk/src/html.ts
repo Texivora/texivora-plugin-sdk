@@ -433,20 +433,24 @@ export const html = Object.fromEntries(
 
 /**
  * Gives `content` when there is a value, and `otherwise` when there is not.
- * `false`, an empty text and an empty list count as none.
+ * `false`, an empty text and an empty list count as none. As a function,
+ * `content` gets the value, for a used plugin that needs one.
  */
 export function when<
+  Value,
   const C extends Content,
   const Otherwise extends Content = undefined,
 >(
-  value: Holds<unknown>,
-  content: C,
+  value: Holds<Value>,
+  content: C | ((value: ValueOf<NonNullable<Value>>) => C),
   otherwise?: Otherwise,
 ): Chosen<C | Otherwise> {
   return {
     type: 'when',
     value,
-    children: childrenOf(content),
+    children: childrenOf(
+      typeof content === 'function' ? content(value as never) : content,
+    ),
     ...(otherwise !== undefined && { otherwise: childrenOf(otherwise) }),
   } as never;
 }
