@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk-react
 
+## 0.7.0
+
+### Minor Changes
+
+- 24df0ff: Define `ui` plugins: one component for other plugins to use, which can say what it draws without any code
+
+### Patch Changes
+
+- Updated dependencies [24df0ff]
+  - @texivora/plugin-sdk@0.20.0
+
 ## 0.6.0
 
 ### Minor Changes
