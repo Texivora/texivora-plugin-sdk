@@ -184,10 +184,14 @@ function defineErrors(plugin: UsablePlugin) {
 type DefinedErrors = ReturnType<typeof defineErrors>;
 
 const defined = new WeakMap<UsablePlugin, DefinedErrors>();
+// A package that draws a plugin can make it something else as well, such as a
+// function. That takes its properties over, and so has the same errors.
+const errorsKey = Symbol('errors');
 
 /** The same errors each time, as `instanceof` goes by the classes. */
 function errorsOf(plugin: UsablePlugin) {
-  const known = defined.get(plugin) ?? defineErrors(plugin);
+  const { [errorsKey]: own } = plugin as { [errorsKey]?: DefinedErrors };
+  const known = own ?? defined.get(plugin) ?? defineErrors(plugin);
   defined.set(plugin, known);
 
   return known;
@@ -195,9 +199,11 @@ function errorsOf(plugin: UsablePlugin) {
 
 /** Adds what `ErrorMethods` describes. A copy leaves them out. */
 export function addErrors(plugin: UsablePlugin) {
-  const { family, errors } = errorsOf(plugin);
+  const known = errorsOf(plugin);
+  const { family, errors } = known;
 
   Object.defineProperties(plugin, {
+    [errorsKey]: { value: known },
     Error: { value: family.Error },
     isError: { value: family.is },
     errors: { value: Object.freeze(Object.fromEntries(errors)) },

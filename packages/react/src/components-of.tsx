@@ -99,7 +99,10 @@ export function componentsOf<const P extends FeaturePlugin>(
 
 /** A `ui` plugin is the React component that it is about, too. */
 interface DrawnByReact extends Drawing {
-  readonly drawn: ComponentType<Given<Extract<this['ui'], Component>>>;
+  readonly drawn: ComponentType<
+    // One with no props, parts or children has nothing of a component.
+    this['ui'] extends Component ? Given<this['ui']> : Given<{}>
+  >;
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   definePlugin,
   doneBy,
   type FeaturePlugin,
+  pluginErrorFrom,
   type View,
   view,
 } from '@texivora/plugin-sdk';
@@ -305,4 +306,21 @@ it('defines a ui plugin that is its own React component', () => {
     </PluginHost>,
   );
   expect(screen.getByRole('button', { name: 'Placed' })).toBeTruthy();
+
+  // Its errors are the same ones, wherever it failed.
+  const failure = pluginErrorFrom(Item, 'component', new Error('No'));
+  expect(Item.isError(failure)).toBe(true);
+  expect(failure).toBeInstanceOf(Item.errors.component);
+
+  const Line = defineComponent({
+    type: 'ui',
+    name: 'Line',
+    render: ({ html }) => html.hr(),
+  });
+  render(
+    <PluginHost plugins={[]} run={async () => undefined}>
+      <Line />
+    </PluginHost>,
+  );
+  expect(screen.getByRole('separator')).toBeTruthy();
 });
