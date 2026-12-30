@@ -1,0 +1,425 @@
+import { z } from 'zod';
+import type { ActionRef } from './capability.js';
+import type { Component, PartOf, PropsInput, PropsOf } from './components.js';
+import { keySchema } from './key.js';
+
+/** The elements that a `ui` plugin can be made of. None of them runs code. */
+export const tags = [
+  'a',
+  'article',
+  'aside',
+  'button',
+  'dd',
+  'div',
+  'dl',
+  'dt',
+  'em',
+  'figcaption',
+  'figure',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'li',
+  'main',
+  'nav',
+  'ol',
+  'p',
+  'section',
+  'small',
+  'span',
+  'strong',
+  'ul',
+] as const;
+
+export type Tag = (typeof tags)[number];
+
+/** A value that is only known when it is drawn: a prop, or an item of one. */
+const refSchema = z.strictObject({
+  type: z.literal('value'),
+  /** Which of the lists around it this is an item of, from the outside in. */
+  item: z.number().int().nonnegative().optional(),
+  /** The name of the prop, or of a field, and of fields in that. */
+  path: z.array(z.string().min(1).max(100)).max(10),
+});
+
+/** Where a value comes from, as plain data. */
+export type ValueRef = z.infer<typeof refSchema>;
+
+const valueSchema = z.union([z.string(), z.number(), z.boolean(), refSchema]);
+
+const attributeSchema = z.enum([
+  'dir',
+  'disabled',
+  'hidden',
+  'href',
+  'lang',
+  'rel',
+  'role',
+  'tabIndex',
+  'target',
+  'title',
+]);
+
+const attributesSchema = z.partialRecord(
+  z.union([
+    attributeSchema,
+    z.string().regex(/^(?:aria|data)-[a-z][a-z-]{0,39}$/),
+  ]),
+  valueSchema,
+);
+
+const elementSchema = z.strictObject({
+  type: z.literal('element'),
+  tag: z.enum(tags),
+  /** What others call it to style it. */
+  part: keySchema.optional(),
+  css: z.string().max(5000).optional(),
+  attributes: attributesSchema.optional(),
+  /** The prop that has the action to do. */
+  onClick: refSchema.optional(),
+  get children(): z.ZodOptional<z.ZodArray<typeof nodeSchema>> {
+    return z.array(nodeSchema).optional();
+  },
+});
+
+/** Another `ui` plugin that draws this. */
+const usedSchema = z.strictObject({
+  type: z.literal('used'),
+  /** The name in `uses`. */
+  uses: keySchema,
+  props: z.record(z.string(), z.union([refSchema, z.json()])),
+  part: keySchema.optional(),
+  css: z.record(keySchema, z.string().max(5000)).optional(),
+  get children(): z.ZodOptional<z.ZodArray<typeof nodeSchema>> {
+    return z.array(nodeSchema).optional();
+  },
+});
+
+const whenSchema = z.strictObject({
+  type: z.literal('when'),
+  value: refSchema,
+  get children(): z.ZodArray<typeof nodeSchema> {
+    return z.array(nodeSchema);
+  },
+  get otherwise(): z.ZodOptional<z.ZodArray<typeof nodeSchema>> {
+    return z.array(nodeSchema).optional();
+  },
+});
+
+const eachSchema = z.strictObject({
+  type: z.literal('each'),
+  items: refSchema,
+  get children(): z.ZodArray<typeof nodeSchema> {
+    return z.array(nodeSchema);
+  },
+});
+
+/** Where the things go that whoever uses the plugin puts inside it. */
+const insideSchema = z.strictObject({ type: z.literal('inside') });
+
+export const nodeSchema = z.union([
+  z.string(),
+  z.number(),
+  refSchema,
+  insideSchema,
+  elementSchema,
+  usedSchema,
+  whenSchema,
+  eachSchema,
+]);
+
+/** What a `ui` plugin is made of, as plain data. */
+export type UiNode = z.infer<typeof nodeSchema>;
+
+// Never there when they run. They say what a value is, and which parts it has.
+declare const holds: unique symbol;
+declare const has: unique symbol;
+declare const inherits: unique symbol;
+
+interface Holds<T> {
+  readonly [holds]: T;
+}
+
+/**
+ * A prop while `render` runs. Its value is only known when it is drawn, so it
+ * can be passed on, but not read.
+ */
+export type ValueOf<T> = Holds<T> &
+  (NonNullable<T> extends
+    | string
+    | number
+    | boolean
+    | readonly unknown[]
+    | ((...args: never) => unknown)
+    ? unknown
+    : {
+        readonly [Key in keyof NonNullable<T>]-?: ValueOf<NonNullable<T>[Key]>;
+      });
+
+/**
+ * What `html`, `when`, `each` and used plugins give: something to draw.
+ * `Inherited` are the parts of a used plugin, which count when it is all.
+ */
+export interface Rendered<
+  Part extends string = never,
+  Inherited extends string = never,
+> {
+  readonly [has]?: Part;
+  readonly [inherits]?: Inherited;
+}
+
+type Text = string | number | Holds<string | number | undefined>;
+
+type Item = Text | Rendered<string, string> | undefined;
+
+/** Something to draw, or several things, or nothing. */
+export type Content = Item | readonly Item[];
+
+/** The names of the parts in something to draw. */
+export type PartsInside<C> = C extends readonly (infer Item)[]
+  ? PartsInside<Item>
+  : C extends { readonly [has]?: infer Part extends string | undefined }
+    ? NonNullable<Part>
+    : never;
+
+/** The names of the parts that it has because of a used plugin. */
+export type InheritedBy<C> = C extends readonly (infer Item)[]
+  ? InheritedBy<Item>
+  : C extends { readonly [inherits]?: infer Part extends string | undefined }
+    ? NonNullable<Part>
+    : never;
+
+/** The parts of a plugin that draws this. */
+export type PartsOfRender<C> =
+  | PartsInside<C>
+  | (C extends readonly [unknown, unknown, ...unknown[]]
+      ? never
+      : InheritedBy<C>);
+
+type Given<T> = T | Holds<T | undefined>;
+
+type HtmlOptions<Part extends string> = {
+  /** What others call it to style it, such as `root`. */
+  part?: Part;
+  css?: string;
+  /** Does the action of a prop when it is pressed. */
+  onClick?: Holds<(() => unknown) | undefined>;
+} & {
+  [Name in
+    | z.infer<typeof attributeSchema>
+    | `aria-${string}`
+    | `data-${string}`]?: Given<string | number | boolean>;
+};
+
+/**
+ * A function for each element that a plugin can be made of. It takes the
+ * options of the element, and then what goes inside.
+ */
+export type Html = {
+  readonly [Name in Tag]: <
+    const Part extends string = never,
+    const Children extends readonly Item[] = [],
+  >(
+    options?: HtmlOptions<Part>,
+    ...children: Children
+  ) => Rendered<Part | PartsInside<Children>>;
+};
+
+const reference = Symbol('value');
+
+/** Stands in for a value, and for each field in it. */
+function valueAt(ref: ValueRef): object {
+  return new Proxy(
+    {},
+    {
+      get(_target, key) {
+        if (key === reference) {
+          return ref;
+        }
+
+        if (typeof key === 'symbol') {
+          throw new TypeError(
+            'The value of a prop is not known in `render`. Use `when` or `each`.',
+          );
+        }
+
+        return valueAt({ ...ref, path: [...ref.path, key] });
+      },
+      has: (_target, key) => key === reference,
+    },
+  );
+}
+
+/** A prop of a used plugin, of which any part can be a value of this one. */
+type GivenAtAnyDepth<T> =
+  | T
+  | Holds<T>
+  | (T extends Leaf ? never : { [Key in keyof T]: GivenAtAnyDepth<T[Key]> });
+
+type Leaf = string | number | boolean | null | undefined;
+
+/** The props of a used plugin. One that does an action gets one of these. */
+type GivenProps<Props> = {
+  [Name in keyof Props]: Extract<Props[Name], ActionRef> extends never
+    ? GivenAtAnyDepth<Props[Name]>
+    : Holds<(() => unknown) | Extract<Props[Name], undefined>>;
+};
+
+type UsedOptions<Ui extends Component, Part extends string> = GivenProps<
+  PropsInput<PropsOf<Ui>>
+> &
+  ([PartOf<Ui>] extends [never]
+    ? unknown
+    : {
+        /** CSS for its parts, on top of its own. */
+        css?: { readonly [Name in PartOf<Ui>]?: string };
+      }) &
+  ('root' extends PartOf<Ui>
+    ? {
+        /** What others call its `root` to style it. */
+        part?: Part;
+      }
+    : unknown);
+
+type InsideOf<Ui, Children> = Ui extends { children: true } ? Children : [];
+
+/** What `render` gets for each plugin in `uses`: a function that draws it. */
+export type UsedInRender<Uses> = {
+  readonly [Name in keyof Uses]: Uses[Name] extends Component
+    ? <
+        const Part extends string = never,
+        const Children extends readonly Item[] = [],
+      >(
+        ...given: {} extends PropsInput<PropsOf<Uses[Name]>>
+          ? [
+              options?: UsedOptions<Uses[Name], Part>,
+              ...children: InsideOf<Uses[Name], Children>,
+            ]
+          : [
+              options: UsedOptions<Uses[Name], Part>,
+              ...children: InsideOf<Uses[Name], Children>,
+            ]
+      ) => Rendered<
+        Part | PartsInside<Children>,
+        [Part] extends [never] ? PartOf<Uses[Name]> : never
+      >
+    : never;
+};
+
+/** The same with every stand-in as plain data. */
+export function toData(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(toData);
+  }
+
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+
+  if (reference in value) {
+    return value[reference];
+  }
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, field]) => field !== undefined)
+      .map(([name, field]) => [name, toData(field)]),
+  );
+}
+
+function childrenOf(content: unknown) {
+  return [content].flat().filter((child) => child !== undefined);
+}
+
+export const html = Object.fromEntries(
+  tags.map((tag) => [
+    tag,
+    (
+      { part, css, onClick, ...attributes }: Record<string, unknown> = {},
+      ...children: unknown[]
+    ) => ({
+      type: 'element',
+      tag,
+      part,
+      css,
+      onClick,
+      ...(Object.keys(attributes).length > 0 && { attributes }),
+      ...(children.length > 0 && { children: childrenOf(children) }),
+    }),
+  ]),
+) as unknown as Html;
+
+/**
+ * Draws `content` when there is a value, and `otherwise` when there is not.
+ * `false`, an empty text and an empty list count as none.
+ */
+export function when<
+  const C extends Content,
+  const Otherwise extends Content = undefined,
+>(
+  value: Holds<unknown>,
+  content: C,
+  otherwise?: Otherwise,
+): Rendered<
+  PartsInside<C> | PartsInside<Otherwise>,
+  InheritedBy<C> | InheritedBy<Otherwise>
+> {
+  return {
+    type: 'when',
+    value,
+    children: childrenOf(content),
+    ...(otherwise !== undefined && { otherwise: childrenOf(otherwise) }),
+  } as object;
+}
+
+// `render` never waits, so this is about the one that runs.
+let depth = 0;
+
+/** Draws something for each item of a list. */
+export function each<Item, const C extends Content>(
+  items: Holds<readonly Item[] | undefined>,
+  draw: (item: ValueOf<Item>) => C,
+): Rendered<PartsInside<C>> {
+  const item = depth;
+  depth += 1;
+
+  try {
+    return {
+      type: 'each',
+      items,
+      children: childrenOf(
+        draw(valueAt({ type: 'value', item, path: [] }) as never),
+      ),
+    } as object;
+  } finally {
+    depth -= 1;
+  }
+}
+
+/** Every prop, for `render`. */
+export function propsFor(names: readonly string[]) {
+  return Object.fromEntries(
+    names.map((name) => [name, valueAt({ type: 'value', path: [name] })]),
+  );
+}
+
+/** What `render` gets for a plugin in `uses`: a function that draws it. */
+export function usedBy(uses: string) {
+  return (
+    { css, part, ...props }: Record<string, unknown> = {},
+    ...children: unknown[]
+  ) => ({
+    type: 'used',
+    uses,
+    props,
+    part,
+    css,
+    ...(children.length > 0 && { children: childrenOf(children) }),
+  });
+}

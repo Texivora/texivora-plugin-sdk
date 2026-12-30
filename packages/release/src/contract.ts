@@ -10,6 +10,7 @@ import type {
   Query,
   Setting,
 } from '@texivora/plugin-sdk';
+import { uiPart } from '@texivora/plugin-sdk';
 import { z } from 'zod';
 
 const typeSchema = z.strictObject({
@@ -48,7 +49,7 @@ const settingSchema = z.strictObject({
 });
 
 export const contractSchema = z.strictObject({
-  type: z.enum(['assets', 'feature']),
+  type: z.enum(['assets', 'feature', 'ui']),
   queries: z.record(z.string(), capabilitySchema),
   actions: z.record(z.string(), capabilitySchema),
   components: z.record(z.string(), componentSchema),
@@ -171,22 +172,45 @@ function byName<T>(items: readonly { name: string; key: string; value: T }[]) {
   return found;
 }
 
+function namesOfUsed(uses: Readonly<Record<string, { name: string }>> = {}) {
+  const used = Object.entries(uses).map(([key, { name }]) => ({
+    name,
+    key,
+    value: key,
+  }));
+
+  return [...byName(used).keys()].sort();
+}
+
 /** What others can see of `plugin`. What is internal is left out. */
 export function contractOf(plugin: Plugin): Contract {
   const { type, name, author, about } = plugin;
   const presents = { name, author, about };
 
+  const nothing = {
+    type,
+    queries: {},
+    actions: {},
+    components: {},
+    placeholders: {},
+    settings: {},
+    contributes: {},
+    uses: [],
+  };
+
   if (plugin.type === 'assets') {
     return {
-      type,
-      queries: {},
-      actions: {},
-      components: {},
-      placeholders: {},
-      settings: {},
-      contributes: {},
-      uses: [],
+      ...nothing,
       presents: toRecord({ ...presents, icons: plugin.icons }),
+    };
+  }
+
+  if (plugin.type === 'ui') {
+    return {
+      ...nothing,
+      components: { [uiPart]: component(plugin) },
+      uses: namesOfUsed(plugin.uses),
+      presents: toRecord({ ...presents, render: plugin.render }),
     };
   }
 
@@ -210,15 +234,7 @@ export function contractOf(plugin: Plugin): Contract {
         ),
       ),
     ),
-    uses: [
-      ...byName(
-        Object.entries(uses).map(([key, { name }]) => ({
-          name,
-          key,
-          value: key,
-        })),
-      ).keys(),
-    ].sort(),
+    uses: namesOfUsed(uses),
     presents: toRecord({ ...presents, onboarding }),
   };
 }

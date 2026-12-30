@@ -8,6 +8,7 @@
 | --------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `assets`  | Content for the builder. It is data and runs no code | `icons`                                                                                             |
 | `feature` | Something an application can do                      | `queries`, `actions`, `components`, `placeholders`, `settings`, `uses`, `contributes`, `onboarding` |
+| `ui`      | [Something to draw](#interface-plugins), for others to use | `props`, `parts`, `children`, `uses`, `render` |
 
 A field from another type, such as `icons` on a `feature`, or a value of the wrong type is a TypeScript error. `definePlugin` checks the whole plugin again when it runs. Some rules are only checked then:
 
@@ -16,6 +17,7 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - An `author` follows the rules under [Say who made it](#say-who-made-it).
 - An `assets` plugin has at least one kind of asset.
 - The format and length of the icon file's path, the license's name and its address, and the number of icons follow the rules under [Assets](#assets).
+- A `ui` plugin follows the rules under [Interface plugins](#interface-plugins).
 - An `about` follows the rules under [Present a plugin](#present-a-plugin), and its sections have no extra fields.
 - `components`, `placeholders`, `settings`, `uses` and `contributes` follow the rules under [Build on other plugins](#build-on-other-plugins).
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
@@ -27,7 +29,7 @@ A plugin that breaks a rule throws `InvalidPluginError`. Its message names the f
 
 | Method              | What it returns                                                                              |
 | ------------------- | -------------------------------------------------------------------------------------------- |
-| `isError(error)`    | [Whether something is an error of this plugin](#errors-of-a-plugin). Only a `feature` has it |
+| `isError(error)`    | [Whether something is an error of this plugin](#errors-of-a-plugin). An `assets` plugin does not have it |
 | `describe(options)` | [Everything there is to show about it](#present-a-plugin)                                    |
 | `withEdits(edits)`  | [The same plugin, of which these parts can change](#edit-a-plugin)                           |
 | `edit(changes)`     | [A new plugin with changes](#edit-a-plugin). Only there after `withEdits`                    |
@@ -169,7 +171,7 @@ Lengths are counted after trimming. An icon can be in a gallery once, and a labe
 - `type` and `name`.
 - `description`: the one in `about`, or a sentence made from `icons.count` and [who made the icons](#say-who-made-it). It is empty when the plugin has neither a description nor a count.
 - `authors`: a list with the `id`, `label` and `name` of each part in `author`, where `id` is the part. It is empty when the plugin has no `author`.
-- `category`. Without one, it is `Icons` for an `assets` plugin and `Feature` for a `feature`.
+- `category`. Without one, it is `Icons` for an `assets` plugin `Feature` for a `feature` and `Interface` for a `ui` plugin.
 - `sources`: a list with the `id`, `label` and `url` of each, where `id` is its key in `about.sources`. One that has an `icon` also gets an `iconUrl`, when you pass where you serve it. The list is empty without any.
 - `iconUrl`, when the plugin has an `icon` and you pass where you serve it.
 - `sections`: those of `about`, then what follows from the plugin's other fields. A plugin with icons gets its license, after a note on trademarks if they are `brands`. A feature gets a `facts` section for each placeholder it contributes to that has a `describe`, titled with the placeholder's `label`. One with queries or actions gets a section titled `What it can do`, with the labels of its queries under `Can read` and those of its actions under `Can change`. Authors don't repeat these.
@@ -878,6 +880,115 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 `capability` is the query or action itself. `resolveCapability` throws an `UnknownCapabilityError` when the plugin has no such query or action and cannot use it either.
 
 The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `ActionRef`, `ActionRefSchema`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartStyle`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
+
+## Interface plugins
+
+A `ui` plugin is one component, for other plugins to use. Its definition can say what it draws, so that no other code has to:
+
+```ts
+import { definePlugin, doneBy } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const row = definePlugin({
+  type: 'ui',
+  name: 'Row',
+  props: { label: z.string(), onPress: doneBy() },
+  render: ({ html, props }) =>
+    html.button(
+      { part: 'root', onClick: props.onPress, css: 'display: flex;' },
+      html.span({ part: 'label' }, props.label),
+    ),
+});
+
+export const menuItem = definePlugin({
+  type: 'ui',
+  name: 'Menu item',
+  uses: { row },
+  props: { label: z.string(), onPress: doneBy() },
+  render: ({ row, props }) =>
+    row({
+      label: props.label,
+      onPress: props.onPress,
+      css: { root: 'border-radius: 0.75rem;' },
+    }),
+});
+```
+
+A `feature` has it in its `uses`, and calls it in `contributes`. It is the component itself, so there is no name after it. `workspace` is the one from [above](#draw-something-in-a-placeholder):
+
+```ts
+const theme = definePlugin({
+  type: 'feature',
+  name: 'Theme',
+  uses: { menuItem, workspace },
+  actions: { open: { label: 'Open the theme', browser: true } },
+  contributes: ({ menuItem, workspace }, own) => [
+    workspace.settings.add({
+      key: 'theme',
+      view: menuItem({
+        label: 'Theme',
+        onPress: own.open,
+        css: { label: 'font-weight: 600;' },
+      }),
+    }),
+  ],
+});
+```
+
+`props` and `children` are as for a [component](#draw-something-in-a-placeholder). `uses` only takes other `ui` plugins. The type of a `ui` plugin is `DefinedUiPlugin`.
+
+### Say what it draws
+
+`render` gets `html`, `props`, a function for each plugin in `uses`, and `children` if the plugin has `children: true`. A function of `html` takes the options of the element, and then what goes inside. That of a plugin takes its props, and what goes inside if that plugin has `children: true`.
+
+`render` runs once, when the plugin is defined, and the plugin keeps what it gives as plain data. The values of the props are not known then: they can go in an option, a prop or inside something, but code can't read them. Two functions decide with them:
+
+```ts
+import { definePlugin, each, when } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const list = definePlugin({
+  type: 'ui',
+  name: 'List',
+  props: {
+    title: z.string().optional(),
+    items: z.array(z.object({ label: z.string(), url: z.string() })),
+  },
+  render: ({ html, props }) =>
+    html.section(
+      { part: 'root' },
+      when(props.title, html.h2({ part: 'title' }, props.title)),
+      html.ul(
+        {},
+        each(props.items, (item) =>
+          html.li({}, html.a({ href: item.url }, item.label)),
+        ),
+      ),
+    ),
+});
+```
+
+- `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none.
+- `each(items, draw)` draws something for each item of a list.
+- An element takes `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
+- `html` has the elements for text, lists, links, buttons and sections. None of them loads or runs anything. `Tag` has their names.
+- A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
+
+`definePlugin` throws an `InvalidPluginError` for anything that can't be drawn, such as a prop that a used plugin does not have.
+
+### Style it
+
+`css` on an element is [the CSS of that part](#style-a-component), with the same limits. Whoever uses the plugin can add to it, and theirs wins. `&[aria-current]` and `&[data-open="true"]` select a state of the part.
+
+The parts of a plugin follow from what it draws:
+
+- Each `part` on an element is one.
+- When all that it draws is another plugin, it has the parts of that one, as `menuItem` above has those of `row`.
+- Elsewhere, `part` on a used plugin gives its `root` a name: with `row({ part: 'first', … })`, others style that row as `first`.
+
+### Draw it with code
+
+A plugin that needs state or a library, such as a dialog, leaves out `render` and names its `parts` itself. [`defineView`](../react/README.md#draw-a-ui-plugin) binds a React component to it.
 
 ## Errors of a plugin
 

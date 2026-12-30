@@ -1,15 +1,15 @@
 import {
   type FeaturePlugin,
-  InvalidViewError,
-  isSamePlugin,
   type ObservedView,
   pluginErrorFrom,
   type ResolvedView,
   resolveView,
+  type UsablePlugin,
   type View,
 } from '@texivora/plugin-sdk';
 import { Component, type ReactNode, Suspense, useEffect, useMemo } from 'react';
 import { type PluginHostOptions, useHost } from './host-context.js';
+import { ResolvedComponent } from './resolved-component.js';
 import { runWith } from './run-with.js';
 
 export interface PluginViewProps {
@@ -24,6 +24,11 @@ export interface PluginViewProps {
   failed?: ReactNode;
 }
 
+function hasComponent(owner: UsablePlugin, name: string) {
+  // A `ui` plugin is one component itself.
+  return owner.type === 'ui' || Object.hasOwn(owner.components ?? {}, name);
+}
+
 /** What went wrong, as an error of the component if there is one. */
 function drawingError(
   plugin: FeaturePlugin,
@@ -32,7 +37,7 @@ function drawingError(
 ) {
   const owner = uses === undefined ? plugin : plugin.uses?.[uses];
 
-  return owner?.components && Object.hasOwn(owner.components, name)
+  return owner && hasComponent(owner, name)
     ? pluginErrorFrom(owner, name, error)
     : error;
 }
@@ -84,20 +89,12 @@ function withActions(
 
 function Drawn({ plugin, view, props }: PluginViewProps) {
   const host = useHost();
-  const { plugins } = host;
   const resolved = useMemo(
     () => withActions(resolveView(plugin, view, props), plugin, host),
     [plugin, view, props, host],
   );
-  const hosted = plugins.find((known) =>
-    isSamePlugin(known.plugin, resolved.owner),
-  );
 
-  if (!hosted?.View) {
-    throw new InvalidViewError({ property: 'component' });
-  }
-
-  return <hosted.View view={resolved} />;
+  return <ResolvedComponent view={resolved} />;
 }
 
 /** Whether both give the same, as a placeholder can make them each time. */

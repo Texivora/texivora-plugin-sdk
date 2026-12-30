@@ -14,7 +14,16 @@ import {
   type PropsOf,
 } from './components.js';
 import type { FeaturePlugin } from './feature.js';
-import { find, isInternal, type Part, type PartsIn, partsOf } from './find.js';
+import {
+  componentOfUi,
+  find,
+  isInternal,
+  type Part,
+  type PartsIn,
+  partsOf,
+  type UsablePlugin,
+  uiPart,
+} from './find.js';
 import { keySchema } from './key.js';
 import type { PluginMethods } from './plugin.js';
 import { partError } from './plugin-errors.js';
@@ -27,6 +36,7 @@ import {
   type SettingChange,
   settingChangeSchema,
 } from './settings-and-placeholders.js';
+import type { UiFields, UiPlugin } from './ui.js';
 import { isRecord, issuePath } from './utils.js';
 
 const contributionSchema = z.strictObject({
@@ -54,11 +64,13 @@ const cycleSchema = z.array(
 /** What a plugin puts in a placeholder of a plugin that it uses. */
 export type Contribution = z.infer<typeof contributionSchema>;
 
-/** A feature that is defined already. */
-type UsedPlugin = FeaturePlugin & PluginMethods;
-
 /** The plugins that a plugin builds on, by names of its own. */
-export type UsedPlugins = Readonly<Record<string, UsedPlugin>>;
+export type UsedPlugins = Readonly<
+  Record<string, UsablePlugin & PluginMethods>
+>;
+
+/** The same for a `ui` plugin, which only draws. */
+export type UsedUi = Readonly<Record<string, UiPlugin & PluginMethods>>;
 
 type PlaceholderHandle<Accepts extends StandardSchemaV1<object>> = {
   /** Puts something in it, under a name of the plugin's own. */
@@ -109,22 +121,28 @@ type SettingHandles<Parts> = {
     : never;
 };
 
-/** What `contributes` is given: everything of the used plugins for others. */
+/** Everything of a used `feature` for others. */
+type FeatureHandles<Used> = PlaceholderHandles<PartsIn<Used, 'placeholders'>> &
+  SettingHandles<PartsIn<Used, 'settings'>> &
+  Pick<
+    OwnHandles<
+      PartsIn<Used, 'components'>,
+      PartsIn<Used, 'queries'>,
+      PartsIn<Used, 'actions'>
+    >,
+    | Shared<PartsIn<Used, 'components'>>
+    | Shared<PartsIn<Used, 'queries'>>
+    | Shared<PartsIn<Used, 'actions'>>
+  >;
+
+/**
+ * What `contributes` is given: everything of the used plugins for others. A
+ * `ui` plugin is one component, so it is that.
+ */
 export type Handles<Uses> = {
-  readonly [Name in keyof Uses]: PlaceholderHandles<
-    PartsIn<Uses[Name], 'placeholders'>
-  > &
-    SettingHandles<PartsIn<Uses[Name], 'settings'>> &
-    Pick<
-      OwnHandles<
-        PartsIn<Uses[Name], 'components'>,
-        PartsIn<Uses[Name], 'queries'>,
-        PartsIn<Uses[Name], 'actions'>
-      >,
-      | Shared<PartsIn<Uses[Name], 'components'>>
-      | Shared<PartsIn<Uses[Name], 'queries'>>
-      | Shared<PartsIn<Uses[Name], 'actions'>>
-    >;
+  readonly [Name in keyof Uses]: Uses[Name] extends { type: 'ui' } & UiFields
+    ? ComponentHandle<PropsOf<Uses[Name]>, PartOf<Uses[Name]>>
+    : FeatureHandles<Uses[Name]>;
 };
 
 /** The plugin's own components, queries and actions, internal or not. */
@@ -160,23 +178,32 @@ export function isSamePlugin(one: object | undefined, other: object) {
   return identity !== undefined && identity === identityOf(other);
 }
 
-export const usesSchema = z
-  .record(
-    keySchema,
-    z.custom<UsedPlugin>(
-      (value) =>
-        typeof value === 'object' &&
-        value !== null &&
-        identityOf(value) !== undefined &&
-        (value as FeaturePlugin).type === 'feature',
-    ),
-  )
-  // One name for each, so that a key is used once for each placeholder.
-  .refine((uses) => {
-    const plugins = Object.values(uses).map(identityOf);
+/** Plugins that are defined already, of these types. */
+function usesOf<Used extends UsablePlugin>(...types: Used['type'][]) {
+  return (
+    z
+      .record(
+        keySchema,
+        z.custom<Used & PluginMethods>(
+          (value) =>
+            typeof value === 'object' &&
+            value !== null &&
+            identityOf(value) !== undefined &&
+            types.includes((value as Used).type),
+        ),
+      )
+      // One name for each, so that a key is used once for each placeholder.
+      .refine((uses) => {
+        const plugins = Object.values(uses).map(identityOf);
 
-    return new Set(plugins).size === plugins.length;
-  });
+        return new Set(plugins).size === plugins.length;
+      })
+  );
+}
+
+export const usesSchema = usesOf<UsablePlugin>('feature', 'ui');
+
+export const usesUiSchema = usesOf<UiPlugin>('ui');
 
 function placeholderHandle(to: PartRef) {
   return {
@@ -246,11 +273,13 @@ function handlesOf(uses: UsedPlugins) {
   return Object.fromEntries(
     Object.entries(uses).map(([uses, plugin]) => [
       uses,
-      Object.fromEntries(
-        [...partsOf(plugin)]
-          .filter(([, part]) => !isInternal(part))
-          .map(([name, part]) => [name, handleOf(part, { uses, name })]),
-      ),
+      plugin.type === 'ui'
+        ? componentHandle(componentOfUi(plugin), { uses, name: uiPart })
+        : Object.fromEntries(
+            [...partsOf(plugin)]
+              .filter(([, part]) => !isInternal(part))
+              .map(([name, part]) => [name, handleOf(part, { uses, name })]),
+          ),
     ]),
   );
 }

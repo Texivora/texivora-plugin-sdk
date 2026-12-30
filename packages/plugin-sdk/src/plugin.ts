@@ -1,3 +1,7 @@
+import type {
+  PropDefinitions,
+  ResolvePropsAsDefined,
+} from '@jfdevelops/react-layout-validator';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import {
@@ -14,6 +18,7 @@ import {
   markDefined,
   type OwnHandles,
   type UsedPlugins,
+  type UsedUi,
 } from './contributions.js';
 import {
   type DescribeOptions,
@@ -37,9 +42,19 @@ import {
   featurePluginSchema,
 } from './feature.js';
 import { partsOf } from './find.js';
+import type {
+  Content,
+  Html,
+  PartsOfRender,
+  Rendered,
+  UiNode,
+  UsedInRender,
+  ValueOf,
+} from './html.js';
 import { pluginBaseSchema } from './plugin-base.js';
 import { addErrors, type ErrorMethods } from './plugin-errors.js';
 import type { Placeholder, Setting } from './settings-and-placeholders.js';
+import { type UiFields, type UiPlugin, uiPluginSchema } from './ui.js';
 import { freezeDeep, isRecord, issueProperty, type Strict } from './utils.js';
 
 /**
@@ -51,6 +66,8 @@ export interface PluginTypes {
   assets: AssetsFields;
   /** Something an application can do. */
   feature: FeatureFields;
+  /** Something to draw, for other plugins to use. */
+  ui: UiFields;
 }
 
 export type PluginType = keyof PluginTypes;
@@ -59,11 +76,13 @@ export type PluginType = keyof PluginTypes;
 export type Plugin<Type extends PluginType = PluginType> = {
   assets: AssetPlugin;
   feature: FeaturePlugin;
+  ui: UiPlugin;
 }[Type];
 
 /** A plugin as it is written, where `contributes` is still a function. */
 type PluginInput =
   | AssetPlugin
+  | (Omit<UiPlugin, 'render'> & { render?: unknown })
   | (Omit<FeaturePlugin, 'contributes' | 'placeholders'> & {
       contributes?: unknown;
       // `describe` gets what its own placeholder accepts, which is not known here.
@@ -210,6 +229,34 @@ export type DefinedFeaturePlugin<
     ? { readonly edits: Edits } & EditableFeature<Feature, Edits>
     : unknown);
 
+declare abstract class UiMethods<Ui extends UiFields> {
+  /** The same plugin, of which only what is `true` here can be edited. */
+  withEdits<const Edits extends PluginEdits>(
+    edits: Edits & Strict<Edits, PluginEdits>,
+  ): DefinedUiPlugin<Ui, Edits>;
+}
+
+declare abstract class EditableUi<
+  Ui extends UiFields,
+  Edits extends PluginEdits,
+> extends EditMethods<
+  PluginChanges<Edits>,
+  FormValues<Edits>,
+  DefinedUiPlugin<Ui, Edits>
+> {}
+
+/** A `ui` plugin that was defined with `Ui`, in the same way. */
+export type DefinedUiPlugin<
+  Ui extends UiFields = UiFields,
+  Edits extends PluginEdits | undefined = undefined,
+> = Readonly<UiPlugin<Ui>> &
+  PluginMethods &
+  ErrorMethods<{ components: { component: Ui } }> &
+  UiMethods<Ui> &
+  (Edits extends PluginEdits
+    ? { readonly edits: Edits } & EditableUi<Ui, Edits>
+    : unknown);
+
 /** The edits that a definition comes with, as a copy of a plugin does. */
 type EditsIn<T> = T extends { edits: infer Edits extends PluginEdits }
   ? Edits
@@ -230,14 +277,19 @@ export type DefinedPlugin<T extends PluginInput = Plugin> = T extends {
     } extends infer Assets extends AssetsFields
     ? DefinedAssetPlugin<Assets, EditsIn<T>>
     : never
-  : {
-        [Key in keyof T as Extract<Key, keyof FeatureFields>]: CheckedField<
-          Key,
-          T[Key]
-        >;
-      } extends infer Feature extends FeatureFields
-    ? DefinedFeaturePlugin<Feature, EditsIn<T>>
-    : never;
+  : T extends { type: 'ui' } & UiFields
+    ? DefinedUiPlugin<
+        Pick<T, Extract<keyof T, 'uses' | 'props' | 'parts' | 'children'>>,
+        EditsIn<T>
+      >
+    : {
+          [Key in keyof T as Extract<Key, keyof FeatureFields>]: CheckedField<
+            Key,
+            T[Key]
+          >;
+        } extends infer Feature extends FeatureFields
+      ? DefinedFeaturePlugin<Feature, EditsIn<T>>
+      : never;
 
 /**
  * A plugin from elsewhere, of any type. What can change about it is only known
@@ -246,6 +298,7 @@ export type DefinedPlugin<T extends PluginInput = Plugin> = T extends {
 export type LoadedPlugin = (
   | (Readonly<AssetPlugin> & AssetMethods<AssetsFields>)
   | (Readonly<FeaturePlugin> & FeatureMethods<FeatureFields>)
+  | (Readonly<UiPlugin> & UiMethods<UiFields>)
 ) &
   PluginMethods &
   EditMethods<PluginChanges, AnyFormValues, LoadedPlugin>;
@@ -254,6 +307,7 @@ export type LoadedPlugin = (
 export const pluginSchema = z.discriminatedUnion('type', [
   featurePluginSchema,
   assetsPluginSchema,
+  uiPluginSchema,
 ]);
 
 /** The plugin as its type's schema reads it, with nothing that was not checked. */
@@ -328,6 +382,14 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
     Object.freeze(plugin.uses);
   }
 
+  if (plugin.type === 'ui') {
+    addErrors(plugin);
+    freezeDeep(plugin.render);
+    freezeDeep(plugin.parts);
+    Object.freeze(plugin.props);
+    Object.freeze(plugin.uses);
+  }
+
   return Object.freeze(
     Object.defineProperties(
       plugin,
@@ -337,6 +399,27 @@ function addMethods(plugin: Plugin, identity?: unknown): LoadedPlugin {
     ),
   ) as LoadedPlugin;
 }
+
+/** What `render` gets: the used plugins, `html` and a value for each prop. */
+type RenderInput<
+  Uses,
+  Props extends PropDefinitions,
+  Inside,
+> = UsedInRender<Uses> & {
+  html: Html;
+  props: {
+    readonly [Name in keyof ResolvePropsAsDefined<Props>]-?: ValueOf<
+      ResolvePropsAsDefined<Props>[Name]
+    >;
+  };
+} & (Inside extends true ? { children: Rendered } : unknown);
+
+type UiFrom<Uses, Props, Part extends string, Inside> = {
+  props: Props;
+  render?: readonly UiNode[];
+} & ([keyof Uses] extends [never] ? unknown : { uses: Uses }) &
+  ([Part] extends [never] ? unknown : { parts: readonly Part[] }) &
+  (Inside extends true ? { children: true } : unknown);
 
 /**
  * Defines a plugin of one type. Its fields are checked against that type, by
@@ -356,6 +439,10 @@ export function definePlugin<
     never,
     never
   >,
+  const Props extends PropDefinitions = {},
+  const Drawn extends Content = undefined,
+  const Part extends string = never,
+  const Inside extends true | undefined = undefined,
 >(
   plugin: T &
     Strict<T, Plugin<T['type']>> & {
@@ -370,9 +457,23 @@ export function definePlugin<
         used: Handles<Uses>,
         own: OwnHandles<Components, Queries, Actions>,
       ) => readonly Contribution[];
+      props?: Props;
+      parts?: readonly Part[];
+      children?: Inside;
+      /**
+       * What a `ui` plugin draws, which also says which parts it has. It runs
+       * once, and what it gives is kept as plain data. So it uses `when` and
+       * `each`, as the values of its props are not known yet.
+       */
+      render?: (input: RenderInput<Uses, Props, Inside>) => Drawn;
     },
-): DefinedPlugin<T> {
-  return loadPlugin(plugin) as unknown as DefinedPlugin<T>;
+): T extends { type: 'ui' }
+  ? DefinedUiPlugin<
+      UiFrom<Uses, Props, Part | PartsOfRender<Drawn>, Inside>,
+      EditsIn<T>
+    >
+  : DefinedPlugin<T> {
+  return loadPlugin(plugin) as never;
 }
 
 /**

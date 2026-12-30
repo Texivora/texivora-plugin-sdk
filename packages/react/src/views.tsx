@@ -6,11 +6,15 @@ import {
   InvalidViewsError,
   isSamePlugin,
   type ResolvedView,
+  type UiPlugin,
+  type UsablePlugin,
+  uiPart,
 } from '@texivora/plugin-sdk';
 import type { ComponentType, ReactNode } from 'react';
 import { DrawnPluginContext } from './host-context.js';
+import { PartStyles } from './resolved-component.js';
 
-type Components<P extends FeaturePlugin> = NonNullable<P['components']>;
+type ComponentsIn<P extends FeaturePlugin> = NonNullable<P['components']>;
 
 /** What goes inside a component, if it takes that. */
 export type Inside<C> = C extends { children: true }
@@ -19,16 +23,16 @@ export type Inside<C> = C extends { children: true }
 
 /** A React component for each component that `P` has. */
 export type PluginViews<P extends FeaturePlugin> = {
-  [Name in keyof Components<P>]: ComponentType<
-    ComponentProps<Extract<Components<P>[Name], Component>> &
-      Inside<Components<P>[Name]>
+  [Name in keyof ComponentsIn<P>]: ComponentType<
+    ComponentProps<Extract<ComponentsIn<P>[Name], Component>> &
+      Inside<ComponentsIn<P>[Name]>
   >;
 };
 
 /** How to draw the components of one plugin. */
 export interface DefinedViews {
   /** The plugin whose components these are. */
-  plugin: FeaturePlugin;
+  plugin: UsablePlugin;
   /** Draws what `resolveView` found, if it is of this plugin. */
   View: ComponentType<{ view: ResolvedView; children?: ReactNode }>;
 }
@@ -42,12 +46,8 @@ export function defineViews<const P extends FeaturePlugin>(
   views: PluginViews<P>,
 ): DefinedViews {
   const declared = Object.keys(plugin.components ?? {});
-
   // The mapped type above keeps the props of each one for its author.
-  const components = { ...views } as unknown as Record<
-    string,
-    ComponentType<Record<string, unknown>>
-  >;
+  const components = { ...views } as unknown as Components;
 
   if (
     declared.length !== Object.keys(components).length ||
@@ -56,6 +56,31 @@ export function defineViews<const P extends FeaturePlugin>(
     throw new InvalidViewsError();
   }
 
+  return bindViews(plugin, components);
+}
+
+/**
+ * Binds a React component to a `ui` plugin that does not say what it draws,
+ * such as one that opens a dialog. Keep it in a file of its own too.
+ */
+export function defineView<const P extends UiPlugin>(
+  plugin: P,
+  View: ComponentType<ComponentProps<P> & Inside<P>>,
+): DefinedViews {
+  if (plugin.render) {
+    throw new InvalidViewsError();
+  }
+
+  return bindViews(plugin, {
+    [uiPart]: View as unknown as Components[string],
+  });
+}
+
+type Components = Readonly<
+  Record<string, ComponentType<Record<string, unknown>>>
+>;
+
+function bindViews(plugin: UsablePlugin, components: Components): DefinedViews {
   function View({
     view,
     children,
@@ -77,12 +102,7 @@ export function defineViews<const P extends FeaturePlugin>(
 
     return (
       <DrawnPluginContext value={plugin}>
-        {/* React puts each one in the head, once for the whole page. */}
-        {styles.map(({ className, css }) => (
-          <style key={className} href={className} precedence='plugins'>
-            {css}
-          </style>
-        ))}
+        <PartStyles styles={styles} />
         <Component
           {...props}
           {...(hasParts && { parts: view.parts, css: view.css })}

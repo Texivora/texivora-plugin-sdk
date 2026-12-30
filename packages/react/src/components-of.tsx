@@ -2,16 +2,19 @@ import {
   type ActionRef,
   type Component,
   type FeaturePlugin,
-  InvalidViewError,
   isSamePlugin,
   type PartOf,
   type PropsInput,
   type PropsOf,
   resolveComponent,
+  type UiPlugin,
   UnusedPluginError,
+  type UsablePlugin,
+  uiPart,
 } from '@texivora/plugin-sdk';
 import { type ComponentType, type ReactNode, use } from 'react';
-import { DrawnPluginContext, useHost } from './host-context.js';
+import { DrawnPluginContext } from './host-context.js';
+import { ResolvedComponent } from './resolved-component.js';
 import type { Inside } from './views.js';
 
 type Props<C extends Component> = PropsInput<PropsOf<C>>;
@@ -50,6 +53,41 @@ export type UsedComponents<P extends FeaturePlugin> = {
   >;
 };
 
+/** One component of a plugin, for the code of another one. */
+function usedComponent(plugin: UsablePlugin, name: string) {
+  function Used({
+    children,
+    ...given
+  }: Record<string, unknown> & { children?: ReactNode }) {
+    const caller = use(DrawnPluginContext);
+
+    if (
+      caller &&
+      !isSamePlugin(caller, plugin) &&
+      !Object.values(caller.uses ?? {}).some((used) =>
+        isSamePlugin(used, plugin),
+      )
+    ) {
+      throw new UnusedPluginError({
+        plugin: plugin.name,
+        caller: caller.name,
+      });
+    }
+
+    return (
+      <ResolvedComponent view={resolveComponent(plugin, name, given)}>
+        {/* What is inside belongs to the plugin that put it there. */}
+        <DrawnPluginContext value={caller}>{children}</DrawnPluginContext>
+      </ResolvedComponent>
+    );
+  }
+
+  Used.displayName =
+    plugin.type === 'ui' ? plugin.name : `${plugin.name}.${name}`;
+
+  return Used;
+}
+
 /**
  * The components of a plugin, for the views of one that has it in its `uses`.
  * Call it once, outside a component.
@@ -57,51 +95,16 @@ export type UsedComponents<P extends FeaturePlugin> = {
 export function componentsOf<const P extends FeaturePlugin>(
   plugin: P,
 ): UsedComponents<P> {
-  function componentOf(name: string) {
-    function Used({
-      children,
-      ...given
-    }: Record<string, unknown> & { children?: ReactNode }) {
-      const { plugins } = useHost();
-      const caller = use(DrawnPluginContext);
-
-      if (
-        caller &&
-        !isSamePlugin(caller, plugin) &&
-        !Object.values(caller.uses ?? {}).some((used) =>
-          isSamePlugin(used, plugin),
-        )
-      ) {
-        throw new UnusedPluginError({
-          plugin: plugin.name,
-          caller: caller.name,
-        });
-      }
-
-      const hosted = plugins.find((known) =>
-        isSamePlugin(known.plugin, plugin),
-      );
-
-      if (!hosted?.View) {
-        throw new InvalidViewError({ property: 'component' });
-      }
-
-      return (
-        <hosted.View view={resolveComponent(plugin, name, given)}>
-          {/* What is inside belongs to the plugin that put it there. */}
-          <DrawnPluginContext value={caller}>{children}</DrawnPluginContext>
-        </hosted.View>
-      );
-    }
-
-    Used.displayName = `${plugin.name}.${name}`;
-
-    return Used;
-  }
-
   return Object.fromEntries(
     Object.entries(plugin.components ?? {})
       .filter(([, { internal }]) => !internal)
-      .map(([name]) => [name, componentOf(name)]),
+      .map(([name]) => [name, usedComponent(plugin, name)]),
   ) as unknown as UsedComponents<P>;
+}
+
+/** The same for a `ui` plugin, which is one component. */
+export function componentOf<const P extends UiPlugin>(
+  plugin: P,
+): ComponentType<Given<P>> {
+  return usedComponent(plugin, uiPart) as unknown as ComponentType<Given<P>>;
 }
