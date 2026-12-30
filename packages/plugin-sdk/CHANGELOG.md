@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.24.0
+
+### Minor Changes
+
+- 5a56e83: Add `createDefinePlugin`, which makes a `definePlugin` with defaults, such as the author of all your plugins. A plugin that has a field itself keeps its own.
+
 ## 0.23.0
 
 ### Minor Changes

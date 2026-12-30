@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk-react
 
+## 0.12.0
+
+### Minor Changes
+
+- 5a56e83: Add `createDefinePlugin`, which makes a `definePlugin` with defaults, such as the author of all your plugins. A plugin that has a field itself keeps its own.
+
+### Patch Changes
+
+- Updated dependencies [5a56e83]
+  - @texivora/plugin-sdk@0.24.0
+
 ## 0.11.0
 
 ### Minor Changes
