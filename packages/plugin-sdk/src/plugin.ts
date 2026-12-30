@@ -430,11 +430,20 @@ type UiFrom<Uses, Props, Part extends string, Inside> = {
   (Inside extends true ? { children: true } : unknown);
 
 /**
- * Defines a plugin of one type. Its fields are checked against that type, by
- * TypeScript and again when it runs. The result is a copy that keeps the types
- * of what it adds, and can be described. `withEdits` lets it be edited too.
+ * What a `ui` plugin is besides a plugin, for a package that draws them. Extend
+ * it and give `drawn` a type made of `this['ui']`.
  */
-export function definePlugin<
+export interface Drawing {
+  /** The plugin. Nothing is known of it until one is defined. */
+  readonly ui: unknown;
+  readonly drawn: unknown;
+}
+
+type DrawnAs<How extends Drawing, Ui> = Ui &
+  (How & { readonly ui: Ui })['drawn'];
+
+/** The signature of `definePlugin`, also for a package that draws plugins. */
+export type DefinePlugin<How extends Drawing = Drawing> = <
   const T extends PluginInput,
   const Uses extends UsedPlugins = Record<never, never>,
   const Components extends Readonly<Record<string, Component>> = Record<
@@ -477,14 +486,23 @@ export function definePlugin<
     } & (T extends { type: 'ui' }
       ? { uses?: { readonly [Name in RenderName]?: never } }
       : unknown),
-): T extends { type: 'ui' }
-  ? DefinedUiPlugin<
-      UiFrom<Uses, Props, Part | PartsOfRender<Drawn>, Inside>,
-      EditsIn<T>
+) => T extends { type: 'ui' }
+  ? DrawnAs<
+      How,
+      DefinedUiPlugin<
+        UiFrom<Uses, Props, Part | PartsOfRender<Drawn>, Inside>,
+        EditsIn<T>
+      >
     >
-  : DefinedPlugin<T> {
-  return loadPlugin(plugin) as never;
-}
+  : DefinedPlugin<T>;
+
+/**
+ * Defines a plugin of one type. Its fields are checked against that type, by
+ * TypeScript and again when it runs. The result is a copy that keeps the types
+ * of what it adds, and can be described. `withEdits` lets it be edited too.
+ */
+export const definePlugin: DefinePlugin = (plugin) =>
+  loadPlugin(plugin) as never;
 
 /**
  * The plugin in data from elsewhere, such as a definition that was stored as

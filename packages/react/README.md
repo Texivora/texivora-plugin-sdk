@@ -166,6 +166,40 @@ export const linkViews = defineViews(link, {
 
 The one who placed `link` in `contributes` chose what it is, and its actions are those of that plugin. It is the same component each time, so it keeps its state.
 
+### Define a `ui` plugin
+
+This package has a `definePlugin` too. It takes the same as [that of the SDK](../plugin-sdk/README.md#interface-plugins), and what it returns for a `ui` plugin is a React component as well:
+
+```tsx
+import { doneBy } from '@texivora/plugin-sdk';
+import { definePlugin } from '@texivora/plugin-sdk-react';
+import { z } from 'zod';
+
+export const MenuItem = definePlugin({
+  type: 'ui',
+  name: 'Menu item',
+  props: { label: z.string(), onPress: doneBy() },
+  render: ({ html, props }) =>
+    html.button({
+      part: 'root',
+      onClick: props.onPress,
+      children: props.label,
+    }),
+});
+
+export function Menu() {
+  return <MenuItem label='Theme' onPress={() => console.log('Theme')} />;
+}
+```
+
+- It is still the plugin: others have it in their `uses`, as `uses: { menuItem: MenuItem }`, and it has the methods and errors of one.
+- It has to be drawn inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not.
+- The host needs nothing for it, unless it has no `render`. Then it needs the [`View` of its code](#draw-a-ui-plugin), also when another plugin is made of it.
+- For any other type it returns the same as that of the SDK.
+- `withEdits` and `edit` return a plugin without the component. [`componentOf`](#use-the-components-of-another-plugin) makes one for it.
+
+Wherever the definition is loaded, React is too. Use `definePlugin` of the SDK for one that has to work without.
+
 ### Draw a `ui` plugin
 
 An [interface plugin](../plugin-sdk/README.md#interface-plugins) with a `render` needs no code: a host draws it from its definition, and does not need it in its `plugins`. For one without `render`, `defineView` binds a React component to it. Give what it returns to the host, as with `defineViews`:
@@ -426,20 +460,14 @@ export const settingsViews = defineViews(settings, { screen: Screen });
 - A prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) takes a function here, and one of [`view`](../plugin-sdk/README.md#let-a-component-draw-another-one) a React component. Define that one outside of your component, as React starts a new one over.
 - The host needs the `View` of that plugin too. Drawing throws an `UnusedPluginError` when the plugin is not in `uses`, an `InvalidViewError` without its `View`, and [the error](../plugin-sdk/README.md#errors-of-a-plugin) of the component for a wrong prop.
 
-A [`ui` plugin](../plugin-sdk/README.md#interface-plugins) is one component, so `componentOf` gives just that:
+A [`ui` plugin](#define-a-ui-plugin) that was defined with this package is a component already. For one that was not, such as a [loaded one](../plugin-sdk/README.md#load-a-stored-plugin), `componentOf` gives it:
 
 ```tsx
 import { componentOf } from '@texivora/plugin-sdk-react';
 import { menuItem } from './menu-item.js';
 
 const MenuItem = componentOf(menuItem);
-
-export function Menu() {
-  return <MenuItem label='Theme' onPress={() => console.log('Theme')} />;
-}
 ```
-
-It has to be inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not. The host only needs the `View` of `ui` plugins without a `render`, also of those that others are made of.
 
 The type of what `componentsOf` returns is `UsedComponents`.
 

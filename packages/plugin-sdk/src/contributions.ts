@@ -187,7 +187,8 @@ function usesOf<Used extends UsablePlugin>(...types: Used['type'][]) {
         keySchema,
         z.custom<Used & PluginMethods>(
           (value) =>
-            typeof value === 'object' &&
+            // A `ui` plugin can be what draws it too, such as a function.
+            (typeof value === 'object' || typeof value === 'function') &&
             value !== null &&
             identityOf(value) !== undefined &&
             types.includes((value as Used).type),

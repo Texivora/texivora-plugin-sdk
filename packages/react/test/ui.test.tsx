@@ -6,14 +6,16 @@ import {
   definePlugin,
   doneBy,
   type FeaturePlugin,
+  pluginErrorFrom,
   type View,
   view,
 } from '@texivora/plugin-sdk';
-import { useState } from 'react';
-import { afterEach, expect, it, vi } from 'vite-plus/test';
+import { type ComponentProps, useState } from 'react';
+import { afterEach, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   componentOf,
+  definePlugin as defineComponent,
   defineView,
   defineViews,
   type HostedPlugin,
@@ -249,4 +251,76 @@ it('draws a component that another one was given', async () => {
       expect.objectContaining({ name: 'close', input: { screen: 'theme' } }),
     ),
   );
+});
+
+it('defines a ui plugin that is its own React component', () => {
+  const Row = defineComponent({
+    type: 'ui',
+    name: 'Row',
+    props: { label: z.string(), onPress: doneBy() },
+    render: ({ html, props }) =>
+      html.button({
+        part: 'root',
+        onClick: props.onPress,
+        children: props.label,
+      }),
+  });
+  const Item = defineComponent({
+    type: 'ui',
+    name: 'Item',
+    uses: { row: Row },
+    props: { label: z.string(), onPress: doneBy() },
+    render: ({ row, props }) => row({ ...props, css: { root: 'gap: 2px;' } }),
+  });
+  const app = defineComponent({
+    type: 'feature',
+    name: 'App',
+    uses: { page, item: Item },
+    actions: { open: { label: 'Open' } },
+    components: { screen: {} },
+    contributes: ({ page, item }, own) => [
+      page.main.add({ key: 'screen', view: own.screen() }),
+      page.main.add({
+        key: 'item',
+        view: item({ label: 'Placed', onPress: own.open }),
+      }),
+    ],
+  });
+  const pressed = vi.fn();
+  const views = defineViews(app, {
+    screen: () => <Item label='Drawn' onPress={pressed} />,
+  });
+
+  expect([Item.type, Item.name, Item.parts]).toEqual(['ui', 'Item', ['root']]);
+  expect(Item.describe().name).toBe('Item');
+  expectTypeOf<ComponentProps<typeof Item>['label']>().toEqualTypeOf<string>();
+
+  draw(app, [views]);
+  fireEvent.click(screen.getByRole('button', { name: 'Drawn' }));
+  expect(pressed).toHaveBeenCalledOnce();
+
+  const { view } = app.contributes?.[1]?.value as { view: View };
+  render(
+    <PluginHost plugins={[views]} run={async () => undefined}>
+      <PluginView plugin={app} view={view} />
+    </PluginHost>,
+  );
+  expect(screen.getByRole('button', { name: 'Placed' })).toBeTruthy();
+
+  // Its errors are the same ones, wherever it failed.
+  const failure = pluginErrorFrom(Item, 'component', new Error('No'));
+  expect(Item.isError(failure)).toBe(true);
+  expect(failure).toBeInstanceOf(Item.errors.component);
+
+  const Line = defineComponent({
+    type: 'ui',
+    name: 'Line',
+    render: ({ html }) => html.hr(),
+  });
+  render(
+    <PluginHost plugins={[]} run={async () => undefined}>
+      <Line />
+    </PluginHost>,
+  );
+  expect(screen.getByRole('separator')).toBeTruthy();
 });

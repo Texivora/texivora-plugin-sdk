@@ -994,6 +994,8 @@ const theme = definePlugin({
 
 `props` is as for a [component](#draw-something-in-a-placeholder). `children: true` lets others put something inside it. `uses` only takes other `ui` plugins, and none by the name `html`, `props` or `children`, which `render` gets for something else. The type of a `ui` plugin is `DefinedUiPlugin`.
 
+In React, use [`definePlugin` of the React package](../react/README.md#define-a-ui-plugin): what it returns is a component as well.
+
 ### Say what it draws
 
 `render` gets `html`, `props`, a function for each plugin in `uses`, and `children` if the plugin has `children: true`. A function of `html` takes the options of the element, of which `children` is what goes inside: one thing or a list. That of a plugin takes its props, and `children` if that plugin has `children: true`.
