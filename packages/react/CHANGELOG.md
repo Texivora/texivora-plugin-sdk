@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk-react
 
+## 0.6.0
+
+### Minor Changes
+
+- 7b93f60: Style the parts of a component with CSS, let a component do an action, use the components of another plugin in a view, and mark queries and actions that only a browser runs
+
+### Patch Changes
+
+- Updated dependencies [7b93f60]
+  - @texivora/plugin-sdk@0.19.0
+
 ## 0.5.2
 
 ### Patch Changes

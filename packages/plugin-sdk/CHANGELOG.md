@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.19.0
+
+### Minor Changes
+
+- 7b93f60: Style the parts of a component with CSS, let a component do an action, use the components of another plugin in a view, and mark queries and actions that only a browser runs
+
 ## 0.18.0
 
 ### Minor Changes
