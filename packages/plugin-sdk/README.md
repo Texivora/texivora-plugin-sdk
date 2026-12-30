@@ -934,7 +934,7 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 
 `capability` is the query or action itself. `resolveCapability` throws an `UnknownCapabilityError` when the plugin has no such query or action and cannot use it either.
 
-The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `ActionRef`, `ActionRefSchema`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartStyle`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
+The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityName`, `CapabilityRef`, `CapabilityHandle`, `ActionRef`, `ActionRefSchema`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartStyle`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
 
 ## Interface plugins
 

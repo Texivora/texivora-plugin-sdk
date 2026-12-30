@@ -18,6 +18,9 @@ export interface HostedPlugin {
   View?: DefinedViews['View'] | undefined;
 }
 
+/** A query or an action that someone may or may not use. */
+export type AskedCapability = Pick<PluginCall, 'plugin' | 'kind' | 'name'>;
+
 /** A query or an action for a host to run. */
 export interface PluginCall extends CapabilityRequest {
   plugin: FeaturePlugin;
@@ -32,6 +35,11 @@ export interface PluginHostOptions {
    * decide who can do what, as a browser can send anything.
    */
   run(call: PluginCall): Promise<unknown>;
+  /**
+   * Whether someone can use a query or an action, to leave out what they
+   * can't. It only decides what shows, so `run` still has to check.
+   */
+  allows?: ((capability: AskedCapability) => boolean) | undefined;
   /** Watches what is drawn and run, such as devtools. */
   observer?: PluginObserver | undefined;
 }

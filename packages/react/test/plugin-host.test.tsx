@@ -19,9 +19,11 @@ import { useEffect, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
+  type AskedCapability,
   defineViews,
   PluginHost,
   PluginView,
+  useAllowed,
   useContributions,
   usePlugin,
 } from '../src/index.js';
@@ -272,4 +274,47 @@ it('styles the parts of a component, and does its actions', async () => {
       ({ textContent }) => textContent,
     ),
   ).toEqual([`.${button!.className}{order:1;}`]);
+});
+
+it('leaves out what someone can not use', () => {
+  const editor = definePlugin({
+    type: 'feature',
+    name: 'Editor',
+    uses: { core },
+    queries: { list: { label: 'See pages', output: z.string() } },
+    actions: { remove: { label: 'Remove pages' } },
+    components: { bar: {} },
+    contributes: ({ core }, own) => [
+      core.bar.add({ key: 'list', view: own.bar(), needs: own.list }),
+      core.bar.add({ key: 'remove', view: own.bar(), needs: own.remove }),
+    ],
+  });
+
+  function Bar() {
+    const contributions = useContributions(core, 'bar');
+    const canRemove = useAllowed(editor, 'remove');
+
+    return (
+      <p>
+        {contributions.map(({ key }) => key).join()} {String(canRemove)}
+      </p>
+    );
+  }
+
+  function draw(allows?: (asked: AskedCapability) => boolean) {
+    return render(
+      <PluginHost
+        plugins={[{ plugin: editor }]}
+        run={async () => undefined}
+        allows={allows}
+      >
+        <Bar />
+      </PluginHost>,
+    ).container.textContent;
+  }
+
+  expect(draw()).toBe('list,remove true');
+  expect(
+    draw(({ plugin, kind }) => plugin === editor && kind === 'query'),
+  ).toBe('list false');
 });
