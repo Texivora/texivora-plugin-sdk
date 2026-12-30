@@ -1,5 +1,13 @@
 # @texivora/plugin-sdk-react
 
+## 0.9.1
+
+### Patch Changes
+
+- 8bc26d9: Let the label of a `ui` plugin belong to a control, with an `htmlFor` that code has to give
+- Updated dependencies [8bc26d9]
+  - @texivora/plugin-sdk@0.23.0
+
 ## 0.9.0
 
 ### Minor Changes

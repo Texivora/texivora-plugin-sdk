@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.23.0
+
+### Minor Changes
+
+- 8bc26d9: Let the label of a `ui` plugin belong to a control, with an `htmlFor` that code has to give
+
 ## 0.22.0
 
 ### Minor Changes
