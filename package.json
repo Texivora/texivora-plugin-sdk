@@ -16,7 +16,7 @@
     "test:consumer": "pnpm build && node scripts/test-consumer.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
-    "release": "node scripts/publish.mjs",
+    "release": "pnpm build && node scripts/publish.mjs",
     "test:release": "node --test scripts/publish.test.mjs scripts/merge-release.test.mjs"
   },
   "devDependencies": {
