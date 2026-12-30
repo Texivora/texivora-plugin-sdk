@@ -1,5 +1,13 @@
 # @texivora/plugin-sdk
 
+## 0.21.0
+
+### Minor Changes
+
+- e9a642a: Let a component take another component as a prop, and choose with `with` what an action or a component is given
+- acc91b4: Tell a host what someone can use with `allows`, to leave out contributions and buttons that they can't
+- 1dbb730: Give `when` a function to pass a value on to a used plugin that requires it
+
 ## 0.20.0
 
 ### Minor Changes
