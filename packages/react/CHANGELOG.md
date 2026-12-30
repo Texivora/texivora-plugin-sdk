@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk-react
 
+## 0.5.1
+
+### Patch Changes
+
+- 690e75c: Give the published package its types again: `useContributions` said that everything was `any`.
+
 ## 0.5.0
 
 ### Minor Changes
