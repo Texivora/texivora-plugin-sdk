@@ -6,7 +6,7 @@ import {
   validateProps,
 } from '@jfdevelops/react-layout-validator';
 import { z } from 'zod';
-import { type CapabilityRef, doesAction } from './capability.js';
+import { type ActionRef, doesAction } from './capability.js';
 import { joinCss, type PartStyle, partStyle } from './css.js';
 import { InvalidViewError } from './errors/invalid-view.js';
 import type { FeaturePlugin } from './feature.js';
@@ -20,7 +20,7 @@ import {
 import { keySchema } from './key.js';
 import { partError } from './plugin-errors.js';
 import { refuse } from './refusal.js';
-import { isRecord, standardSchema } from './utils.js';
+import { hasMark, isRecord, standardSchema } from './utils.js';
 
 // React keeps the first two to itself, and the others have a use of their own.
 const reservedProps = new Set([
@@ -106,7 +106,10 @@ const filledViewSchema = z.strictObject({
 /** Together, the texts that several plugins gave a part can be longer. */
 const givenCssSchema = z.record(keySchema, z.string()).optional();
 
-const viewSchema = filledViewSchema.partial({ props: true });
+const viewSchema = filledViewSchema.partial({ props: true }).extend({
+  /** Whoever draws it gives the props that are not here. */
+  partial: z.literal(true).optional(),
+});
 
 type FilledView = z.infer<typeof filledViewSchema>;
 
@@ -121,6 +124,16 @@ type DrawableWith<Given> = { readonly [takes]: (given: Given) => void };
 
 export type PropsInput<Props extends PropDefinitions> =
   ResolveInputPropsAsDefined<Props>;
+
+/** What code gives for a prop: a function for one that does an action. */
+type InCode<Value> = [Extract<Value, ActionRef>] extends [never]
+  ? Value
+  : Exclude<Value, ActionRef> | (() => unknown);
+
+/** The props of a component as code gives them, before they are checked. */
+export type PropsInCode<Props extends PropDefinitions> = {
+  [Name in keyof PropsInput<Props>]: InCode<PropsInput<Props>[Name]>;
+};
 
 type Styled<Part extends string> = [Part] extends [never]
   ? unknown
@@ -143,33 +156,67 @@ export type ComponentHandle<
     ? [props?: PropsInput<Props> & Styled<Part>]
     : [props: PropsInput<Props> & Styled<Part>]
 ) => FilledView) &
-  DrawableWith<PropsInput<Props>>;
+  DrawableWith<PropsInCode<Props>> & {
+    /** The same component with some of its props. Whoever draws it has the rest. */
+    with<const Given extends Partial<PropsInput<Props>> & Styled<Part>>(
+      given: Given & {
+        readonly [Name in Exclude<
+          keyof Given,
+          keyof PropsInput<Props> | keyof Styled<Part>
+        >]: never;
+      },
+    ): View & DrawableWith<Omit<PropsInCode<Props>, keyof Given>>;
+  };
 
 // Shared by every copy of the SDK, as plugins can be on different versions.
 const referred = Symbol.for('@texivora/plugin-sdk/component');
+const viewMark = Symbol.for('@texivora/plugin-sdk/draws-view');
+
+// Never there when it runs. It says which props the one who draws it has.
+declare const gives: unique symbol;
 
 /** The schema of a component to draw, where the placeholder gives `Gives`. */
 export interface ViewSchema<Gives extends PropDefinitions = PropDefinitions>
   extends z.ZodType<
     View,
     FilledView | DrawableWith<ResolvePropsAsDefined<Gives>>
-  > {}
+  > {
+  readonly [gives]: Gives;
+}
+
+/** The props that whoever draws the view has for it. */
+export type GivesOf<Schema> =
+  Schema extends z.ZodOptional<infer Inner>
+    ? GivesOf<Inner>
+    : Schema extends { readonly [gives]: infer Gives extends PropDefinitions }
+      ? Gives
+      : never;
 
 /**
- * What a placeholder accepts to draw a component in it. `gives` has the props
- * that the placeholder has for one, such as the person it is about.
+ * What a placeholder accepts to draw a component in it, and what a component
+ * takes to draw another one. `gives` has the props that it has for that one,
+ * such as the person it is about.
  */
 export function view<const Gives extends PropDefinitions = {}>(
   // Only its type is used. The component checks what it gets.
   _gives?: Gives,
 ): ViewSchema<Gives> {
-  return z.preprocess(
+  const schema = z.preprocess(
     (value) =>
       typeof value === 'function' && referred in value
         ? { type: 'component', component: value[referred] }
         : value,
     viewSchema,
-  ) as unknown as ViewSchema<Gives>;
+  );
+
+  return Object.assign(schema, {
+    [viewMark]: true,
+  }) as unknown as ViewSchema<Gives>;
+}
+
+/** Whether a prop is a component to draw, also when it can be left out. */
+export function drawsView(schema: object) {
+  return hasMark(schema, viewMark);
 }
 
 /** These props as the component's schemas read them, and nothing else. */
@@ -250,12 +297,25 @@ function joinedCss(css: unknown) {
     : css;
 }
 
+/** The same component, as if it had only the props with these names. */
+function only(
+  { props = {}, ...component }: Component,
+  names: readonly string[],
+): Component {
+  return {
+    ...component,
+    props: Object.fromEntries(
+      Object.entries(props).filter(([name]) => names.includes(name)),
+    ),
+  };
+}
+
 export function componentHandle(component: Component, to: View['component']) {
   function fail(...path: string[]): never {
     return refuse('contributes', to.uses ?? 'own', to.name, ...path);
   }
 
-  function place(given: unknown = {}): FilledView {
+  function place(given: unknown = {}, isPartial = false): FilledView {
     // Anything else than an object is refused with the props.
     const { css: written, ...props } = isRecord(given)
       ? given
@@ -266,12 +326,24 @@ export function componentHandle(component: Component, to: View['component']) {
     return {
       type: 'component',
       component: to,
-      props: checkProps(component, isRecord(given) ? props : given, fail),
+      props: checkProps(
+        isPartial ? only(component, Object.keys(props)) : component,
+        isRecord(given) ? props : given,
+        fail,
+      ),
       ...(css !== undefined && { css: css as FilledView['css'] }),
     };
   }
 
-  return Object.assign(place, { [referred]: to });
+  return Object.assign((given?: unknown) => place(given), {
+    [referred]: to,
+    with: (given: unknown): View => ({ ...place(given, true), partial: true }),
+  });
+}
+
+/** An action that a prop does, and what it is given. */
+export interface ResolvedAction extends ResolvedCapability {
+  input?: unknown;
 }
 
 /** What to draw for a view: a component of `owner`, with these props. */
@@ -280,7 +352,12 @@ export interface ResolvedView {
   name: string;
   props: Record<string, unknown>;
   /** The props that do an action, and which one each of them does. */
-  actions: Readonly<Record<string, ResolvedCapability>>;
+  actions: Readonly<Record<string, ResolvedAction>>;
+  /**
+   * The props that are another component to draw. Each is a view of the plugin
+   * that placed this one.
+   */
+  views: Readonly<Record<string, View>>;
   /** The class of each of its parts, which is empty for one without CSS. */
   parts: Readonly<Record<string, string>>;
   /** What was given for each of its parts, which is empty without any. */
@@ -290,8 +367,89 @@ export interface ResolvedView {
 }
 
 /**
- * Checks what the code of a plugin gives a component of `owner`. It gives a
- * function for each prop that does an action.
+ * The props that code gives for an action or for something to draw. They are
+ * code themselves, so there is nothing else to check.
+ */
+function codeIn(
+  { props = {} }: Component,
+  given: Readonly<Record<string, unknown>>,
+  fail: (...path: string[]) => never,
+) {
+  return Object.fromEntries(
+    Object.entries(props).flatMap(([name, schema]) => {
+      const { [name]: value } = given;
+
+      if (value === undefined) {
+        return [];
+      }
+
+      if (doesAction(schema)) {
+        return typeof value === 'function'
+          ? // A view can count on a promise, whatever the function gives.
+            [[name, async () => void (await value())]]
+          : fail(name);
+      }
+
+      return drawsView(schema) ? [[name, value]] : [];
+    }),
+  );
+}
+
+/** A component with the props that code gives it, and those placed before. */
+function resolve(
+  {
+    owner,
+    name,
+    component,
+  }: {
+    owner: UsablePlugin;
+    name: string;
+    component: Component;
+  },
+  {
+    placed = {},
+    given,
+    css,
+  }: {
+    placed?: Readonly<Record<string, unknown>> | undefined;
+    given: Readonly<Record<string, unknown>>;
+    css: unknown;
+  },
+): ResolvedView {
+  function fail(...path: string[]): never {
+    throw partError(owner, name, { step: 'props', property: path.join('.') });
+  }
+
+  const code = codeIn(component, given, fail);
+  const isData = (prop: string) => !Object.hasOwn(code, prop);
+  const names = Object.keys(component.props ?? {});
+
+  return {
+    owner,
+    name,
+    props: {
+      ...checkProps(
+        only(component, names.filter(isData)),
+        {
+          ...Object.fromEntries(
+            Object.entries(given).filter(([prop]) => isData(prop)),
+          ),
+          ...placed,
+        },
+        fail,
+      ),
+      ...code,
+    },
+    actions: {},
+    views: {},
+    ...stylesOf(component, joinedCss(css), fail),
+  };
+}
+
+/**
+ * Checks what the code of a plugin gives a component of `owner`: a function
+ * for each prop that does an action, and what draws it for each one that is
+ * another component.
  */
 export function resolveComponent(
   owner: UsablePlugin,
@@ -304,95 +462,59 @@ export function resolveComponent(
     throw new InvalidViewError({ property: 'component' });
   }
 
-  const { part: component } = found;
-
-  function fail(...path: string[]): never {
-    throw partError(owner, name, { step: 'props', property: path.join('.') });
-  }
-
-  const props = Object.entries(component.props ?? {});
-  const does = props.filter(([, schema]) => doesAction(schema));
-  const functions = Object.fromEntries(
-    does.flatMap(([prop, schema]) => {
-      const { [prop]: value } = given;
-
-      if (typeof value === 'function') {
-        // A view can count on a promise, whatever the function gives.
-        return [[prop, async () => void (await value())]];
-      }
-
-      const canLeaveOut =
-        value === undefined &&
-        !('issues' in schema['~standard'].validate(undefined));
-
-      return canLeaveOut ? [] : fail(prop);
-    }),
-  );
-  const isData = ([prop]: [string, unknown]) =>
-    !does.some(([name]) => name === prop);
-
-  return {
-    owner,
-    name,
-    props: {
-      ...checkProps(
-        { ...component, props: Object.fromEntries(props.filter(isData)) },
-        Object.fromEntries(Object.entries(given).filter(isData)),
-        fail,
-      ),
-      ...functions,
-    },
-    actions: {},
-    ...stylesOf(component, joinedCss(css), fail),
-  };
+  return resolve({ owner, name, component: found.part }, { given, css });
 }
 
 /**
- * Finds what a view of `plugin` draws. `given` is what the placeholder has for
- * it, of which the component gets only the props it takes.
+ * Finds what a view of `plugin` draws. `given` is what the one who draws it has
+ * for it, of which the component gets only the props that it takes and that the
+ * view does not have.
  */
 export function resolveView(
   plugin: FeaturePlugin,
-  view: View,
+  { component: { uses, name }, props: placed, partial, css }: View,
   given: Readonly<Record<string, unknown>> = {},
 ): ResolvedView {
-  const found = find(plugin, view.component);
+  const found = find(plugin, { uses, name });
 
   if (found?.kind !== 'component') {
     throw new InvalidViewError({ property: 'component' });
   }
 
   const { owner, part: component } = found;
-  const props =
-    view.props ??
-    Object.fromEntries(
-      Object.entries(given).filter(([name]) =>
-        Object.hasOwn(component.props ?? {}, name),
-      ),
-    );
-
-  function fail(...path: string[]): never {
-    throw partError(owner, view.component.name, {
-      step: 'props',
-      property: path.join('.'),
-    });
-  }
-
-  const checked = checkProps(component, props, fail);
+  const { props: takes = {} } = component;
+  const isOpen = !placed || partial;
+  const rest = Object.entries(given).filter(
+    ([prop]) =>
+      isOpen &&
+      Object.hasOwn(takes, prop) &&
+      !Object.hasOwn(placed ?? {}, prop),
+  );
+  const resolved = resolve(
+    { owner, name, component },
+    { placed, given: Object.fromEntries(rest), css },
+  );
+  const refs = Object.entries(takes).filter(
+    ([prop]) => placed?.[prop] !== undefined,
+  );
 
   return {
-    owner,
-    name: view.component.name,
-    props: checked,
+    ...resolved,
     actions: Object.fromEntries(
-      Object.entries(component.props ?? {})
-        .filter(([name, schema]) => doesAction(schema) && checked[name])
-        .map(([name]) => [
-          name,
+      refs
+        .filter(([, schema]) => doesAction(schema))
+        .map(([prop]) => {
+          const { input, ...ref } = resolved.props[prop] as ActionRef;
+
           // It is of the plugin that placed the view, as it chose the action.
-          resolveCapability(plugin, checked[name] as CapabilityRef),
-        ]),
+          return [prop, { ...resolveCapability(plugin, ref), input }];
+        }),
     ),
-    ...stylesOf(component, view.css, fail),
+    views: Object.fromEntries(
+      refs
+        .filter(([, schema]) => drawsView(schema))
+        // As it was placed, so that it is the same one each time.
+        .map(([prop]) => [prop, placed?.[prop] as View]),
+    ),
   };
 }

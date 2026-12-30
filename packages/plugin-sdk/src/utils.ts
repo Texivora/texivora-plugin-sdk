@@ -33,6 +33,19 @@ export function packageFile(extension: RegExp) {
   return z.string().max(200).regex(packagePath).regex(extension);
 }
 
+/** Whether a schema has a mark of the SDK, also when it is optional. */
+export function hasMark(schema: object, mark: symbol): boolean {
+  if (mark in schema) {
+    return true;
+  }
+
+  return (
+    'unwrap' in schema &&
+    typeof schema.unwrap === 'function' &&
+    hasMark(schema.unwrap() as object, mark)
+  );
+}
+
 /** Where the field is that an issue is about. */
 export function issuePath(issue: z.core.$ZodIssue | undefined) {
   const field =

@@ -23,7 +23,7 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
-A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` or `render` throws comes through as it is. It also names the plugin, unless its `name` is what is wrong. When no single field is wrong, as in an `assets` plugin without assets, the message only says which plugin it is, such as `Invalid plugin of Shapes`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
+A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. It also names the plugin, unless its `name` is what is wrong. When no single field is wrong, as in an `assets` plugin without assets, the message only says which plugin it is, such as `Invalid plugin of Shapes`. An error that its own `contributes` or `render` throws comes through as it is. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
 `definePlugin` returns the plugin with these methods. TypeScript offers the last two after `withEdits`:
 
@@ -644,12 +644,13 @@ const roles = definePlugin({
 });
 ```
 
-`view` is the schema of a component to draw, for a placeholder to accept. The second argument of `contributes` has the plugin's own components, internal or not, and its [queries and actions](#say-what-a-contribution-is-for). There are two ways to use a component:
+`view` is the schema of a component to draw, for a placeholder to accept. The second argument of `contributes` has the plugin's own components, internal or not, and its [queries and actions](#say-what-a-contribution-is-for). There are three ways to use a component:
 
-| Written as                | Who gives the props                           |
-| ------------------------- | --------------------------------------------- |
-| `card.card({ label: … })` | The plugin that contributes it                |
-| `own.choice`, not called  | The placeholder, when the host draws the view |
+| Written as                     | Who gives the props                              |
+| ------------------------------ | ------------------------------------------------ |
+| `card.card({ label: … })`      | The plugin that contributes it                   |
+| `own.choice`, not called       | The placeholder, when the host draws the view    |
+| `card.card.with({ label: … })` | The plugin gives these, the placeholder the rest |
 
 - `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
 - `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
@@ -712,7 +713,54 @@ const searchTile = definePlugin({
 });
 ```
 
-An action that needs an input is a type error there, and so is a query. The view gets a function that does the action.
+An action that needs an input gets it with `with`, such as `onPress: tabs.open.with({ screen: 'search' })`. Without that it is a type error there, and so is a query. The input is checked when the plugin is defined, and stored with it. So it has to be plain data, without a `Date` for example, and its schema has to answer without a promise. The view gets a function that does the action.
+
+#### Let a component draw another one
+
+A component can add what something does to any look. Here `link` makes whatever it is given open a screen, and knows nothing of how that looks. `view` is the schema of the prop, and has the props that `link` itself gives:
+
+```ts
+import { definePlugin, doneBy, view } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const link = definePlugin({
+  type: 'feature',
+  name: 'Link',
+  components: {
+    link: {
+      props: {
+        screen: z.string(),
+        item: view({ onPress: doneBy(), isActive: z.boolean() }),
+      },
+    },
+  },
+});
+```
+
+`with` gives a component some of its props and leaves the others to the one who draws it. TypeScript reports a prop that neither gives:
+
+```ts
+// `workspace` and `tile` are the ones from above.
+const theme = definePlugin({
+  type: 'feature',
+  name: 'Theme',
+  uses: { link, tile, workspace },
+  contributes: ({ link, tile, workspace }) => [
+    workspace.settings.add({
+      key: 'theme',
+      view: link.link({
+        screen: 'theme',
+        item: tile.tile.with({ label: 'Theme' }),
+      }),
+    }),
+  ],
+});
+```
+
+`tile` takes no `isActive`, so it goes without. [In React](../react/README.md#draw-a-component-that-is-a-prop), the view of `link` gets a component for it.
+
+- When `link` gives every prop that a component requires, the component itself is enough, such as `item: button.button` for one that only takes `onPress`.
+- A component that is called, such as `tile.tile({ … })`, keeps its own props and gets nothing from `link`. Use `with` for one that `link` has to work with.
 
 #### Style a component
 
@@ -847,7 +895,7 @@ A defined plugin keeps each contribution as `{ to, key, value }`, with its `need
 
 `contributionsTo` returns what one plugin puts in one placeholder, in order and typed by what it accepts. `changesSetting` tells whether a change is of one setting, to values that the setting has. `settingChangeSchema` checks only the form of a change, so ask `changesSetting` before you apply one. Both functions compare the plugins themselves, so another plugin with the same names is not mistaken for yours. A plugin that was changed with `withEdits` or `edit` is still the same one, but one that is defined or loaded again is not. A host must check icons before drawing them, and leave out a change of a setting that it does not have.
 
-A view is data too. `own.choice` is kept as `{ "type": "component", "component": { "name": "choice" } }`, and one that was called also has its `props`. One of another plugin has the name in `uses` as well: `{ "uses": "card", "name": "card" }`. `resolveView` finds the plugin it belongs to and checks its props:
+A view is data too. `own.choice` is kept as `{ "type": "component", "component": { "name": "choice" } }`, and one that was called also has its `props`. One made with `with` has those too, and `"partial": true`. One of another plugin has the name in `uses` as well: `{ "uses": "card", "name": "card" }`. `resolveView` finds the plugin it belongs to and checks its props:
 
 ```ts
 import { contributionsTo, resolveView } from '@texivora/plugin-sdk';
@@ -861,7 +909,14 @@ for (const { value } of contributionsTo(roles, workspace, 'personAccess')) {
 }
 ```
 
-Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. With an action as a prop, `props` has which one it is, and `actions` its `owner` and `name`. Give the view a function that runs it in place of that prop, as `PluginView` does. `parts` has a class for each part and `css` its CSS, both `''` without any, and `styles` the CSS to put on the page for those classes. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component, and [the error](#errors-of-a-plugin) of the component when a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
+Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. One made with `with` keeps its own and gets the others.
+
+Two kinds of props need something from the host before it draws the view, as `PluginView` does in React:
+
+- `actions` has the `owner` and `name` of each action that a prop does, and its `input` if it was given one. Put a function in `props` that runs it.
+- `views` has the view of each prop that is another component. Put something in `props` that draws it: call `resolveView` with the same plugin and that view, and with what the component gives it.
+
+`parts` has a class for each part and `css` its CSS, both `''` without any, and `styles` the CSS to put on the page for those classes. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component, and [the error](#errors-of-a-plugin) of the component when a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
 
 `needs` is data as well: `own.unfinished` is kept as `{ "kind": "query", "name": "unfinished" }`, and `notes.create` as `{ "kind": "action", "uses": "notes", "name": "create" }`. `contributionsTo` returns it next to `key` and `value`, and `resolveCapability` finds the plugin that it belongs to:
 
@@ -976,6 +1031,7 @@ const list = definePlugin({
 - `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none.
 - `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing. Without a value, as for an optional prop, it gives nothing.
 - `each(items, draw, key)` draws something for each item of a list. `key`, which is optional, gives what tells an item apart, such as `(item) => item.id`. Give one when the order can change and an item has a state, such as being open. Without it, the state stays at its place in the list.
+- A prop of [`view`](#let-a-component-draw-another-one) can only go to a used plugin that takes one, or in the value of `when`. To draw one itself, a plugin needs [code](#draw-it-with-code).
 - An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
 - `html` has the elements for text, lists, links, buttons, labels and sections. None of them loads or runs anything. `Tag` has their names.
 - A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
@@ -1051,7 +1107,7 @@ A plugin that needs state or a library, such as a dialog, leaves out `render` an
 
 ### Draw it in another framework
 
-The React package draws the `render` of a plugin with `drawUi`. For another framework, give it the plugin and a resolved view of it:
+The React package draws the `render` of a plugin with `drawUi`. For another framework, give it the plugin and a resolved view of it, in which the host has filled in [the actions and views](#in-a-host). This one gives the text of a plugin:
 
 ```ts
 import {
@@ -1060,20 +1116,40 @@ import {
   type ResolvedView,
 } from '@texivora/plugin-sdk';
 
-function toText(node: DrawnNode): string {
+function toText(node: DrawnNode, inside: string): string {
   if (typeof node === 'string') {
     return node;
   }
 
-  return node.type === 'element' ? node.children.map(toText).join('') : '';
+  switch (node.type) {
+    case 'inside':
+      return inside;
+    case 'element':
+      return node.children.map((child) => toText(child, inside)).join('');
+    case 'used':
+      return textOf(
+        node.view,
+        node.children.map((child) => toText(child, inside)).join(''),
+      );
+  }
 }
 
-export function textOf({ owner, ...view }: ResolvedView) {
-  return owner.type === 'ui' ? drawUi(owner, view).nodes.map(toText) : [];
+export function textOf(view: ResolvedView, inside = ''): string {
+  // One without `render` has no nodes: its own code draws it.
+  return view.owner.type === 'ui'
+    ? drawUi(view.owner, view)
+        .nodes.map((node) => toText(node, inside))
+        .join('')
+    : '';
 }
 ```
 
-`nodes` has what to put on the page: texts, elements, `used` for the view of another plugin with what is inside it, and `inside` for where the plugin's own children go. An item of a list can have a `key`. `styles` has the CSS that has to be on the page with it. A function in `onClick` can give a promise that rejects, which is for the host to handle.
+- `nodes` has what to put on the page: texts, elements, `used` for the view of another plugin with what is inside it, and `inside` for where the plugin's own children go. An item of a list can have a `key`.
+- `styles` has the CSS that has to be on the page with it.
+- The names of attributes are those of React, such as `tabIndex`.
+- `onClick` is the function that the host gave for the action. The promise it gives can reject, which is for the host to handle.
+
+`resolveComponent(plugin, uiPart, props)` resolves a `ui` plugin that is drawn without a contribution. The types are `DrawnUi`, `DrawnNode` and `ResolvedAction`.
 
 ## Errors of a plugin
 

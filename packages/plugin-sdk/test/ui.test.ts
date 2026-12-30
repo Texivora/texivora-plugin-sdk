@@ -476,3 +476,42 @@ it('refuses what only a wrong definition can have', () => {
     }),
   ).not.toThrow();
 });
+
+it('takes a component that lacks only what the other one gives', () => {
+  const link = definePlugin({
+    type: 'feature',
+    name: 'Link',
+    components: { link: { props: { item: view({ onPress: doneBy() }) } } },
+  });
+
+  expect(() =>
+    definePlugin({
+      type: 'feature',
+      name: 'Theme',
+      uses: { link, row },
+      actions: {
+        open: { label: 'Open', input: z.strictObject({ id: z.string() }) },
+      },
+      contributes: ({ link, row }, own) => {
+        expect(link.link({ item: row.with({ label: 'Theme' }) }).props).toEqual(
+          {
+            item: {
+              type: 'component',
+              component: { uses: 'row', name: 'component' },
+              props: { label: 'Theme' },
+              partial: true,
+            },
+          },
+        );
+        // @ts-expect-error: nobody gives the label.
+        link.link({ item: row.with({}) });
+        // @ts-expect-error: it has no such prop.
+        expect(() => row.with({ title: 'Theme' })).toThrow();
+        // @ts-expect-error: the ID is a text.
+        expect(() => own.open.with({ id: 1 })).toThrow();
+
+        return [];
+      },
+    }),
+  ).not.toThrow();
+});

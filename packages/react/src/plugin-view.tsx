@@ -7,7 +7,14 @@ import {
   type UsablePlugin,
   type View,
 } from '@texivora/plugin-sdk';
-import { Component, type ReactNode, Suspense, useEffect, useMemo } from 'react';
+import {
+  Component,
+  type ComponentType,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+} from 'react';
 import { type PluginHostOptions, useHost } from './host-context.js';
 import { ResolvedComponent } from './resolved-component.js';
 import { runWith } from './run-with.js';
@@ -60,14 +67,43 @@ function ObserveView({ plugin, view, failure }: ObservedView) {
   return null;
 }
 
-/** Gives each prop that does an action a function for it. */
-function withActions(
+/**
+ * What draws a view that another component has as a prop. It is the same one
+ * each time, as React would otherwise start it over.
+ */
+function componentFor(caller: FeaturePlugin, view: View) {
+  const known = given.get(view)?.get(caller);
+
+  if (known) {
+    return known;
+  }
+
+  function Given(props: Readonly<Record<string, unknown>>) {
+    return <Drawn plugin={caller} view={view} props={props} />;
+  }
+
+  given.set(view, (given.get(view) ?? new WeakMap()).set(caller, Given));
+
+  return Given;
+}
+
+const given = new WeakMap<
+  View,
+  WeakMap<FeaturePlugin, ComponentType<Readonly<Record<string, unknown>>>>
+>();
+
+/** Gives each prop that is an action or another component the code for it. */
+function withCode(
   resolved: ResolvedView,
   caller: FeaturePlugin,
   host: PluginHostOptions,
 ): ResolvedView {
+  const views = Object.entries(resolved.views).map(([prop, view]) => [
+    prop,
+    componentFor(caller, view),
+  ]);
   const actions = Object.entries(resolved.actions).map(
-    ([prop, { owner, name }]) => [
+    ([prop, { owner, name, input }]) => [
       prop,
       async () => {
         await runWith(host, {
@@ -75,7 +111,7 @@ function withActions(
           caller,
           kind: 'action',
           name,
-          input: undefined,
+          input,
         });
       },
     ],
@@ -83,14 +119,18 @@ function withActions(
 
   return {
     ...resolved,
-    props: { ...resolved.props, ...Object.fromEntries(actions) },
+    props: {
+      ...resolved.props,
+      ...Object.fromEntries(actions),
+      ...Object.fromEntries(views),
+    },
   };
 }
 
 function Drawn({ plugin, view, props }: PluginViewProps) {
   const host = useHost();
   const resolved = useMemo(
-    () => withActions(resolveView(plugin, view, props), plugin, host),
+    () => withCode(resolveView(plugin, view, props), plugin, host),
     [plugin, view, props, host],
   );
 

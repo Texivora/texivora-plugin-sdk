@@ -148,3 +148,105 @@ it('draws a ui plugin with code, and in the code of others', () => {
 it('refuses code for a ui plugin that says itself what it draws', () => {
   expect(() => defineView(row, () => null)).toThrow();
 });
+
+it('draws a component that another one was given', async () => {
+  const link = definePlugin({
+    type: 'feature',
+    name: 'Link',
+    components: {
+      link: {
+        props: {
+          screen: z.string(),
+          item: view({ onPress: doneBy(), isActive: z.boolean() }),
+        },
+      },
+    },
+  });
+  const button = definePlugin({
+    type: 'ui',
+    name: 'Button',
+    props: {
+      label: z.string(),
+      isActive: z.boolean().optional(),
+      onPress: doneBy(),
+      onClose: doneBy().optional(),
+    },
+    parts: ['root'],
+  });
+  const buttonView = defineView(
+    button,
+    ({ label, isActive, onPress, onClose, parts }) => {
+      const [presses, setPresses] = useState(0);
+
+      return (
+        <>
+          <button
+            type='button'
+            aria-pressed={isActive}
+            className={parts.root}
+            onClick={() => {
+              setPresses(presses + 1);
+              void onPress();
+            }}
+          >
+            {`${label} ${presses}`}
+          </button>
+          <button type='button' onClick={() => void onClose?.()}>
+            Close
+          </button>
+        </>
+      );
+    },
+  );
+  const linkViews = defineViews(link, {
+    link: function Link({ screen, item: Item }) {
+      const [isActive, setIsActive] = useState(false);
+
+      return (
+        <section aria-label={screen}>
+          <Item isActive={isActive} onPress={() => setIsActive(true)} />
+        </section>
+      );
+    },
+  });
+  const theme = definePlugin({
+    type: 'feature',
+    name: 'Theme',
+    uses: { page, link, button },
+    actions: {
+      close: { label: 'Close', input: z.strictObject({ screen: z.string() }) },
+    },
+    contributes: ({ page, link, button }, own) => [
+      page.main.add({
+        key: 'theme',
+        view: link.link({
+          screen: 'theme',
+          item: button.with({
+            label: 'Theme',
+            onClose: own.close.with({ screen: 'theme' }),
+            css: { root: 'color: red;' },
+          }),
+        }),
+      }),
+    ],
+  });
+  const run = draw(theme, [{ plugin: theme }, buttonView, linkViews]);
+  const shown = screen.getByRole('button', { name: 'Theme 0' });
+
+  expect(screen.getByRole('region', { name: 'theme' }).contains(shown)).toBe(
+    true,
+  );
+  fireEvent.click(shown);
+  // It is the same component as before, so it kept what it counted.
+  expect(
+    screen
+      .getByRole('button', { name: 'Theme 1' })
+      .getAttribute('aria-pressed'),
+  ).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  await vi.waitFor(() =>
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'close', input: { screen: 'theme' } }),
+    ),
+  );
+});

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { FeaturePlugin } from './feature.js';
 import type { PartsIn } from './find.js';
 import { keySchema } from './key.js';
-import { standardSchema, text } from './utils.js';
+import { hasMark, standardSchema, text } from './utils.js';
 
 export const querySchema = z.strictObject({
   /** What it lets someone do, such as `See notes`. */
@@ -109,6 +109,11 @@ type Takes<Schema> = Schema extends StandardSchemaV1
   ? (given: StandardSchemaV1.InferInput<Schema>) => void
   : (given: undefined) => void;
 
+/** Chooses what an action is given, for a component that gives it nothing. */
+interface GivenInput<Input, Result> {
+  with(input: Input): ActionRef & Runs<(given: undefined) => void, Result>;
+}
+
 /** What `contributes` gets for a query or an action: which one it is. */
 export type CapabilityHandle<
   C extends Capability,
@@ -116,7 +121,15 @@ export type CapabilityHandle<
 > = CapabilityRef & { kind: Kind } & Runs<
     Takes<SchemaIn<C, 'input'>>,
     CapabilityOutput<C>
-  >;
+  > &
+  ('action' extends Kind
+    ? SchemaIn<C, 'input'> extends StandardSchemaV1
+      ? GivenInput<
+          StandardSchemaV1.InferInput<SchemaIn<C, 'input'>>,
+          CapabilityOutput<C>
+        >
+      : unknown
+    : unknown);
 
 const queryRefSchema = capabilityRefSchema.extend({ kind: z.literal('query') });
 
@@ -152,10 +165,34 @@ export function answeredBy<
 
 const actionRefSchema = capabilityRefSchema.extend({
   kind: z.literal('action'),
+  /** What it is given, by whoever chose it. */
+  input: z.json().optional(),
 });
 
 /** Which action, as plain data. */
 export type ActionRef = z.infer<typeof actionRefSchema>;
+
+/** What `contributes` gets for an action. `fail` refuses a wrong input. */
+export function actionHandle(
+  { input }: Action,
+  ref: CapabilityRef,
+  fail: (...path: string[]) => never,
+) {
+  function given(value: unknown) {
+    const { data, error } = actionRefSchema.safeParse({ ...ref, input: value });
+    const result = input?.['~standard'].validate(value);
+
+    // The server checks it again, so what the schema makes of it is not kept.
+    if (error || !result || result instanceof Promise || result.issues) {
+      return fail('input');
+    }
+
+    return data;
+  }
+
+  // Left out of the reference, which has to stay plain data.
+  return Object.defineProperty({ ...ref }, 'with', { value: given });
+}
 
 /** The schema of a prop that does an action. A view gets a function for it. */
 export interface ActionRefSchema
@@ -177,17 +214,9 @@ export function doneBy(): ActionRefSchema {
   }) as unknown as ActionRefSchema;
 }
 
-function optionalOf(schema: object) {
-  return 'unwrap' in schema && typeof schema.unwrap === 'function'
-    ? (schema.unwrap() as object)
-    : undefined;
-}
-
 /** Whether a prop does an action, also when it can be left out. */
-export function doesAction(schema: object): boolean {
-  const inner = optionalOf(schema);
-
-  return actionMark in schema || (inner !== undefined && doesAction(inner));
+export function doesAction(schema: object) {
+  return hasMark(schema, actionMark);
 }
 
 /** Every query or every action of a plugin. */
