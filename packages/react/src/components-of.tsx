@@ -8,7 +8,6 @@ import {
   type PropsInput,
   type PropsOf,
   resolveComponent,
-  type Styled,
   UnusedPluginError,
 } from '@texivora/plugin-sdk';
 import { type ComponentType, type ReactNode, use } from 'react';
@@ -26,9 +25,18 @@ type PropsInCode<C extends Component> = {
         : () => unknown);
 };
 
+/** CSS for its parts. Of several for one part, a later one wins. */
+type StyledInCode<Part extends string> = [Part] extends [never]
+  ? unknown
+  : {
+      css?:
+        | { readonly [Name in Part]?: string | readonly (string | undefined)[] }
+        | undefined;
+    };
+
 /** What the code of a plugin gives a component of another one. */
 type Given<C extends Component> = PropsInCode<C> &
-  Styled<PartOf<C>> &
+  StyledInCode<PartOf<C>> &
   Inside<C>;
 
 /** A React component for each one of `P` that others can use. */

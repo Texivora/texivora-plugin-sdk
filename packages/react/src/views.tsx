@@ -83,7 +83,10 @@ export function defineViews<const P extends FeaturePlugin>(
             {css}
           </style>
         ))}
-        <Component {...props} {...(hasParts && { parts: view.parts })}>
+        <Component
+          {...props}
+          {...(hasParts && { parts: view.parts, css: view.css })}
+        >
           {children}
         </Component>
       </DrawnPluginContext>

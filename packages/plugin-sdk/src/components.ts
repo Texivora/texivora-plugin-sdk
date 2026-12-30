@@ -64,13 +64,18 @@ export type PartOf<C extends Component> = C extends {
   ? Part
   : never;
 
-/** What a component is drawn with: its props, and a class for each part. */
+/** What a component is drawn with: its props, and how its parts look. */
 export type ComponentProps<C extends Component> = ResolvePropsAsDefined<
   PropsOf<C>
 > &
   ([PartOf<C>] extends [never]
     ? unknown
-    : { parts: Readonly<Record<PartOf<C>, string>> });
+    : {
+        /** A class for each part, to put on its element. */
+        parts: Readonly<Record<PartOf<C>, string>>;
+        /** The CSS of each part, to pass on to a component that draws it. */
+        css: Readonly<Record<PartOf<C>, string>>;
+      });
 
 const filledViewSchema = z.strictObject({
   type: z.literal('component'),
@@ -101,8 +106,7 @@ type DrawableWith<Given> = { readonly [takes]: (given: Given) => void };
 export type PropsInput<Props extends PropDefinitions> =
   ResolveInputPropsAsDefined<Props>;
 
-/** What someone who uses a component can say about its parts. */
-export type Styled<Part extends string> = [Part] extends [never]
+type Styled<Part extends string> = [Part] extends [never]
   ? unknown
   : {
       /** CSS for its parts. It can also have states and keyframes. */
@@ -204,6 +208,7 @@ function stylesOf(
         styles.find(({ part }) => part === name)?.className ?? '',
       ]),
     ),
+    css: Object.fromEntries(parts.map((name) => [name, styled?.[name] ?? ''])),
     styles: styles.map(({ className, css }) => ({ className, css })),
   };
 }
@@ -238,6 +243,8 @@ export interface ResolvedView {
   actions: Readonly<Record<string, ResolvedCapability>>;
   /** The class of each of its parts, which is empty for one without CSS. */
   parts: Readonly<Record<string, string>>;
+  /** What was given for each of its parts, which is empty without any. */
+  css: Readonly<Record<string, string>>;
   /** The CSS that has to be on the page for those classes. */
   styles: readonly PartStyle[];
 }
@@ -258,6 +265,16 @@ export function resolveComponent(
   if (!component) {
     throw new InvalidViewError({ property: 'component' });
   }
+
+  // A later one wins, as in one rule.
+  const joined =
+    isRecord(css) &&
+    Object.fromEntries(
+      Object.entries(css).map(([part, texts]) => [
+        part,
+        Array.isArray(texts) ? texts.filter(Boolean).join(';\n') : texts,
+      ]),
+    );
 
   function fail(...path: string[]): never {
     throw partError(owner, name, { step: 'props', property: path.join('.') });
@@ -296,7 +313,7 @@ export function resolveComponent(
       ...functions,
     },
     actions: {},
-    ...stylesOf(component, css, fail),
+    ...stylesOf(component, joined || css, fail),
   };
 }
 

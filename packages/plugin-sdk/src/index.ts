@@ -31,7 +31,6 @@ export type {
   PropsInput,
   PropsOf,
   ResolvedView,
-  Styled,
   View,
   ViewSchema,
 } from './components.js';

@@ -131,6 +131,42 @@ it('draws a component of another plugin, with things inside it', () => {
   expect(container.textContent).toBe('Closed');
 });
 
+it('passes CSS on to the component that draws a part', () => {
+  const box = definePlugin({
+    type: 'feature',
+    name: 'Box',
+    uses: { panel },
+    components: { box: { parts: ['root'] } },
+  });
+  const boxViews = defineViews(box, {
+    box: ({ css }) => (
+      <ui.panel
+        title='Box'
+        css={{ root: ['&:hover { order: 1; }', undefined, css.root] }}
+      />
+    ),
+  });
+  const { box: Box } = componentsOf(box);
+
+  const { container } = render(
+    <PluginHost
+      plugins={[
+        { plugin: box, View: boxViews.View },
+        { plugin: panel, View: panelViews.View },
+      ]}
+      run={async () => undefined}
+    >
+      <Box css={{ root: '&:hover { order: 2; }' }} />
+    </PluginHost>,
+  );
+  const { className } = container.querySelector('section')!;
+  const style = document.querySelector(`style[data-href='${className}']`);
+
+  expect(style?.textContent).toBe(
+    `.${className}:hover{order:1;}.${className}:hover{order:2;}`,
+  );
+});
+
 it('refuses what a plugin cannot use', () => {
   // React reports what the failing ones throw.
   vi.spyOn(console, 'error').mockImplementation(() => {});

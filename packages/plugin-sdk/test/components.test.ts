@@ -104,6 +104,7 @@ it('finds the plugin and the props of a view', () => {
     props: { label: 'Help' },
     actions: {},
     parts: {},
+    css: {},
     styles: [],
   });
 
@@ -284,6 +285,7 @@ it('keeps the CSS and the action of a component', () => {
     },
   });
   expect(resolved.parts['icon']).toBe('');
+  expect(resolved.css).toEqual({ ...css, icon: '' });
   expect(resolved.styles).toEqual([
     {
       className: resolved.parts['root'],

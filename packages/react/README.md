@@ -351,7 +351,8 @@ export const settingsViews = defineViews(settings, { screen: Screen });
 ```
 
 - Only a component with `children: true` in its definition takes something inside it. Its view gets that as `children`. What is inside still belongs to the plugin that put it there, so it can use the queries and actions of that one.
-- `css` styles its [parts](../plugin-sdk/README.md#style-a-component), as in `contributes`.
+- `css` styles its [parts](../plugin-sdk/README.md#style-a-component), as in `contributes`. A part can also have a list, of which a later one wins.
+- A component that is made of another one passes on the CSS that it gets. Its view has that as `css`, next to `parts`, with an empty text for a part without any: `css={{ root: ['padding: 1rem', css.root] }}`.
 - A prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) takes a function here.
 - The host needs the `View` of that plugin too. Drawing throws an `UnusedPluginError` when the plugin is not in `uses`, an `InvalidViewError` without its `View`, and [the error](../plugin-sdk/README.md#errors-of-a-plugin) of the component for a wrong prop.
 
