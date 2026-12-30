@@ -24,12 +24,18 @@ const conditions = new Set([
   '@supports',
 ]);
 const argument = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
-const states = String.raw`(?:::?[a-z-]+(?:${argument})?)*`;
+const attribute = String.raw`\[(?:aria|data)-[a-z-]+(?:=(?:[\w-]+|"[\w -]*"))?\]`;
+const states = String.raw`(?:::?[a-z-]+(?:${argument})?|${attribute})*`;
 const loadsFiles = /(?:url|src|image|image-set|cross-fade)\s*\(/i;
 /** What shows, or gives a name to, something that is not only of the part. */
 const reachesPage =
   /^(?:anchor-(?:name|scope)|container(?:-name)?|timeline-scope|(?:scroll|view)-timeline(?:-name)?|view-transition-[a-z]+)\s*:|[\s:,(](?:-moz-)?element\s*\(/i;
 const quoted = /"[^"\n]*"|'[^'\n]*'/g;
+
+/** One text of several, where a later one wins, as in one rule. */
+export function joinCss(texts: readonly (string | undefined)[]) {
+  return texts.filter(Boolean).join(';\n');
+}
 
 /** Whether this text ends where it seems to, so nothing after it changes. */
 function isClosed(text: string) {

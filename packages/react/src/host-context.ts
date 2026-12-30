@@ -3,14 +3,18 @@ import {
   type FeaturePlugin,
   MissingHostError,
   type PluginObserver,
+  type UsablePlugin,
 } from '@texivora/plugin-sdk';
 import { createContext, use } from 'react';
 import type { DefinedViews } from './views.js';
 
 /** A plugin that a host has, with what draws its components. */
 export interface HostedPlugin {
-  plugin: FeaturePlugin;
-  /** Left out for a plugin that draws nothing. It can be a `lazy` one. */
+  plugin: UsablePlugin;
+  /**
+   * Left out for a plugin that draws nothing, or that says itself what it
+   * draws. It can be a `lazy` one.
+   */
   View?: DefinedViews['View'] | undefined;
 }
 
@@ -35,7 +39,7 @@ export interface PluginHostOptions {
 export const HostContext = createContext<PluginHostOptions | null>(null);
 
 /** The plugin whose view is being drawn, or nothing outside of one. */
-export const DrawnPluginContext = createContext<FeaturePlugin | undefined>(
+export const DrawnPluginContext = createContext<UsablePlugin | undefined>(
   undefined,
 );
 

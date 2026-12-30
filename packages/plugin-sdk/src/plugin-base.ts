@@ -20,5 +20,21 @@ export const pluginBaseSchema = z.strictObject({
   about: aboutSchema.optional(),
 });
 
+/** Only a plugin with icons of its own can show them. */
+export function refuseGallery(
+  { about }: PluginBase,
+  context: { addIssue(issue: { code: 'custom'; path: PropertyKey[] }): void },
+) {
+  const index =
+    about?.sections?.findIndex(({ type }) => type === 'gallery') ?? -1;
+
+  if (index >= 0) {
+    context.addIssue({
+      code: 'custom',
+      path: ['about', 'sections', index, 'type'],
+    });
+  }
+}
+
 /** What every plugin has, whatever its type. */
 export type PluginBase = z.infer<typeof pluginBaseSchema>;

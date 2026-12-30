@@ -7,23 +7,36 @@ import {
 } from '@jfdevelops/react-layout-validator';
 import { z } from 'zod';
 import { type CapabilityRef, doesAction } from './capability.js';
-import { type PartStyle, partStyle } from './css.js';
+import { joinCss, type PartStyle, partStyle } from './css.js';
 import { InvalidViewError } from './errors/invalid-view.js';
 import type { FeaturePlugin } from './feature.js';
-import { find, type ResolvedCapability, resolveCapability } from './find.js';
+import {
+  find,
+  partsOf,
+  type ResolvedCapability,
+  resolveCapability,
+  type UsablePlugin,
+} from './find.js';
 import { keySchema } from './key.js';
 import { partError } from './plugin-errors.js';
 import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
 
 // React keeps the first two to itself, and the others have a use of their own.
-const reservedProps = new Set(['key', 'ref', 'children', 'css', 'parts']);
+const reservedProps = new Set([
+  'key',
+  'ref',
+  'children',
+  'css',
+  'part',
+  'parts',
+]);
 
 export const componentSchema = z.strictObject({
   /**
    * A schema for each prop. They have to check without waiting. It cannot be
-   * called `key`, `ref`, `children`, `css` or `parts`. Without any, it takes
-   * none.
+   * called `key`, `ref`, `children`, `css`, `part` or `parts`. Without any, it
+   * takes none.
    */
   props: z
     .record(
@@ -90,6 +103,9 @@ const filledViewSchema = z.strictObject({
   css: z.record(keySchema, z.string().max(5000)).optional(),
 });
 
+/** Together, the texts that several plugins gave a part can be longer. */
+const givenCssSchema = z.record(keySchema, z.string()).optional();
+
 const viewSchema = filledViewSchema.partial({ props: true });
 
 type FilledView = z.infer<typeof filledViewSchema>;
@@ -109,8 +125,10 @@ export type PropsInput<Props extends PropDefinitions> =
 type Styled<Part extends string> = [Part] extends [never]
   ? unknown
   : {
-      /** CSS for its parts. It can also have states and keyframes. */
-      css?: { readonly [Name in Part]?: string } | undefined;
+      /** CSS for its parts. Of a list, a later one wins. */
+      css?:
+        | { readonly [Name in Part]?: string | readonly (string | undefined)[] }
+        | undefined;
     };
 
 /**
@@ -189,16 +207,20 @@ function stylesOf(
   css: unknown,
   fail: (...path: string[]) => never,
 ) {
-  const { data: styled, error } = filledViewSchema.shape.css.safeParse(css);
+  const { data: styled, error } = givenCssSchema.safeParse(css);
 
   if (error) {
     return fail('css', ...error.issues[0]!.path.map(String));
   }
 
-  const styles = Object.entries(styled ?? {}).map(([part, text]) => {
+  const styles = Object.entries(styled ?? {}).flatMap(([part, text]) => {
     const style = parts.includes(part) ? partStyle(text) : undefined;
 
-    return style ? { part, ...style } : fail('css', part);
+    if (!style) {
+      return fail('css', part);
+    }
+
+    return text ? [{ part, ...style }] : [];
   });
 
   return {
@@ -213,6 +235,21 @@ function stylesOf(
   };
 }
 
+/** Each part's CSS in one text. Anything else is left for its schema. */
+function joinedCss(css: unknown) {
+  return isRecord(css)
+    ? Object.fromEntries(
+        Object.entries(css).map(([part, texts]) => [
+          part,
+          Array.isArray(texts) &&
+          texts.every((text) => text === undefined || typeof text === 'string')
+            ? joinCss(texts)
+            : texts,
+        ]),
+      )
+    : css;
+}
+
 export function componentHandle(component: Component, to: View['component']) {
   function fail(...path: string[]): never {
     return refuse('contributes', to.uses ?? 'own', to.name, ...path);
@@ -220,7 +257,10 @@ export function componentHandle(component: Component, to: View['component']) {
 
   function place(given: unknown = {}): FilledView {
     // Anything else than an object is refused with the props.
-    const { css, ...props } = isRecord(given) ? given : { css: undefined };
+    const { css: written, ...props } = isRecord(given)
+      ? given
+      : { css: undefined };
+    const css = joinedCss(written);
     stylesOf(component, css, fail);
 
     return {
@@ -236,7 +276,7 @@ export function componentHandle(component: Component, to: View['component']) {
 
 /** What to draw for a view: a component of `owner`, with these props. */
 export interface ResolvedView {
-  owner: FeaturePlugin;
+  owner: UsablePlugin;
   name: string;
   props: Record<string, unknown>;
   /** The props that do an action, and which one each of them does. */
@@ -254,27 +294,17 @@ export interface ResolvedView {
  * function for each prop that does an action.
  */
 export function resolveComponent(
-  owner: FeaturePlugin,
+  owner: UsablePlugin,
   name: string,
   { css, ...given }: Readonly<Record<string, unknown>>,
 ): ResolvedView {
-  const component = Object.hasOwn(owner.components ?? {}, name)
-    ? owner.components?.[name]
-    : undefined;
+  const found = partsOf(owner).get(name);
 
-  if (!component) {
+  if (found?.kind !== 'component') {
     throw new InvalidViewError({ property: 'component' });
   }
 
-  // A later one wins, as in one rule.
-  const joined =
-    isRecord(css) &&
-    Object.fromEntries(
-      Object.entries(css).map(([part, texts]) => [
-        part,
-        Array.isArray(texts) ? texts.filter(Boolean).join(';\n') : texts,
-      ]),
-    );
+  const { part: component } = found;
 
   function fail(...path: string[]): never {
     throw partError(owner, name, { step: 'props', property: path.join('.') });
@@ -313,7 +343,7 @@ export function resolveComponent(
       ...functions,
     },
     actions: {},
-    ...stylesOf(component, joined || css, fail),
+    ...stylesOf(component, joinedCss(css), fail),
   };
 }
 

@@ -151,7 +151,9 @@ function contributionSections({
   const sections = new Map<Placeholder, Fact[]>();
 
   for (const { to, value } of contributes) {
-    const placeholder = uses[to.uses]?.placeholders?.[to.name];
+    const { [to.uses]: owner } = uses;
+    const placeholder =
+      owner?.type === 'feature' ? owner.placeholders?.[to.name] : undefined;
 
     if (placeholder?.describe) {
       sections.set(placeholder, [
@@ -175,6 +177,8 @@ function ownSections(plugin: Plugin, options: DescribeOptions) {
       return plugin.icons ? iconSections(plugin.icons, options) : [];
     case 'feature':
       return [...contributionSections(plugin), ...capabilitySections(plugin)];
+    case 'ui':
+      return [];
   }
 }
 
@@ -184,6 +188,8 @@ function defaultCategory(plugin: Plugin) {
       return plugin.icons ? 'Icons' : 'Assets';
     case 'feature':
       return 'Feature';
+    case 'ui':
+      return 'Interface';
   }
 }
 

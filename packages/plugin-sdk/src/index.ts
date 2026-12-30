@@ -41,6 +41,7 @@ export type {
   OwnHandles,
   PlaceholderName,
   UsedPlugins,
+  UsedUi,
 } from './contributions.js';
 export {
   changesSetting,
@@ -100,8 +101,20 @@ export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
 export { UnusedPluginError } from './errors/unused-plugin.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
-export type { ResolvedCapability } from './find.js';
-export { resolveCapability } from './find.js';
+export type { ResolvedCapability, UsablePlugin } from './find.js';
+export { resolveCapability, uiPart } from './find.js';
+export type {
+  Content,
+  Css,
+  Html,
+  Rendered,
+  Tag,
+  UiCss,
+  UiNode,
+  ValueOf,
+  ValueRef,
+} from './html.js';
+export { each, match, when } from './html.js';
 export type { IconAssets, PluginLicense } from './icons.js';
 export type {
   ObservedCall,
@@ -114,6 +127,7 @@ export type {
   DefinedAssetPlugin,
   DefinedFeaturePlugin,
   DefinedPlugin,
+  DefinedUiPlugin,
   EditMethods,
   LoadedPlugin,
   Plugin,
@@ -170,3 +184,5 @@ export type {
   TableWriter,
   Where,
 } from './tables.js';
+export type { DrawnNode, DrawnUi, UiFields, UiPlugin } from './ui.js';
+export { drawUi } from './ui.js';

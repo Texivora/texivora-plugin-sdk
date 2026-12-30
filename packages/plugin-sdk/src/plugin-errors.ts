@@ -1,8 +1,7 @@
 import { createError } from '@jfdevelops/create-error';
 import { z } from 'zod';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
-import type { FeaturePlugin } from './feature.js';
-import { type PartsIn, partsOf } from './find.js';
+import { type PartsIn, partsOf, type UsablePlugin } from './find.js';
 
 const stepSchema = z.enum([
   'input',
@@ -125,7 +124,7 @@ type FailureClass = new (
 ) => PluginError;
 
 /** One family of errors for a plugin, with a class for each of its parts. */
-function defineErrors(plugin: FeaturePlugin) {
+function defineErrors(plugin: UsablePlugin) {
   const createPluginError = createError({
     definition: partSchema,
     data: { property: 'failure', resolve: ({ input }) => input },
@@ -144,6 +143,8 @@ function defineErrors(plugin: FeaturePlugin) {
     }),
   });
   const errors = new Map<string, FailureClass>();
+  // It is its only component, so its own name says enough.
+  const isUi = plugin.type === 'ui';
 
   for (const [part, { kind }] of partsOf(plugin)) {
     // Others only choose from a setting, so nothing of it can fail.
@@ -162,8 +163,14 @@ function defineErrors(plugin: FeaturePlugin) {
           ]),
         )
         .implement(
-          (failure) => messageFor(`${plugin.name} \u203a ${part}`, failure),
-          { name: `${pascalCase(plugin.name)}${pascalCase(part)}Error` },
+          (failure) =>
+            messageFor(
+              isUi ? plugin.name : `${plugin.name} \u203a ${part}`,
+              failure,
+            ),
+          {
+            name: `${pascalCase(plugin.name)}${isUi ? '' : pascalCase(part)}Error`,
+          },
         );
 
       // Its fields are known here, and not to the blueprint of every error.
@@ -176,10 +183,10 @@ function defineErrors(plugin: FeaturePlugin) {
 
 type DefinedErrors = ReturnType<typeof defineErrors>;
 
-const defined = new WeakMap<FeaturePlugin, DefinedErrors>();
+const defined = new WeakMap<UsablePlugin, DefinedErrors>();
 
 /** The same errors each time, as `instanceof` goes by the classes. */
-function errorsOf(plugin: FeaturePlugin) {
+function errorsOf(plugin: UsablePlugin) {
   const known = defined.get(plugin) ?? defineErrors(plugin);
   defined.set(plugin, known);
 
@@ -187,7 +194,7 @@ function errorsOf(plugin: FeaturePlugin) {
 }
 
 /** Adds what `ErrorMethods` describes. A copy leaves them out. */
-export function addErrors(plugin: FeaturePlugin) {
+export function addErrors(plugin: UsablePlugin) {
   const { family, errors } = errorsOf(plugin);
 
   Object.defineProperties(plugin, {
@@ -199,7 +206,7 @@ export function addErrors(plugin: FeaturePlugin) {
 
 /** The error of one part, when the SDK notices that it failed. */
 export function partError(
-  plugin: FeaturePlugin,
+  plugin: UsablePlugin,
   part: string,
   failure: Failure,
   options?: ErrorOptions,
@@ -215,7 +222,7 @@ export function partError(
 
 /** Whether it is an error of this plugin, and not only of one with its name. */
 export function isErrorOf(
-  plugin: FeaturePlugin,
+  plugin: UsablePlugin,
   error: unknown,
 ): error is PluginError {
   return errorsOf(plugin).family.is(error);
@@ -231,7 +238,7 @@ export function isPluginError(error: unknown): error is PluginError {
  * already does, also as the plain data that a server sent.
  */
 export function pluginErrorFrom(
-  plugin: FeaturePlugin,
+  plugin: UsablePlugin,
   part: string,
   cause: unknown,
 ): PluginError {

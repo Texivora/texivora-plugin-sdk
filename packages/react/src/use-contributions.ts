@@ -18,12 +18,15 @@ export function useContributions<
   const contributions = useMemo(
     () =>
       plugins.flatMap(({ plugin }, index) =>
-        contributionsTo(plugin, owner, name).map((contribution) => ({
-          ...contribution,
-          // Two plugins can use the same key.
-          id: `${index}.${contribution.key}`,
-          plugin,
-        })),
+        // A `ui` plugin puts nothing anywhere. Others do that with it.
+        plugin.type === 'ui'
+          ? []
+          : contributionsTo(plugin, owner, name).map((contribution) => ({
+              ...contribution,
+              // Two plugins can use the same key.
+              id: `${index}.${contribution.key}`,
+              plugin,
+            })),
       ),
     [plugins, owner, name],
   );

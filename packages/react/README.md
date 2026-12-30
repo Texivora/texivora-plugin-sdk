@@ -138,6 +138,46 @@ export const tileViews = defineViews(tile, {
 
 The types are `DefinedViews` and `PluginViews`.
 
+### Draw a `ui` plugin
+
+An [interface plugin](../plugin-sdk/README.md#interface-plugins) with a `render` needs no code: a host draws it from its definition, and does not need it in its `plugins`. For one without `render`, `defineView` binds a React component to it. Give what it returns to the host, as with `defineViews`:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const details = definePlugin({
+  type: 'ui',
+  name: 'Details',
+  props: { title: z.string() },
+  parts: ['root'],
+  children: true,
+});
+```
+
+That is `details.ts`, which a server can load too. `details-view.tsx` draws it:
+
+```tsx
+import { defineView } from '@texivora/plugin-sdk-react';
+import { useState } from 'react';
+import { details } from './details.js';
+
+export const detailsView = defineView(details, ({ title, parts, children }) => {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <section className={parts.root}>
+      <button type='button' onClick={() => setIsOpen(!isOpen)}>
+        {title}
+      </button>
+      {isOpen && children}
+    </section>
+  );
+});
+```
+
+`defineView` throws an `InvalidViewsError` for a plugin that has a `render`. A `ui` plugin has no queries or actions, and its code can't use those of others: whoever uses it gives it functions for its props.
+
 ## Host plugins
 
 `PluginHost` lets everything inside it draw and use plugins. It takes the `plugins` that the application has, and `run`, which runs their queries and actions. A plugin with components also needs the `View` that `defineViews` returned.
@@ -356,7 +396,22 @@ export const settingsViews = defineViews(settings, { screen: Screen });
 - A prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) takes a function here.
 - The host needs the `View` of that plugin too. Drawing throws an `UnusedPluginError` when the plugin is not in `uses`, an `InvalidViewError` without its `View`, and [the error](../plugin-sdk/README.md#errors-of-a-plugin) of the component for a wrong prop.
 
-The type is `UsedComponents`.
+A [`ui` plugin](../plugin-sdk/README.md#interface-plugins) is one component, so `componentOf` gives just that:
+
+```tsx
+import { componentOf } from '@texivora/plugin-sdk-react';
+import { menuItem } from './menu-item.js';
+
+const MenuItem = componentOf(menuItem);
+
+export function Menu() {
+  return <MenuItem label='Theme' onPress={() => console.log('Theme')} />;
+}
+```
+
+It has to be inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not. The host only needs the `View` of `ui` plugins without a `render`, also of those that others are made of.
+
+The type of what `componentsOf` returns is `UsedComponents`.
 
 ### Watch what plugins do
 

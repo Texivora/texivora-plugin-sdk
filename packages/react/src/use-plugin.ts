@@ -21,11 +21,13 @@ export function usePlugin<const P extends FeaturePlugin>(plugin: P): Client<P> {
   return useMemo(() => {
     const isOwn = !caller || isSamePlugin(caller, plugin);
 
+    // A `ui` plugin only draws, so whoever uses it gives it what it needs.
     if (
-      !isOwn &&
-      !Object.values(caller.uses ?? {}).some((used) =>
-        isSamePlugin(used, plugin),
-      )
+      caller?.type === 'ui' ||
+      (!isOwn &&
+        !Object.values(caller.uses ?? {}).some((used) =>
+          isSamePlugin(used, plugin),
+        ))
     ) {
       throw new UnusedPluginError({
         plugin: plugin.name,

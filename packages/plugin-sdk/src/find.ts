@@ -3,6 +3,13 @@ import type { Component } from './components.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { FeaturePlugin } from './feature.js';
 import type { Placeholder, Setting } from './settings-and-placeholders.js';
+import type { UiFields, UiPlugin } from './ui.js';
+
+/** A plugin that others can use. */
+export type UsablePlugin = FeaturePlugin | UiPlugin;
+
+/** The name of what a `ui` plugin draws, as that is all that it has. */
+export const uiPart = 'component';
 
 /** Everything that a plugin can have under a name, by the field it is in. */
 export interface PartFields {
@@ -22,8 +29,6 @@ export type PartsIn<P, Field extends keyof PartFields> = P extends {
     : NonNullable<Parts>
   : Record<never, never>;
 
-type Fields = Pick<FeaturePlugin, keyof PartFields>;
-
 /** One thing that a plugin has under a name, and what kind of thing it is. */
 export type Part =
   | { kind: 'query'; part: Query }
@@ -41,14 +46,25 @@ function named<Kind extends Part['kind'], Found>(
   );
 }
 
+/** The component that a `ui` plugin is. */
+export function componentOfUi({ props, parts, children }: UiFields): Component {
+  return {
+    ...(props && { props }),
+    ...(parts && { parts }),
+    ...(children && { children }),
+  };
+}
+
 /** Everything that a plugin has under a name. */
-export function partsOf({
-  queries,
-  actions,
-  components,
-  placeholders,
-  settings,
-}: Fields): ReadonlyMap<string, Part> {
+export function partsOf(plugin: UsablePlugin): ReadonlyMap<string, Part> {
+  if (plugin.type === 'ui') {
+    return new Map([
+      [uiPart, { kind: 'component', part: componentOfUi(plugin) }],
+    ]);
+  }
+
+  const { queries, actions, components, placeholders, settings } = plugin;
+
   return new Map<string, Part>([
     ...named('query', queries),
     ...named('action', actions),
@@ -68,9 +84,9 @@ export function isInternal({ part }: Part) {
  * it uses that is not internal.
  */
 export function find(
-  plugin: FeaturePlugin,
+  plugin: UsablePlugin,
   { uses, name }: { uses?: string | undefined; name: string },
-): ({ owner: FeaturePlugin } & Part) | undefined {
+): ({ owner: UsablePlugin } & Part) | undefined {
   const owner =
     uses === undefined
       ? plugin
@@ -98,7 +114,8 @@ export function resolveCapability(
 
   if (
     (found?.kind !== 'query' && found?.kind !== 'action') ||
-    found.kind !== ref.kind
+    found.kind !== ref.kind ||
+    found.owner.type !== 'feature'
   ) {
     throw new UnknownCapabilityError();
   }

@@ -10,7 +10,7 @@ import {
 import { onboardingSchema } from './definition.js';
 import { pluginEditsSchema } from './edits.js';
 import { keySchema } from './key.js';
-import { pluginBaseSchema } from './plugin-base.js';
+import { pluginBaseSchema, refuseGallery } from './plugin-base.js';
 import { RefusedContribution } from './refusal.js';
 import {
   type Placeholder,
@@ -61,8 +61,7 @@ const featureSchema = featureBaseSchema.extend({
 
 export const featurePluginSchema = featureSchema
   .superRefine((feature, context) => {
-    const { about, queries, actions, components, placeholders, settings } =
-      feature;
+    const { queries, actions, components, placeholders, settings } = feature;
     const names = new Set<string>();
 
     // Each has one name, as plugins use them all the same way.
@@ -82,16 +81,7 @@ export const featurePluginSchema = featureSchema
       }
     }
 
-    const index =
-      about?.sections?.findIndex(({ type }) => type === 'gallery') ?? -1;
-
-    // A feature has no icons of its own to show.
-    if (index >= 0) {
-      context.addIssue({
-        code: 'custom',
-        path: ['about', 'sections', index, 'type'],
-      });
-    }
+    refuseGallery(feature, context);
   })
   .transform(({ contributes, ...feature }, context): FeaturePlugin => {
     if (contributes === undefined) {
