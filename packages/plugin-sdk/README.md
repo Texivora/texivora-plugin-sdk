@@ -976,8 +976,8 @@ const list = definePlugin({
 - `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none.
 - `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing. Without a value, as for an optional prop, it gives nothing.
 - `each(items, draw, key)` draws something for each item of a list. `key`, which is optional, gives what tells an item apart, such as `(item) => item.id`. Give one when the order can change and an item has a state, such as being open. Without it, the state stays at its place in the list.
-- An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
-- `html` has the elements for text, lists, links, buttons and sections. None of them loads or runs anything. `Tag` has their names.
+- An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `htmlFor`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
+- `html` has the elements for text, lists, links, buttons, labels and sections. None of them loads or runs anything. `Tag` has their names.
 - A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
 
 `definePlugin` throws an `InvalidPluginError` for what it can see then, such as a prop that a used plugin does not have, or a wrong value that is written in `render`. It can't check a value that comes from a prop: when that is wrong for a used plugin, drawing throws [the error](#errors-of-a-plugin) of that one.
