@@ -1,11 +1,8 @@
 import {
-  type ActionRef,
   type Component,
   type FeaturePlugin,
   isSamePlugin,
   type PartOf,
-  type PropsInput,
-  type PropsOf,
   resolveComponent,
   type UiPlugin,
   UnusedPluginError,
@@ -14,19 +11,9 @@ import {
 } from '@texivora/plugin-sdk';
 import { type ComponentType, type ReactNode, use } from 'react';
 import { DrawnPluginContext } from './host-context.js';
+import type { PropsFromCode } from './props.js';
 import { ResolvedComponent } from './resolved-component.js';
 import type { Inside } from './views.js';
-
-type Props<C extends Component> = PropsInput<PropsOf<C>>;
-
-/** Its props, with a function for each one that does an action. */
-type PropsInCode<C extends Component> = {
-  [Name in keyof Props<C>]:
-    | Exclude<Props<C>[Name], ActionRef>
-    | ([Extract<Props<C>[Name], ActionRef>] extends [never]
-        ? never
-        : () => unknown);
-};
 
 /** CSS for its parts. Of several for one part, a later one wins. */
 type StyledInCode<Part extends string> = [Part] extends [never]
@@ -38,7 +25,7 @@ type StyledInCode<Part extends string> = [Part] extends [never]
     };
 
 /** What the code of a plugin gives a component of another one. */
-type Given<C extends Component> = PropsInCode<C> &
+type Given<C extends Component> = PropsFromCode<C> &
   StyledInCode<PartOf<C>> &
   Inside<C>;
 

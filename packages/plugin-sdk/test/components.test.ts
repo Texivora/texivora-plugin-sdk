@@ -103,6 +103,7 @@ it('finds the plugin and the props of a view', () => {
     name: 'card',
     props: { label: 'Help' },
     actions: {},
+    views: {},
     parts: {},
     css: {},
     styles: [],

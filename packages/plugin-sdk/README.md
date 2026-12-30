@@ -712,7 +712,51 @@ const searchTile = definePlugin({
 });
 ```
 
-An action that needs an input is a type error there, and so is a query. The view gets a function that does the action.
+An action that needs an input gets it with `with`, such as `onPress: tabs.open.with({ screen: 'search' })`. Without that it is a type error there, and so is a query. The input is checked when the plugin is defined, and stored with it. The view gets a function that does the action.
+
+#### Let a component draw another one
+
+A component can add what something does to any look. Here `link` makes whatever it is given open a screen, and knows nothing of how that looks. `view` is the schema of the prop, and has the props that `link` itself gives:
+
+```ts
+import { definePlugin, doneBy, view } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const link = definePlugin({
+  type: 'feature',
+  name: 'Link',
+  components: {
+    link: {
+      props: {
+        screen: z.string(),
+        item: view({ onPress: doneBy(), isActive: z.boolean() }),
+      },
+    },
+  },
+});
+```
+
+`with` gives a component some of its props and leaves the others to the one who draws it. TypeScript reports a prop that neither gives:
+
+```ts
+// `workspace` and `tile` are the ones from above.
+const theme = definePlugin({
+  type: 'feature',
+  name: 'Theme',
+  uses: { link, tile, workspace },
+  contributes: ({ link, tile, workspace }) => [
+    workspace.settings.add({
+      key: 'theme',
+      view: link.link({
+        screen: 'theme',
+        item: tile.tile.with({ label: 'Theme' }),
+      }),
+    }),
+  ],
+});
+```
+
+`tile` takes no `isActive`, so it goes without. [In React](../react/README.md#draw-a-component-that-is-a-prop), the view of `link` gets a component for it. Without any props of its own, the component itself is enough: `item: tile.tile`.
 
 #### Style a component
 

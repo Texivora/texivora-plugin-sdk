@@ -1,6 +1,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { z } from 'zod';
 import {
+  actionHandle,
   type Capability,
   type CapabilityHandle,
   type CapabilityRef,
@@ -275,8 +276,11 @@ function handleOf({ kind, part }: Part, to: PartRef) {
     case 'component':
       return componentHandle(part, to);
     case 'query':
-    case 'action':
       return { kind, ...to };
+    case 'action':
+      return actionHandle(part, { kind, ...to }, (...path) =>
+        refuse('contributes', to.uses, to.name, ...path),
+      );
   }
 }
 
@@ -303,8 +307,16 @@ function ownHandlesOf(plugin: FeaturePlugin) {
           case 'component':
             return [[name, componentHandle(part, { name })]];
           case 'query':
-          case 'action':
             return [[name, { kind, name }]];
+          case 'action':
+            return [
+              [
+                name,
+                actionHandle(part, { kind, name }, (...path) =>
+                  refuse('contributes', 'own', name, ...path),
+                ),
+              ],
+            ];
           default:
             return [];
         }

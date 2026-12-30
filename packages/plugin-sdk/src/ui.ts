@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { doesAction } from './capability.js';
 import {
   componentSchema,
+  drawsView,
   type ResolvedView,
   resolveComponent,
 } from './components.js';
@@ -96,7 +97,10 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
   const { props = {}, uses = {} } = plugin;
   const parts = new Set<string>();
 
-  function isAction({ item, path }: ValueRef) {
+  function isPropWith(
+    { item, path }: ValueRef,
+    is: (schema: object) => boolean,
+  ) {
     const [name] = path;
 
     return (
@@ -104,9 +108,11 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
       path.length === 1 &&
       name !== undefined &&
       Object.hasOwn(props, name) &&
-      doesAction(props[name]!)
+      is(props[name]!)
     );
   }
+
+  const isAction = (ref: ValueRef) => isPropWith(ref, doesAction);
 
   function checkRef(ref: ValueRef, depth: number, at: Path) {
     const { item, path } = ref;
@@ -116,7 +122,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
         ? name !== undefined && Object.hasOwn(props, name)
         : item < depth;
 
-    if (!isKnown || isAction(ref)) {
+    if (!isKnown || isAction(ref) || isPropWith(ref, drawsView)) {
       refuse(...at);
     }
   }
@@ -126,8 +132,11 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
     depth: number,
     at: Path,
   ) {
-    // Whether there is an action can be asked too.
-    if (type === 'match' || !isAction(value)) {
+    // Whether there is an action or a component can be asked too.
+    if (
+      type === 'match' ||
+      !(isAction(value) || isPropWith(value, drawsView))
+    ) {
       checkRef(value, depth, at);
     }
   }
@@ -173,8 +182,8 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
       const { [name]: value } = node.props;
       const isAbsent = value === undefined;
 
-      if (isRef(value) && doesAction(schema)) {
-        if (!isAction(value)) {
+      if (isRef(value) && (doesAction(schema) || drawsView(schema))) {
+        if (!isPropWith(value, doesAction(schema) ? doesAction : drawsView)) {
           refuse(...at, 'props', name);
         }
       } else if (refsIn(value).length > 0) {
@@ -193,7 +202,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
         if (
           result instanceof Promise ||
           result.issues ||
-          (doesAction(schema) && !isAbsent)
+          ((doesAction(schema) || drawsView(schema)) && !isAbsent)
         ) {
           refuse(...at, 'props', name);
         }

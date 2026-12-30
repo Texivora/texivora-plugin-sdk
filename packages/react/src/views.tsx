@@ -1,6 +1,5 @@
 import {
   type Component,
-  type ComponentProps,
   type FeaturePlugin,
   InvalidViewError,
   InvalidViewsError,
@@ -12,6 +11,7 @@ import {
 } from '@texivora/plugin-sdk';
 import type { ComponentType, ReactNode } from 'react';
 import { DrawnPluginContext } from './host-context.js';
+import type { PropsInView } from './props.js';
 import { PartStyles } from './resolved-component.js';
 
 type ComponentsIn<P extends FeaturePlugin> = NonNullable<P['components']>;
@@ -24,7 +24,7 @@ export type Inside<C> = C extends { children: true }
 /** A React component for each component that `P` has. */
 export type PluginViews<P extends FeaturePlugin> = {
   [Name in keyof ComponentsIn<P>]: ComponentType<
-    ComponentProps<Extract<ComponentsIn<P>[Name], Component>> &
+    PropsInView<Extract<ComponentsIn<P>[Name], Component>> &
       Inside<ComponentsIn<P>[Name]>
   >;
 };
@@ -65,7 +65,7 @@ export function defineViews<const P extends FeaturePlugin>(
  */
 export function defineView<const P extends UiPlugin>(
   plugin: P,
-  View: ComponentType<ComponentProps<P> & Inside<P>>,
+  View: ComponentType<PropsInView<P> & Inside<P>>,
 ): DefinedViews {
   if (plugin.render) {
     throw new InvalidViewsError();

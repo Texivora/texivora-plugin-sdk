@@ -138,6 +138,34 @@ export const tileViews = defineViews(tile, {
 
 The types are `DefinedViews` and `PluginViews`.
 
+### Draw a component that is a prop
+
+For a prop of [`view`](../plugin-sdk/README.md#let-a-component-draw-another-one), the view gets a React component. It takes the props that the definition says. `link` is the plugin from there:
+
+```tsx
+import { defineViews } from '@texivora/plugin-sdk-react';
+import { useState } from 'react';
+import { link } from './link.js';
+
+export const linkViews = defineViews(link, {
+  link: function Link({ screen, item: Item }) {
+    const [isActive, setIsActive] = useState(false);
+
+    return (
+      <Item
+        isActive={isActive}
+        onPress={() => {
+          setIsActive(true);
+          console.log(`Open ${screen}`);
+        }}
+      />
+    );
+  },
+});
+```
+
+It is the same component each time, so it keeps its state. The one who placed `link` chose what it is, and its actions are those of that plugin.
+
 ### Draw a `ui` plugin
 
 An [interface plugin](../plugin-sdk/README.md#interface-plugins) with a `render` needs no code: a host draws it from its definition, and does not need it in its `plugins`. For one without `render`, `defineView` binds a React component to it. Give what it returns to the host, as with `defineViews`:
@@ -393,7 +421,7 @@ export const settingsViews = defineViews(settings, { screen: Screen });
 - Only a component with `children: true` in its definition takes something inside it. Its view gets that as `children`. What is inside still belongs to the plugin that put it there, so it can use the queries and actions of that one.
 - `css` styles its [parts](../plugin-sdk/README.md#style-a-component), as in `contributes`. A part can also have a list, of which a later one wins.
 - A component that is made of another one passes on the CSS that it gets. Its view has that as `css`, next to `parts`, with an empty text for a part without any: `css={{ root: ['padding: 1rem', css.root] }}`.
-- A prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) takes a function here.
+- A prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) takes a function here, and one of [`view`](../plugin-sdk/README.md#let-a-component-draw-another-one) a React component.
 - The host needs the `View` of that plugin too. Drawing throws an `UnusedPluginError` when the plugin is not in `uses`, an `InvalidViewError` without its `View`, and [the error](../plugin-sdk/README.md#errors-of-a-plugin) of the component for a wrong prop.
 
 A [`ui` plugin](../plugin-sdk/README.md#interface-plugins) is one component, so `componentOf` gives just that:
