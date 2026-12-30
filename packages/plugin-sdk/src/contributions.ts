@@ -203,7 +203,18 @@ function usesOf<Used extends UsablePlugin>(...types: Used['type'][]) {
 
 export const usesSchema = usesOf<UsablePlugin>('feature', 'ui');
 
-export const usesUiSchema = usesOf<UiPlugin>('ui');
+/** What `render` gets besides the used plugins, by the same kind of names. */
+export type RenderName = 'children' | 'html' | 'props';
+
+const renderNames: readonly string[] = [
+  'children',
+  'html',
+  'props',
+] satisfies RenderName[];
+
+export const usesUiSchema = usesOf<UiPlugin>('ui').refine((uses) =>
+  Object.keys(uses).every((name) => !renderNames.includes(name)),
+);
 
 function placeholderHandle(to: PartRef) {
   return {

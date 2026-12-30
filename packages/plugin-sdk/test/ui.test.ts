@@ -397,3 +397,82 @@ it('checks what it is made of by its types', () => {
     },
   });
 });
+
+it('tells the items of a list apart by a key', () => {
+  const list = definePlugin({
+    type: 'ui',
+    name: 'List',
+    props: { items: z.array(z.string()) },
+    render: ({ html, props }) => [
+      each(
+        props.items,
+        (item) => html.span({ children: item }),
+        (item) => item,
+      ),
+      each(props.items, (item) => html.span({ children: item })),
+    ],
+  });
+  const { nodes } = drawUi(list, { props: { items: ['a', 'b'] }, css: {} });
+
+  expect(
+    nodes.map((node) => typeof node === 'object' && 'key' in node),
+  ).toEqual([true, true, false, false]);
+  expect(
+    new Set(nodes.slice(0, 2).map((node) => JSON.stringify(node))).size,
+  ).toBe(2);
+});
+
+it('joins CSS of several plugins that is long together', () => {
+  const box = definePlugin({
+    type: 'ui',
+    name: 'Box',
+    render: ({ html }) => html.div({ part: 'root' }),
+  });
+  const css = 'color: red;'.repeat(300);
+  const card = definePlugin({
+    type: 'ui',
+    name: 'Card',
+    uses: { box },
+    render: ({ box }) => box({ css: { root: css } }),
+  });
+
+  expect(() => drawUi(card, { props: {}, css: { root: css } })).not.toThrow();
+});
+
+it('refuses what only a wrong definition can have', () => {
+  const box = definePlugin({
+    type: 'ui',
+    name: 'Box',
+    render: ({ html }) => html.div(),
+  });
+
+  expect(() =>
+    // @ts-expect-error: `render` gets something else by this name.
+    definePlugin({ type: 'ui', name: 'Card', uses: { html: box } }),
+  ).toThrow('uses');
+  expect(() =>
+    definePlugin({
+      type: 'ui',
+      name: 'Line',
+      // @ts-expect-error: a line has nothing in it.
+      render: ({ html }) => html.hr({ children: 'Text' }),
+    }),
+  ).toThrow('render');
+  expect(() =>
+    definePlugin({
+      type: 'ui',
+      name: 'Name',
+      props: { user: z.object({ name: z.string() }).optional() },
+      uses: {
+        text: definePlugin({
+          type: 'ui',
+          name: 'Text',
+          props: { label: z.string() },
+          render: ({ props }) => props.label,
+        }),
+      },
+      // @ts-expect-error: there is no name without a user.
+      render: ({ text, props }) => text({ label: props.user.name }),
+    }),
+  ).not.toThrow();
+});

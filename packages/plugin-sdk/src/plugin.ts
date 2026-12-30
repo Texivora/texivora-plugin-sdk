@@ -17,6 +17,7 @@ import {
   identityOf,
   markDefined,
   type OwnHandles,
+  type RenderName,
   type UsedPlugins,
   type UsedUi,
 } from './contributions.js';
@@ -277,9 +278,12 @@ export type DefinedPlugin<T extends PluginInput = Plugin> = T extends {
     } extends infer Assets extends AssetsFields
     ? DefinedAssetPlugin<Assets, EditsIn<T>>
     : never
-  : T extends { type: 'ui' } & UiFields
+  : T extends { type: 'ui' }
     ? DefinedUiPlugin<
-        Pick<T, Extract<keyof T, 'uses' | 'props' | 'parts' | 'children'>>,
+        Pick<T, Extract<keyof T, 'uses' | 'props' | 'parts' | 'children'>> &
+          (T extends { render: (...input: never) => infer Drawn }
+            ? PartsIn<PartsOfRender<Drawn>>
+            : unknown),
         EditsIn<T>
       >
     : {
@@ -414,11 +418,15 @@ type RenderInput<
   };
 } & (Inside extends true ? { children: Rendered } : unknown);
 
+type PartsIn<Part extends string> = [Part] extends [never]
+  ? unknown
+  : { parts: readonly Part[] };
+
 type UiFrom<Uses, Props, Part extends string, Inside> = {
-  props: Props;
   render?: readonly UiNode[];
-} & ([keyof Uses] extends [never] ? unknown : { uses: Uses }) &
-  ([Part] extends [never] ? unknown : { parts: readonly Part[] }) &
+} & ([keyof Props] extends [never] ? unknown : { props: Props }) &
+  ([keyof Uses] extends [never] ? unknown : { uses: Uses }) &
+  PartsIn<Part> &
   (Inside extends true ? { children: true } : unknown);
 
 /**
@@ -466,7 +474,9 @@ export function definePlugin<
        * `each`, as the values of its props are not known yet.
        */
       render?: (input: RenderInput<Uses, Props, Inside>) => Drawn;
-    },
+    } & (T extends { type: 'ui' }
+      ? { uses?: { readonly [Name in RenderName]?: never } }
+      : unknown),
 ): T extends { type: 'ui' }
   ? DefinedUiPlugin<
       UiFrom<Uses, Props, Part | PartsOfRender<Drawn>, Inside>,

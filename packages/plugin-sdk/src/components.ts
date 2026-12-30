@@ -23,13 +23,20 @@ import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
 
 // React keeps the first two to itself, and the others have a use of their own.
-const reservedProps = new Set(['key', 'ref', 'children', 'css', 'parts']);
+const reservedProps = new Set([
+  'key',
+  'ref',
+  'children',
+  'css',
+  'part',
+  'parts',
+]);
 
 export const componentSchema = z.strictObject({
   /**
    * A schema for each prop. They have to check without waiting. It cannot be
-   * called `key`, `ref`, `children`, `css` or `parts`. Without any, it takes
-   * none.
+   * called `key`, `ref`, `children`, `css`, `part` or `parts`. Without any, it
+   * takes none.
    */
   props: z
     .record(
@@ -95,6 +102,9 @@ const filledViewSchema = z.strictObject({
   /** How whoever uses it styles its parts, by their names. */
   css: z.record(keySchema, z.string().max(5000)).optional(),
 });
+
+/** Together, the texts that several plugins gave a part can be longer. */
+const givenCssSchema = z.record(keySchema, z.string()).optional();
 
 const viewSchema = filledViewSchema.partial({ props: true });
 
@@ -197,7 +207,7 @@ function stylesOf(
   css: unknown,
   fail: (...path: string[]) => never,
 ) {
-  const { data: styled, error } = filledViewSchema.shape.css.safeParse(css);
+  const { data: styled, error } = givenCssSchema.safeParse(css);
 
   if (error) {
     return fail('css', ...error.issues[0]!.path.map(String));

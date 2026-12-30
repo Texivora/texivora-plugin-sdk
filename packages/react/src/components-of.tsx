@@ -76,8 +76,13 @@ function usedComponent(plugin: UsablePlugin, name: string) {
 
     return (
       <ResolvedComponent view={resolveComponent(plugin, name, given)}>
-        {/* What is inside belongs to the plugin that put it there. */}
-        <DrawnPluginContext value={caller}>{children}</DrawnPluginContext>
+        {/* What is inside belongs to the plugin that put it there. A view can
+            ask whether there is anything. */}
+        {children === undefined || children === null || children === false ? (
+          children
+        ) : (
+          <DrawnPluginContext value={caller}>{children}</DrawnPluginContext>
+        )}
       </ResolvedComponent>
     );
   }

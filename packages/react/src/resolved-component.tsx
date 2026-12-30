@@ -35,16 +35,23 @@ function toReact(node: DrawnNode, children: ReactNode): ReactNode {
 
   const inside = node.children.map((child) => toReact(child, children));
 
-  // They keep their order, so they need no keys.
+  // Only the items of a list can change places, and those can have a key.
+  const { key } = node;
+
   if (node.type === 'used') {
-    return createElement(ResolvedComponent, { view: node.view }, ...inside);
+    return createElement(
+      ResolvedComponent,
+      { key, view: node.view },
+      // A view can ask whether there is something inside.
+      ...inside,
+    );
   }
 
   const { tag, attributes, className, onClick } = node;
 
   return createElement(
     tag,
-    { ...attributes, ...(className && { className }), onClick },
+    { key, ...attributes, ...(className && { className }), onClick },
     ...inside,
   );
 }

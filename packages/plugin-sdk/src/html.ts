@@ -69,7 +69,7 @@ const attributeSchema = z.enum([
 const attributesSchema = z.partialRecord(
   z.union([
     attributeSchema,
-    z.string().regex(/^(?:aria|data)-[a-z][a-z-]{0,39}$/),
+    z.string().regex(/^(?:aria|data)-[a-z][a-z\d-]{0,39}$/),
   ]),
   valueSchema,
 );
@@ -158,6 +158,8 @@ const matchSchema = z.strictObject({
 const eachSchema = z.strictObject({
   type: z.literal('each'),
   items: refSchema,
+  /** What tells its items apart, when their order changes. */
+  key: refSchema.optional(),
   get children(): z.ZodArray<typeof nodeSchema> {
     return z.array(nodeSchema);
   },
@@ -191,6 +193,11 @@ interface Holds<T> {
   readonly [holds]: T;
 }
 
+/** `undefined` for something that can be missing. */
+type Missing<T> = [Extract<T, null | undefined>] extends [never]
+  ? never
+  : undefined;
+
 /**
  * A prop while `render` runs. Its value is only known when it is drawn, so it
  * can be passed on, but not read.
@@ -204,7 +211,10 @@ export type ValueOf<T> = Holds<T> &
     | ((...args: never) => unknown)
     ? unknown
     : {
-        readonly [Key in keyof NonNullable<T>]-?: ValueOf<NonNullable<T>[Key]>;
+        readonly [Key in keyof NonNullable<T>]-?: ValueOf<
+          // A field of something that can be missing can be missing too.
+          NonNullable<T>[Key] | Missing<T>
+        >;
       });
 
 /**
@@ -263,15 +273,19 @@ type Chosen<C> = Rendered<PartsInside<C>, InheritedBy<C>> &
 
 type Given<T> = T | Holds<T | undefined>;
 
-type HtmlOptions<Part extends string, Children extends Content> = {
+type HtmlOptions<
+  Name extends Tag,
+  Part extends string,
+  Children extends Content,
+> = {
   /** What others call it to style it, such as `root`. */
   part?: Part;
   /** CSS of its own. Whoever uses the plugin can add to that of a `part`. */
   css?: Css;
   /** Does the action of a prop when it is pressed. */
   onClick?: Holds<(() => unknown) | undefined>;
-  /** What goes inside: one thing, or a list. */
-  children?: Children;
+  /** What goes inside: one thing, or a list. A line has nothing in it. */
+  children?: Name extends 'hr' ? undefined : Children;
 } & {
   [Name in
     | z.infer<typeof attributeSchema>
@@ -285,7 +299,7 @@ export type Html = {
     const Part extends string = never,
     const Children extends Content = undefined,
   >(
-    options?: HtmlOptions<Part, Children>,
+    options?: HtmlOptions<Name, Part, Children>,
   ) => Rendered<Part | PartsInside<Children>>;
 };
 
@@ -386,6 +400,11 @@ export function toData(value: unknown): unknown {
   );
 }
 
+/** CSS without what was left out of a list. */
+function cssData(css: unknown) {
+  return Array.isArray(css) ? css.filter((item) => item !== undefined) : css;
+}
+
 function childrenOf(content: unknown) {
   return [content].flat().filter((child) => child !== undefined);
 }
@@ -403,7 +422,7 @@ export const html = Object.fromEntries(
       type: 'element',
       tag,
       part,
-      css,
+      css: cssData(css),
       onClick,
       ...(Object.keys(attributes).length > 0 && { attributes }),
       ...(children !== undefined && { children: childrenOf(children) }),
@@ -456,21 +475,26 @@ export function match<
 // `render` never waits, so this is about the one that runs.
 let depth = 0;
 
-/** Draws something for each item of a list. */
+/**
+ * Draws something for each item of a list. `key` gives what tells an item
+ * apart, such as its ID, so that it keeps its state when the order changes.
+ */
 export function each<Item, const C extends Content>(
   items: Holds<readonly Item[] | undefined>,
   draw: (item: ValueOf<Item>) => C,
+  key?: (item: ValueOf<Item>) => Holds<string | number>,
 ): Rendered<PartsInside<C>> {
   const item = depth;
   depth += 1;
 
   try {
+    const value = valueAt({ type: 'value', item, path: [] }) as never;
+
     return {
       type: 'each',
       items,
-      children: childrenOf(
-        draw(valueAt({ type: 'value', item, path: [] }) as never),
-      ),
+      ...(key && { key: key(value) }),
+      children: childrenOf(draw(value)),
     } as object;
   } finally {
     depth -= 1;
@@ -491,7 +515,14 @@ export function usedBy(uses: string) {
     uses,
     props,
     part,
-    css,
+    ...(css !== undefined && {
+      css: Object.fromEntries(
+        Object.entries(css as object).map(([name, item]) => [
+          name,
+          cssData(item),
+        ]),
+      ),
+    }),
     ...(children !== undefined && { children: childrenOf(children) }),
   });
 }

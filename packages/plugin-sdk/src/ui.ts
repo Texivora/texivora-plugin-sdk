@@ -66,7 +66,7 @@ const safeAddress = /^(?:https?:|mailto:|tel:|[/?#]|\.{1,2}\/|$)/i;
 
 /** Whether a link leads somewhere, and runs nothing. */
 function isSafeAddress(value: unknown) {
-  return typeof value === 'string' && safeAddress.test(value.trim());
+  return typeof value === 'string' && safeAddress.test(value);
 }
 
 type Choice<Item> =
@@ -121,6 +121,17 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
     }
   }
 
+  function checkChoice(
+    { type, value }: Pick<Choice<unknown>, 'type'> & { value: ValueRef },
+    depth: number,
+    at: Path,
+  ) {
+    // Whether there is an action can be asked too.
+    if (type === 'match' || !isAction(value)) {
+      checkRef(value, depth, at);
+    }
+  }
+
   function checkCss(css: UiCss, depth: number, at: Path): void {
     for (const item of [css].flat()) {
       if (typeof item === 'string') {
@@ -131,7 +142,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
         continue;
       }
 
-      checkRef(item.value, depth, at);
+      checkChoice(item, depth, at);
 
       for (const inside of insideOf(item)) {
         checkCss(inside, depth, at);
@@ -172,6 +183,11 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
         }
       } else {
         const result = schema['~standard'].validate(value);
+
+        if (result instanceof Promise) {
+          // It is refused either way, so nobody hears how it ends.
+          result.catch(() => undefined);
+        }
 
         // An action is no plain data, so it has to be one that is given.
         if (
@@ -232,21 +248,20 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
           break;
 
         case 'when':
-          // Whether there is an action can be asked too.
-          if (!isAction(node.value)) {
-            checkRef(node.value, depth, here);
-          }
-
-          insideOf(node).forEach((inside) => check(inside, depth, isTop, here));
-          break;
-
         case 'match':
-          checkRef(node.value, depth, here);
-          insideOf(node).forEach((inside) => check(inside, depth, isTop, here));
+          checkChoice(node, depth, here);
+          insideOf(node).forEach((inside) =>
+            check(inside, depth, isTop && inside.length === 1, here),
+          );
           break;
 
         case 'each':
           checkRef(node.items, depth, here);
+
+          if (node.key) {
+            checkRef(node.key, depth + 1, here);
+          }
+
           check(node.children, depth + 1, false, here);
           break;
 
@@ -274,6 +289,10 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
 
           if (node.part !== undefined) {
             parts.add(node.part);
+          }
+
+          if (node.tag === 'hr' && node.children) {
+            refuse(...here, 'children');
           }
 
           check(node.children ?? [], depth, false, here);
@@ -340,8 +359,10 @@ export const uiPluginSchema = uiSchema
     try {
       const nodes = readRender(render, ui);
       const parts = checkNodes(ui, nodes);
+      // In data from elsewhere, these can be of what it drew before.
+      const { parts: _, ...others } = ui;
 
-      return { ...ui, render: nodes, ...(parts.length > 0 && { parts }) };
+      return { ...others, render: nodes, ...(parts.length > 0 && { parts }) };
     } catch (error) {
       if (!(error instanceof RefusedContribution)) {
         throw error;
@@ -362,9 +383,16 @@ export type DrawnNode =
       attributes: Readonly<Record<string, string | number | boolean>>;
       className: string;
       onClick?: () => unknown;
+      /** Tells it apart from the other items of its list. */
+      key?: string;
       children: readonly DrawnNode[];
     }
-  | { type: 'used'; view: ResolvedView; children: readonly DrawnNode[] }
+  | {
+      type: 'used';
+      view: ResolvedView;
+      key?: string;
+      children: readonly DrawnNode[];
+    }
   | { type: 'inside' };
 
 /** What a `ui` plugin with a `render` puts on the page, and the CSS for it. */
@@ -476,6 +504,10 @@ export function drawUi(
 
         switch (typeof value) {
           case 'boolean':
+            if (name === 'href') {
+              return [];
+            }
+
             // The page has the word for these, and only the name for others.
             return [[name, /^(?:aria|data)-/.test(name) ? `${value}` : value]];
           case 'string':
@@ -524,12 +556,19 @@ export function drawUi(
     });
   }
 
+  /** Several lists, and lists in lists, can be beside each other. */
+  function withKey(node: DrawnNode, key: readonly unknown[]): DrawnNode {
+    return typeof node === 'object' && node.type !== 'inside'
+      ? { ...node, key: [...key, node.key].join(':') }
+      : node;
+  }
+
   function draw(
     nodes: readonly UiNode[],
     items: readonly unknown[],
     isTop: boolean,
   ): DrawnNode[] {
-    return nodes.flatMap((node): DrawnNode[] => {
+    return nodes.flatMap((node, index): DrawnNode[] => {
       if (typeof node !== 'object') {
         return textOf(node);
       }
@@ -540,16 +579,26 @@ export function drawUi(
         case 'inside':
           return [node];
         case 'when':
-        case 'match':
-          return draw(chosen(node, valueOf(node.value, items)), items, isTop);
+
+        case 'match': {
+          const inside = chosen(node, valueOf(node.value, items));
+
+          return draw(inside, items, isTop && inside.length === 1);
+        }
 
         case 'each': {
           const list = valueOf(node.items, items) ?? [];
 
           return Array.isArray(list)
-            ? list.flatMap((item) =>
-                draw(node.children, [...items, item], false),
-              )
+            ? list.flatMap((item) => {
+                const inside = [...items, item];
+                const drawn = draw(node.children, inside, false);
+                const key = node.key && valueOf(node.key, inside);
+
+                return key === undefined
+                  ? drawn
+                  : drawn.map((one, at) => withKey(one, [index, key, at]));
+              })
             : fail('each');
         }
 

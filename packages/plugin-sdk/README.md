@@ -23,7 +23,7 @@ A field from another type, such as `icons` on a `feature`, or a value of the wro
 - Onboarding in form mode has no `steps`, and in steps mode no top-level `prompts`.
 - A condition inside `all` or `any` has no extra fields.
 
-A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` throws comes through as it is. It also names the plugin, unless its `name` is what is wrong. When no single field is wrong, as in an `assets` plugin without assets, the message only says which plugin it is, such as `Invalid plugin of Shapes`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
+A plugin that breaks a rule throws `InvalidPluginError`. Its message names the field, such as `queries.list.label`, and never includes its value. An error that its own `contributes` or `render` throws comes through as it is. It also names the plugin, unless its `name` is what is wrong. When no single field is wrong, as in an `assets` plugin without assets, the message only says which plugin it is, such as `Invalid plugin of Shapes`. A plugin can't set its own `id`; one that does throws `AuthoredIdentityError`.
 
 `definePlugin` returns the plugin with these methods. TypeScript offers the last two after `withEdits`:
 
@@ -88,13 +88,13 @@ if (plugin.type === 'assets') {
 }
 ```
 
-Parse the JSON yourself first. A feature with a query, or with an action that has a schema, can't be stored as JSON, or copied with `structuredClone`, because schemas have functions. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`. Only an error that its own `contributes` or schemas throw still comes through.
+Parse the JSON yourself first. A feature with a query, or with an action that has a schema, can't be stored as JSON, or copied with `structuredClone`, because schemas have functions. A spread keeps them. To check a plugin without an error being thrown, use `pluginSchema.safeParse(plugin)`. Only an error that its own `contributes`, `render` or schemas throw still comes through.
 
 ### Types of a plugin
 
-`definePlugin` returns a `DefinedAssetPlugin` or a `DefinedFeaturePlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `LoadedPlugin` is a plugin of either type, which is what `loadPlugin` returns.
+`definePlugin` returns a `DefinedAssetPlugin`, a `DefinedFeaturePlugin` or a `DefinedUiPlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `LoadedPlugin` is a plugin of any type, which is what `loadPlugin` returns.
 
-`AssetPlugin`, `FeaturePlugin` and `Plugin` are the same without the methods. They are what you pass to `definePlugin`, except that you can write `contributes` as a function there. A defined plugin can be used wherever one of these is asked for.
+`AssetPlugin`, `FeaturePlugin`, `UiPlugin` and `Plugin` are the same without the methods. They are what you pass to `definePlugin`, except that you can write `contributes` and `render` as functions there. A defined plugin can be used wherever one of these is asked for.
 
 These types are exported for parts of a plugin:
 
@@ -653,8 +653,8 @@ const roles = definePlugin({
 
 - `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
 - `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
-- The name of a prop follows the rule for names above. It is not `key` or `ref`, which React keeps to itself, `children`, which is what goes inside it, or `css` or `parts`, which are for [its styles](#style-a-component).
-- With `children: true`, other things go inside it. Only the code of a plugin can put them there, with [`componentsOf`](../react/README.md#use-the-components-of-another-plugin).
+- The name of a prop follows the rule for names above. It is not `key` or `ref`, which React keeps to itself, `children`, which is what goes inside it, or `css`, `part` or `parts`, which are for [its styles](#style-a-component).
+- With `children: true`, other things go inside it. The code of a plugin puts them there with [`componentsOf`](../react/README.md#use-the-components-of-another-plugin), and an [interface plugin](#say-what-it-draws) in its `render`.
 - A component without props is `{}`.
 - A component that is called refuses a prop that it does not have. `definePlugin` checks those props, and throws an `InvalidPluginError`.
 - The schemas in `view({ person })` are only for TypeScript. The host gives the values, and the schemas of the component check them.
@@ -937,13 +937,13 @@ const theme = definePlugin({
 });
 ```
 
-`props` and `children` are as for a [component](#draw-something-in-a-placeholder). `uses` only takes other `ui` plugins. The type of a `ui` plugin is `DefinedUiPlugin`.
+`props` is as for a [component](#draw-something-in-a-placeholder). `children: true` lets others put something inside it. `uses` only takes other `ui` plugins, and none by the name `html`, `props` or `children`, which `render` gets for something else. The type of a `ui` plugin is `DefinedUiPlugin`.
 
 ### Say what it draws
 
 `render` gets `html`, `props`, a function for each plugin in `uses`, and `children` if the plugin has `children: true`. A function of `html` takes the options of the element, of which `children` is what goes inside: one thing or a list. That of a plugin takes its props, and `children` if that plugin has `children: true`.
 
-`render` runs once, when the plugin is defined, and the plugin keeps what it gives as plain data. The values of the props are not known then: they can go in an option, a prop or inside something, but code can't read them. These functions decide with them:
+`render` runs once, when the plugin is defined, and the plugin keeps what it gives as plain data. The values of the props are not known then: they can go in an option, a prop or inside something, but code can't read them. A condition such as `props.title ? 'Yes' : 'No'` always gives `'Yes'`, because `props.title` stands in for the value and is there either way. These functions decide with the value:
 
 ```ts
 import { definePlugin, each, when } from '@texivora/plugin-sdk';
@@ -974,17 +974,38 @@ const list = definePlugin({
 ```
 
 - `when(value, content, otherwise)` draws `content` if there is a value, and `otherwise`, which is optional, if there is none. `false`, an empty text and an empty list count as none.
-- `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing.
-- `each(items, draw)` draws something for each item of a list.
+- `match(value, cases)` gives the one of `cases` that has the value as its name, for a prop that is one of a few texts. TypeScript reports one that is missing. Without a value, as for an optional prop, it gives nothing.
+- `each(items, draw, key)` draws something for each item of a list. `key`, which is optional, gives what tells an item apart, such as `(item) => item.id`. Give one when the order can change and an item has a state, such as being open. Without it, the state stays at its place in the list.
 - An element takes `children`, `part`, `css`, `onClick`, `dir`, `disabled`, `hidden`, `href`, `lang`, `rel`, `role`, `tabIndex`, `target`, `title`, and `aria-` and `data-` attributes. `onClick` takes a prop of [`doneBy`](#let-a-component-do-an-action).
 - `html` has the elements for text, lists, links, buttons and sections. None of them loads or runs anything. `Tag` has their names.
 - A link goes to `http:`, `https:`, `mailto:` or `tel:`, or to an address that starts with `/`, `./`, `../`, `?` or `#`. `definePlugin` refuses any other, and one from a prop is left out when it is drawn.
 
-`definePlugin` throws an `InvalidPluginError` for anything that can't be drawn, such as a prop that a used plugin does not have.
+`definePlugin` throws an `InvalidPluginError` for what it can see then, such as a prop that a used plugin does not have, or a wrong value that is written in `render`. It can't check a value that comes from a prop: when that is wrong for a used plugin, drawing throws [the error](#errors-of-a-plugin) of that one.
+
+A plugin with `children: true` says where they go, and others can then put something inside, also in their own `render`:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+
+const panel = definePlugin({
+  type: 'ui',
+  name: 'Panel',
+  children: true,
+  render: ({ html, children }) => html.section({ part: 'root', children }),
+});
+
+const help = definePlugin({
+  type: 'ui',
+  name: 'Help',
+  uses: { panel },
+  render: ({ html, panel }) =>
+    panel({ children: html.p({ children: 'Ask us anything.' }) }),
+});
+```
 
 ### Style it
 
-`css` on an element is [the CSS of that part](#style-a-component), with the same limits. Whoever uses the plugin can add to it, and theirs wins. `&[aria-current]` and `&[data-open="true"]` select a state of the part.
+`css` on an element is [the CSS of that part](#style-a-component), with the same limits. Whoever uses the plugin can add to it, and theirs wins over the same property, unless yours has `!important` or a stronger selector. `&[aria-current]` and `&[data-open="true"]` select a state of the part.
 
 It can also be a list, with `when` and `match` for what depends on a prop. A later one wins:
 
@@ -1021,12 +1042,38 @@ Use that rather than a selector for a look that others can change: `&[aria-curre
 The parts of a plugin follow from what it draws:
 
 - Each `part` on an element is one.
-- When all that it draws is another plugin, it has the parts of that one, as `menuItem` above has those of `row`.
-- Elsewhere, `part` on a used plugin gives its `root` a name: with `row({ part: 'first', … })`, others style that row as `first`.
+- When all that it draws is another plugin without a `part`, it has the parts of that one, as `menuItem` above has those of `row`.
+- `part` on a used plugin gives its `root` a name, and its other parts stay its own: with `row({ part: 'first', … })`, others style that row as `first`.
 
 ### Draw it with code
 
 A plugin that needs state or a library, such as a dialog, leaves out `render` and names its `parts` itself. [`defineView`](../react/README.md#draw-a-ui-plugin) binds a React component to it.
+
+### Draw it in another framework
+
+The React package draws the `render` of a plugin with `drawUi`. For another framework, give it the plugin and a resolved view of it:
+
+```ts
+import {
+  type DrawnNode,
+  drawUi,
+  type ResolvedView,
+} from '@texivora/plugin-sdk';
+
+function toText(node: DrawnNode): string {
+  if (typeof node === 'string') {
+    return node;
+  }
+
+  return node.type === 'element' ? node.children.map(toText).join('') : '';
+}
+
+export function textOf({ owner, ...view }: ResolvedView) {
+  return owner.type === 'ui' ? drawUi(owner, view).nodes.map(toText) : [];
+}
+```
+
+`nodes` has what to put on the page: texts, elements, `used` for the view of another plugin with what is inside it, and `inside` for where the plugin's own children go. An item of a list can have a `key`. `styles` has the CSS that has to be on the page with it. A function in `onClick` can give a promise that rejects, which is for the host to handle.
 
 ## Errors of a plugin
 

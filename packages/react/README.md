@@ -142,10 +142,8 @@ The types are `DefinedViews` and `PluginViews`.
 
 An [interface plugin](../plugin-sdk/README.md#interface-plugins) with a `render` needs no code: a host draws it from its definition, and does not need it in its `plugins`. For one without `render`, `defineView` binds a React component to it. Give what it returns to the host, as with `defineViews`:
 
-```tsx
+```ts
 import { definePlugin } from '@texivora/plugin-sdk';
-import { defineView } from '@texivora/plugin-sdk-react';
-import { useState } from 'react';
 import { z } from 'zod';
 
 export const details = definePlugin({
@@ -155,6 +153,14 @@ export const details = definePlugin({
   parts: ['root'],
   children: true,
 });
+```
+
+That is `details.ts`, which a server can load too. `details-view.tsx` draws it:
+
+```tsx
+import { defineView } from '@texivora/plugin-sdk-react';
+import { useState } from 'react';
+import { details } from './details.js';
 
 export const detailsView = defineView(details, ({ title, parts, children }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -402,6 +408,8 @@ export function Menu() {
   return <MenuItem label='Theme' onPress={() => console.log('Theme')} />;
 }
 ```
+
+It has to be inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not. The host only needs the `View` of `ui` plugins without a `render`, also of those that others are made of.
 
 The type of what `componentsOf` returns is `UsedComponents`.
 
