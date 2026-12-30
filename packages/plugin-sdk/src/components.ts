@@ -115,8 +115,10 @@ export type PropsInput<Props extends PropDefinitions> =
 type Styled<Part extends string> = [Part] extends [never]
   ? unknown
   : {
-      /** CSS for its parts. It can also have states and keyframes. */
-      css?: { readonly [Name in Part]?: string } | undefined;
+      /** CSS for its parts. Of a list, a later one wins. */
+      css?:
+        | { readonly [Name in Part]?: string | readonly (string | undefined)[] }
+        | undefined;
     };
 
 /**
@@ -223,6 +225,21 @@ function stylesOf(
   };
 }
 
+/** Each part's CSS in one text. Anything else is left for its schema. */
+function joinedCss(css: unknown) {
+  return isRecord(css)
+    ? Object.fromEntries(
+        Object.entries(css).map(([part, texts]) => [
+          part,
+          Array.isArray(texts) &&
+          texts.every((text) => text === undefined || typeof text === 'string')
+            ? joinCss(texts)
+            : texts,
+        ]),
+      )
+    : css;
+}
+
 export function componentHandle(component: Component, to: View['component']) {
   function fail(...path: string[]): never {
     return refuse('contributes', to.uses ?? 'own', to.name, ...path);
@@ -230,7 +247,10 @@ export function componentHandle(component: Component, to: View['component']) {
 
   function place(given: unknown = {}): FilledView {
     // Anything else than an object is refused with the props.
-    const { css, ...props } = isRecord(given) ? given : { css: undefined };
+    const { css: written, ...props } = isRecord(given)
+      ? given
+      : { css: undefined };
+    const css = joinedCss(written);
     stylesOf(component, css, fail);
 
     return {
@@ -276,16 +296,6 @@ export function resolveComponent(
 
   const { part: component } = found;
 
-  // A later one wins, as in one rule.
-  const joined =
-    isRecord(css) &&
-    Object.fromEntries(
-      Object.entries(css).map(([part, texts]) => [
-        part,
-        Array.isArray(texts) ? joinCss(texts) : texts,
-      ]),
-    );
-
   function fail(...path: string[]): never {
     throw partError(owner, name, { step: 'props', property: path.join('.') });
   }
@@ -323,7 +333,7 @@ export function resolveComponent(
       ...functions,
     },
     actions: {},
-    ...stylesOf(component, joined || css, fail),
+    ...stylesOf(component, joinedCss(css), fail),
   };
 }
 

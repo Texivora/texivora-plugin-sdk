@@ -233,7 +233,11 @@ it('is a component for the features that use it', () => {
     contributes: ({ page, sidebarItem }, own) => [
       page.items.add({
         key: 'theme',
-        view: sidebarItem({ label: 'Theme', onPress: own.open }),
+        view: sidebarItem({
+          label: 'Theme',
+          onPress: own.open,
+          css: { root: ['gap: 1px;', 'gap: 2px;'] },
+        }),
       }),
     ],
   });
@@ -244,6 +248,7 @@ it('is a component for the features that use it', () => {
 
   expect(resolved).toMatchObject({
     owner: { name: 'Sidebar item' },
+    css: { root: 'gap: 1px;;\ngap: 2px;', label: '' },
     actions: { onPress: { name: 'open' } },
   });
 

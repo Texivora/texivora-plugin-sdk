@@ -718,7 +718,7 @@ An action that needs an input is a type error there, and so is a query. The view
 
 `parts` names what a component is made of. Whoever uses it can then give each part CSS, with `css`, as `searchTile` does above. It is a list of at least one name, each used once, that follow the rule for names above. A name has to stay when the component is built differently, as others style it.
 
-It is CSS of up to 5,000 characters for each part, as in a rule for it: declarations, `&` with states and pseudo-elements, `@media`, `@container`, `@supports`, `@starting-style`, and `@keyframes`, whose names stay the part's own. A selector can say what is around the part, such as `:hover > &`.
+A part has one text, or a list of which a later one wins. It is CSS of up to 5,000 characters for each part, as in a rule for it: declarations, `&` with states and pseudo-elements, `@media`, `@container`, `@supports`, `@starting-style`, and `@keyframes`, whose names stay the part's own. A selector can say what is around the part, such as `:hover > &`.
 
 The CSS stays with its part. `definePlugin` throws an `InvalidPluginError` for CSS of a part that the component does not have, and for CSS that:
 
