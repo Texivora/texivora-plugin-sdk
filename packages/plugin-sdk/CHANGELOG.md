@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.20.0
+
+### Minor Changes
+
+- 24df0ff: Define `ui` plugins: one component for other plugins to use, which can say what it draws without any code
+
 ## 0.19.0
 
 ### Minor Changes
