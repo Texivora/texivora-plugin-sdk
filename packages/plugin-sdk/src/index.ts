@@ -144,8 +144,11 @@ export type {
 } from './settings-and-placeholders.js';
 export { settingChangeSchema } from './settings-and-placeholders.js';
 export type {
+  NewFile,
+  PluginFiles,
   PluginStorage,
   StoredChange,
+  StoredFile,
   StoredFind,
   StoredWhere,
 } from './storage.js';

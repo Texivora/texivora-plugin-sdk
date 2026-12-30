@@ -17,7 +17,13 @@ import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { FeaturePlugin } from './feature.js';
 import { type Plugin, parsePlugin } from './plugin.js';
 import { isErrorOf, partError } from './plugin-errors.js';
-import { type PluginStorage, storageFor } from './storage.js';
+import {
+  filesFor,
+  type PluginFiles,
+  type PluginStorage,
+  type StoredFile,
+  storageFor,
+} from './storage.js';
 import {
   type Commit,
   type PluginTables,
@@ -43,10 +49,11 @@ export interface QueryContext<Tables extends PluginTables = PluginTables>
   readonly tables: TableReaders<Tables>;
 }
 
-/** What an action gets. It writes with `commit`. */
+/** What an action gets. It writes with `commit`, and keeps files with `files`. */
 export interface ActionContext<Tables extends PluginTables = PluginTables>
   extends QueryContext<Tables> {
   readonly commit: Commit<Tables>;
+  readonly files: PluginFiles;
 }
 
 /** It can have other fields, which are ignored. */
@@ -57,6 +64,15 @@ const requestSchema = z.object({
 });
 
 export type CapabilityRequest = z.infer<typeof requestSchema>;
+
+interface FilesHost {
+  /**
+   * Keeps a file of the plugin. It must be kept for the scope, so that no other
+   * plugin, application or workspace gets it by its `id`. The `id` comes from
+   * what is in it, so one that is there already is the same file.
+   */
+  saveFile?(file: StoredFile, context: ExecutionContext): Promise<void>;
+}
 
 interface StorageHost {
   /**
@@ -74,6 +90,7 @@ interface StorageHost {
 /** What runs a server. One for a plugin with tables needs `storage` too. */
 export type ExecutionHost<Tables extends PluginTables = Record<never, never>> =
   CapabilityHost &
+    FilesHost &
     (keyof Tables extends never ? Partial<StorageHost> : StorageHost);
 
 interface CapabilityHost {
@@ -200,12 +217,18 @@ export function defineServer<
   async function withStorage(
     context: ExecutionContext,
     capability: Pick<CapabilityRequest, 'kind' | 'name'>,
-    host: Partial<StorageHost>,
+    host: Partial<StorageHost> & FilesHost,
   ) {
+    const kept = filesFor(
+      host.saveFile && ((file) => host.saveFile?.(file, context)),
+    );
+    // A query that writes would skip what decides who can change something.
+    const files = capability.kind === 'action' && { files: kept.files };
+
     if (Object.keys(declaredTables).length === 0) {
       return {
-        context: Object.freeze({ ...context, tables: {} }),
-        close: () => {},
+        context: Object.freeze({ ...context, tables: {}, ...files }),
+        close: kept.close,
       };
     }
 
@@ -223,10 +246,13 @@ export function defineServer<
       context: Object.freeze({
         ...context,
         tables,
-        // A query that writes would skip what decides who can change something.
         ...(capability.kind === 'action' && { commit }),
+        ...files,
       }),
-      close,
+      close: () => {
+        close();
+        kept.close();
+      },
     };
   }
 

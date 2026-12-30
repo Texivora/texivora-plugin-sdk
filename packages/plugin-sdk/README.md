@@ -490,6 +490,24 @@ A host needs `storage` to run a plugin with tables. It is a function that gets t
 
 The host has to keep both to rows of this plugin and of the scope: of its application for a table that belongs to a project, and of its workspace for any other. Two plugins can use the same name for a table. The rows it returns go to the plugin, so they must not be objects that the host still uses. It also makes the tables in its database. The types are `Table`, `Row`, `NewRow`, `Where`, `Find`, `Change`, `Commit`, `TableReader`, `TableWriter`, `PluginTables`, `PluginStorage`, `StoredFind`, `StoredWhere` and `StoredChange`, and `QueryContext` and `ActionContext` for what a function gets.
 
+### Keep files
+
+An action can keep a file, such as a font, and remember it by its `id`:
+
+```ts
+actions: {
+  add: async ({ files, commit }, { family, bytes }) => {
+    const file = await files.save({ bytes, contentType: 'font/woff2' });
+
+    await commit((tables) => [tables.fonts.insert({ family, file })]);
+  },
+},
+```
+
+`save` takes the `bytes` as a `Uint8Array`, and a `contentType`. The `id` comes from the bytes, so saving the same ones again gives the same `id` and no second file. A file is saved at once and not with a `commit`, so it stays when the action fails after that. A query has no `files`.
+
+A host needs `saveFile` for this. It gets the file, which is its `id`, `bytes` and `contentType`, and the context. Without it, `save` throws. The host has to keep the file for this plugin and the scope, so that no other gets it by its `id`, and limits how big it can be. How a file is shown to people is up to the host too. The types are `NewFile`, `StoredFile` and `PluginFiles`.
+
 ### Build on other plugins
 
 A `feature` can build on others through these optional fields:
