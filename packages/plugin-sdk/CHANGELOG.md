@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.18.0
+
+### Minor Changes
+
+- fe57dc7: Let an action keep files: `files.save({ bytes, contentType })` gives an `id`, and the host stores them with `saveFile`.
+
 ## 0.17.1
 
 ### Patch Changes
