@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   contributionsTo,
   definePlugin,
+  doneBy,
   InvalidViewError,
   resolveView,
   view,
@@ -101,6 +102,9 @@ it('finds the plugin and the props of a view', () => {
     owner: card,
     name: 'card',
     props: { label: 'Help' },
+    actions: {},
+    parts: {},
+    styles: [],
   });
 
   // The placeholder gives more than this component takes.
@@ -194,8 +198,8 @@ it('uses a placeholder from another copy of the SDK', async () => {
   ).toHaveLength(1);
 });
 
-it('refuses a prop that React would keep', () => {
-  for (const name of ['key', 'ref']) {
+it('refuses a prop with a name that is taken', () => {
+  for (const name of ['key', 'ref', 'css', 'parts']) {
     expect(
       contribute(undefined, {
         components: { card: { props: { [name]: z.string() } } },
@@ -225,6 +229,88 @@ it('gives a prop its default when every object inherits its name', () => {
   expect(contributes[0]?.value).toMatchObject({
     view: { props: { constructor: 'none' } },
   });
+});
+
+const tile = definePlugin({
+  type: 'feature',
+  name: 'Tile',
+  components: {
+    tile: {
+      props: {
+        label: z.string(),
+        onPress: doneBy(),
+        onHold: doneBy().optional(),
+      },
+      parts: ['root', 'icon'],
+    },
+  },
+});
+
+const search = definePlugin({
+  type: 'feature',
+  name: 'Search',
+  actions: {
+    open: { label: 'Search', browser: true },
+    find: { label: 'Find', input: z.string() },
+  },
+});
+
+it('keeps the CSS and the action of a component', () => {
+  const css = { root: '&:hover { color: red; }' };
+  const plugin = definePlugin({
+    type: 'feature',
+    name: 'Find something',
+    uses: { workspace, tile, search },
+    contributes: ({ workspace, tile, search }) => [
+      workspace.settings.add({
+        key: 'find',
+        label: 'Find',
+        view: tile.tile({ label: 'Find', onPress: search.open, css }),
+      }),
+    ],
+  });
+  const [found] = contributionsTo(plugin, workspace, 'settings');
+  const resolved = resolveView(
+    plugin,
+    JSON.parse(JSON.stringify(found!.value.view)),
+  );
+
+  expect(found!.value.view.css).toEqual(css);
+  expect(resolved.actions).toEqual({
+    onPress: {
+      owner: search,
+      name: 'open',
+      capability: search.actions.open,
+    },
+  });
+  expect(resolved.parts['icon']).toBe('');
+  expect(resolved.styles).toEqual([
+    {
+      className: resolved.parts['root'],
+      css: `.${resolved.parts['root']}:hover{color:red;}`,
+    },
+  ]);
+});
+
+it('refuses CSS that a component has no part for, or that reaches further', () => {
+  type Used = { tile: { tile(props: unknown): unknown } };
+
+  for (const css of [{ label: 'color: red;' }, { icon: 'b { color: red; }' }]) {
+    expect(
+      contribute(
+        ({ tile }: Used) => [
+          tile.tile({
+            label: 'Find',
+            onPress: { kind: 'action', name: 'open' },
+            css,
+          }),
+        ],
+        { uses: { tile } },
+      ),
+    ).toThrow(
+      `Invalid plugin property: contributes.tile.tile.css.${Object.keys(css)[0]}`,
+    );
+  }
 });
 
 it('has one name for each part of a plugin', () => {
@@ -262,6 +348,22 @@ function typeContracts() {
       workspace.personAccess.add({ key: 'd', view: card.shadow }),
       workspace.personAccess.add({ key: 'e', view: own.role({ role: 'one' }) }),
     ],
+  });
+  definePlugin({
+    type: 'feature',
+    name: 'Other',
+    uses: { card, tile, search },
+    contributes: ({ card, tile, search }) => {
+      // @ts-expect-error it has no parts to style
+      card.card({ label: 'One', css: { root: '' } });
+      tile.tile({ label: 'One', onPress: search.open, css: { icon: '' } });
+      // @ts-expect-error there is no such part
+      tile.tile({ label: 'One', onPress: search.open, css: { label: '' } });
+      // @ts-expect-error nothing gives the text to find
+      tile.tile({ label: 'One', onPress: search.find });
+
+      return [];
+    },
   });
 }
 

@@ -8,6 +8,7 @@ import {
   defineServer,
   type ExecutionHost,
   type Query,
+  UnknownCapabilityError,
 } from '../src/index.js';
 
 const note = z.object({ id: z.string(), title: z.string() });
@@ -78,6 +79,25 @@ function createNotes() {
 }
 
 describe('capability execution', () => {
+  it('never runs what is for a browser', async () => {
+    const dialog = definePlugin({
+      type: 'feature',
+      name: 'Dialog',
+      actions: {
+        open: { label: 'Open', browser: true },
+        save: { label: 'Save' },
+      },
+    });
+    const server = defineServer(dialog, {
+      queries: {},
+      actions: { save: () => {} },
+    });
+
+    await expect(
+      server.execute({ kind: 'action', name: 'open' }, host()),
+    ).rejects.toThrow(UnknownCapabilityError);
+  });
+
   it('uses one contract for typed queries/actions, schemas and trusted context', async () => {
     const runtime = host();
     const server = createNotes();

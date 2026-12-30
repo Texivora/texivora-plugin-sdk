@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import {
   contributionsTo,
   definePlugin,
+  doneBy,
   type FeaturePlugin,
   type PluginObserver,
   view,
@@ -208,3 +215,61 @@ function TypeContracts() {
 }
 
 void TypeContracts;
+
+it('styles the parts of a component, and does its actions', async () => {
+  const search = definePlugin({
+    type: 'feature',
+    name: 'Search',
+    actions: { open: { label: 'Search', browser: true } },
+  });
+  const tile = definePlugin({
+    type: 'feature',
+    name: 'Tile',
+    components: { tile: { props: { onPress: doneBy() }, parts: ['root'] } },
+  });
+  const finder = definePlugin({
+    type: 'feature',
+    name: 'Finder',
+    uses: { core, tile, search },
+    contributes: ({ core, tile, search }) =>
+      ['one', 'two'].map((key) =>
+        core.bar.add({
+          key,
+          view: tile.tile({ onPress: search.open, css: { root: 'order: 1' } }),
+        }),
+      ),
+  });
+  const views = defineViews(tile, {
+    tile: ({ onPress, parts }) => (
+      <button type='button' className={parts.root} onClick={onPress}>
+        Find
+      </button>
+    ),
+  });
+  const run = vi.fn(async () => undefined);
+
+  render(
+    <PluginHost
+      plugins={[{ plugin: finder }, { plugin: tile, View: views.View }]}
+      run={run}
+    >
+      <Bar />
+    </PluginHost>,
+  );
+
+  const [button] = screen.getAllByRole('button');
+  fireEvent.click(button!);
+
+  expect(run).toHaveBeenCalledExactlyOnceWith({
+    plugin: search,
+    caller: finder,
+    kind: 'action',
+    name: 'open',
+    input: undefined,
+  });
+  expect(
+    [...document.querySelectorAll('style')].map(
+      ({ textContent }) => textContent,
+    ),
+  ).toEqual([`.${button!.className}{order:1;}`]);
+});

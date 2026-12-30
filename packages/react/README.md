@@ -115,6 +115,27 @@ The props are typed by the definition. TypeScript reports a missing component, a
 
 A [host](#host-plugins) draws them. Both have to import the same `card`, as one that is defined again is another plugin. `View` throws an `InvalidViewError` for a component of another plugin.
 
+A component with [`parts`](../plugin-sdk/README.md#style-a-component) also gets `parts`: a class for each one, which is empty when nobody gave that part CSS. Put each on its element, next to your own. The CSS is outside of any layer, so it wins over yours if that is in one, apart from `!important`. For a prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) it gets a function, whose promise ends once the action has:
+
+Here `tile` is the plugin from there:
+
+```tsx
+import { defineViews } from '@texivora/plugin-sdk-react';
+import { tile } from './tile.js';
+
+export const tileViews = defineViews(tile, {
+  tile: ({ label, onPress, parts }) => (
+    <button
+      type='button'
+      className={`tile ${parts.root}`}
+      onClick={() => onPress().catch(console.error)}
+    >
+      <span className={parts.label}>{label}</span>
+    </button>
+  ),
+});
+```
+
 The types are `DefinedViews` and `PluginViews`.
 
 ## Host plugins
@@ -247,6 +268,16 @@ export function App() {
 
 The endpoint is yours. It finds the plugin's server, and answers with what the `execute` of [`defineServer`](../plugin-sdk/README.md#features) gives as JSON, or with an empty `204` when that is nothing. When it fails, [send the error](../plugin-sdk/README.md#send-an-error-to-a-browser), so the view gets the same one. It has to decide who can do what, because a browser can send anything.
 
+A query or an action with `browser: true` is for `run` itself to do. A server refuses it, so an application that has one does it before the `fetch`:
+
+```ts
+if (plugin === search && name === 'open') {
+  openSearch();
+
+  return undefined;
+}
+```
+
 `run` gets the `plugin` that has the query or action, its `kind`, `name` and `input`, and the `caller`: the plugin whose view asks, or `undefined` when the application does.
 
 Create `run` outside the component or keep it with `useCallback`. A new one gives every view a new `query` and `action`, so effects that depend on them run again. Keep `plugins` the same too, as a new list makes `useContributions` read every plugin again.
@@ -272,6 +303,59 @@ A view can use everything of its own plugin, and what is not internal in the plu
 `query` and `action` stay the same between renders, so they also work with a library that caches results.
 
 `usePlugin`, `useContributions` and `PluginView` throw a `MissingHostError` without a `PluginHost` around them.
+
+### Use the components of another plugin
+
+A plugin can make its own screens with the components of a plugin in its `uses`. `componentsOf` gives a React component for each one that is not internal. Call it once, outside a component.
+
+`panel.ts` and `settings.ts` have the two plugins:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const panel = definePlugin({
+  type: 'feature',
+  name: 'Panel',
+  components: {
+    panel: { props: { title: z.string() }, parts: ['root'], children: true },
+  },
+});
+
+export const settings = definePlugin({
+  type: 'feature',
+  name: 'Settings',
+  uses: { panel },
+  components: { screen: {} },
+});
+```
+
+And the views of `settings` use the panel:
+
+```tsx
+import { componentsOf, defineViews } from '@texivora/plugin-sdk-react';
+import { panel } from './panel.js';
+import { settings } from './settings.js';
+
+const ui = componentsOf(panel);
+
+function Screen() {
+  return (
+    <ui.panel title='Search' css={{ root: 'padding: 2rem;' }}>
+      <p>What to show in search engines</p>
+    </ui.panel>
+  );
+}
+
+export const settingsViews = defineViews(settings, { screen: Screen });
+```
+
+- Only a component with `children: true` in its definition takes something inside it. Its view gets that as `children`. What is inside still belongs to the plugin that put it there, so it can use the queries and actions of that one.
+- `css` styles its [parts](../plugin-sdk/README.md#style-a-component), as in `contributes`.
+- A prop of [`doneBy`](../plugin-sdk/README.md#let-a-component-do-an-action) takes a function here.
+- The host needs the `View` of that plugin too. Drawing throws an `UnusedPluginError` when the plugin is not in `uses`, an `InvalidViewError` without its `View`, and [the error](../plugin-sdk/README.md#errors-of-a-plugin) of the component for a wrong prop.
+
+The type is `UsedComponents`.
 
 ### Watch what plugins do
 

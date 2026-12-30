@@ -7,15 +7,21 @@ import {
   isSamePlugin,
   type ResolvedView,
 } from '@texivora/plugin-sdk';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { DrawnPluginContext } from './host-context.js';
 
 type Components<P extends FeaturePlugin> = NonNullable<P['components']>;
 
+/** What goes inside a component, if it takes that. */
+export type Inside<C> = C extends { children: true }
+  ? { children?: ReactNode }
+  : unknown;
+
 /** A React component for each component that `P` has. */
 export type PluginViews<P extends FeaturePlugin> = {
   [Name in keyof Components<P>]: ComponentType<
-    ComponentProps<Extract<Components<P>[Name], Component>>
+    ComponentProps<Extract<Components<P>[Name], Component>> &
+      Inside<Components<P>[Name]>
   >;
 };
 
@@ -24,7 +30,7 @@ export interface DefinedViews {
   /** The plugin whose components these are. */
   plugin: FeaturePlugin;
   /** Draws what `resolveView` found, if it is of this plugin. */
-  View: ComponentType<{ view: ResolvedView }>;
+  View: ComponentType<{ view: ResolvedView; children?: ReactNode }>;
 }
 
 /**
@@ -50,7 +56,14 @@ export function defineViews<const P extends FeaturePlugin>(
     throw new InvalidViewsError();
   }
 
-  function View({ view: { owner, name, props } }: { view: ResolvedView }) {
+  function View({
+    view,
+    children,
+  }: {
+    view: ResolvedView;
+    children?: ReactNode;
+  }) {
+    const { owner, name, props, styles } = view;
     const Component =
       isSamePlugin(owner, plugin) && Object.hasOwn(components, name)
         ? components[name]
@@ -60,9 +73,19 @@ export function defineViews<const P extends FeaturePlugin>(
       throw new InvalidViewError({ property: 'component' });
     }
 
+    const hasParts = Object.keys(view.parts).length > 0;
+
     return (
       <DrawnPluginContext value={plugin}>
-        <Component {...props} />
+        {/* React puts each one in the head, once for the whole page. */}
+        {styles.map(({ className, css }) => (
+          <style key={className} href={className} precedence='plugins'>
+            {css}
+          </style>
+        ))}
+        <Component {...props} {...(hasParts && { parts: view.parts })}>
+          {children}
+        </Component>
       </DrawnPluginContext>
     );
   }

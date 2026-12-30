@@ -12,6 +12,8 @@ export type { AssetPlugin, AssetsFields } from './assets.js';
 export type { PluginAuthor, PluginAuthors } from './author.js';
 export type {
   Action,
+  ActionRef,
+  ActionRefSchema,
   Capability,
   CapabilityHandle,
   CapabilityRef,
@@ -19,17 +21,21 @@ export type {
   QueryRef,
   QueryRefSchema,
 } from './capability.js';
-export { answeredBy } from './capability.js';
+export { answeredBy, doneBy } from './capability.js';
 export * from './client.js';
 export type {
   Component,
   ComponentHandle,
   ComponentProps,
+  PartOf,
+  PropsInput,
+  PropsOf,
   ResolvedView,
+  Styled,
   View,
   ViewSchema,
 } from './components.js';
-export { resolveView, view } from './components.js';
+export { resolveComponent, resolveView, view } from './components.js';
 export type {
   Contribution,
   Handles,
@@ -42,6 +48,7 @@ export {
   contributionsTo,
   isSamePlugin,
 } from './contributions.js';
+export type { PartStyle } from './css.js';
 export type {
   Condition,
   Onboarding,

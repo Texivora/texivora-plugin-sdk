@@ -108,14 +108,31 @@ const compareCapabilities: Compare<Contract['actions'][string]> = (
   ...compareTypes(`${path}.output`, 'gives', last.output, next.output),
 ];
 
+function namesOf(names: readonly string[] = []) {
+  return Object.fromEntries(names.map((name) => [name, true]));
+}
+
 const compareComponents: Compare<Contract['components'][string]> = (
   path,
   last,
   next,
-) =>
-  pairs(last.props, next.props).flatMap(({ name, last, next }) =>
+) => [
+  ...pairs(last.props, next.props).flatMap(({ name, last, next }) =>
     compareTypes(`${path}.props.${name}`, 'takes', last, next),
-  );
+  ),
+  ...compareNamed(
+    `${path}.parts`,
+    namesOf(last.parts),
+    namesOf(next.parts),
+    'minor',
+  ),
+  ...compareNamed(
+    path,
+    namesOf(last.children && ['children']),
+    namesOf(next.children && ['children']),
+    'minor',
+  ),
+];
 
 const comparePlaceholders: Compare<Contract['placeholders'][string]> = (
   path,

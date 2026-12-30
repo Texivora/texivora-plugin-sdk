@@ -388,7 +388,8 @@ const server = defineServer(notes, {
 - `input` and `output` are Standard Schema v1 validators. Without an `input`, it takes nothing. A query always has an `output`. An action without one gives nothing back.
 - Other plugins can [build on](#build-on-other-plugins) each one. With `internal: true`, only its own plugin can. That is no permission: the plugin's client and server have the internal ones too, and the server checks who can use them.
 - A plugin uses a name once in all of its `queries`, `actions`, `components`, `placeholders` and `settings` together.
-- `defineServer` takes a function for each query and each action, internal or not.
+- With `browser: true`, it only does something in the browser of whoever asks, such as opening a dialog. The host's `run` does it and gives back what its `output` says. No server knows it, so do not send it to one, and there is nobody to allow it to.
+- `defineServer` takes a function for each other query and action, internal or not.
 
 Handlers infer validated input types and the output schema's input type. Both query and action handler maps must be supplied, including empty maps. Missing or extra handlers are rejected at binding time; invalid validators are rejected when defining or binding a plugin. Output validation produces the final result type. Input and output schema validation may be asynchronous; keep schema transformations free of side effects.
 
@@ -650,13 +651,79 @@ const roles = definePlugin({
 
 - `view({ person })` says that the placeholder gives a `person`. A component that needs another prop is a type error there, unless it is called with its props. One that takes fewer props is fine.
 - `props` has a Standard Schema v1 validator for each prop, which answers without a promise. A prop is optional when its schema takes `undefined`. As in the rest of a contribution, what they return is plain data, and checking it again must change nothing.
-- The name of a prop follows the rule for names above, and is not `key` or `ref`, which React keeps to itself.
+- The name of a prop follows the rule for names above. It is not `key` or `ref`, which React keeps to itself, `children`, which is what goes inside it, or `css` or `parts`, which are for [its styles](#style-a-component).
+- With `children: true`, other things go inside it. Only the code of a plugin can put them there, with [`componentsOf`](../react/README.md#use-the-components-of-another-plugin).
 - A component without props is `{}`.
 - A component that is called refuses a prop that it does not have. `definePlugin` checks those props, and throws an `InvalidPluginError`.
 - The schemas in `view({ person })` are only for TypeScript. The host gives the values, and the schemas of the component check them.
 - A view can be stored as JSON. The definition of a component with props cannot, because of its schemas, so keep that plugin as code.
 
 To draw a component, see [`defineViews`](../react/README.md#draw-the-components-of-a-plugin) in `@texivora/plugin-sdk-react`.
+
+#### Let a component do an action
+
+A component that only knows how it looks can take an action as a prop. `doneBy` is the schema of one, and whoever uses the component chooses which action it does:
+
+```ts
+import { definePlugin, doneBy } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+export const tile = definePlugin({
+  type: 'feature',
+  name: 'Tile',
+  components: {
+    tile: {
+      props: { label: z.string(), onPress: doneBy() },
+      parts: ['root', 'label'],
+    },
+  },
+});
+
+// `workspace` is the one from above.
+const search = definePlugin({
+  type: 'feature',
+  name: 'Search',
+  actions: { open: { label: 'Search', browser: true } },
+});
+
+const searchTile = definePlugin({
+  type: 'feature',
+  name: 'Search tile',
+  uses: { search, tile, workspace },
+  contributes: ({ search, tile, workspace }) => [
+    workspace.settings.add({
+      key: 'search',
+      view: tile.tile({
+        label: 'Search',
+        onPress: search.open,
+        css: {
+          root: `
+            background: var(--primary);
+
+            &:hover { transform: translateY(-2px); }
+            @container (width < 300px) { padding: 0.5rem; }
+          `,
+        },
+      }),
+    }),
+  ],
+});
+```
+
+An action that needs an input is a type error there, and so is a query. The view gets a function that does the action.
+
+#### Style a component
+
+`parts` names what a component is made of. Whoever uses it can then give each part CSS, with `css`, as `searchTile` does above. It is a list of at least one name, each used once, that follow the rule for names above. A name has to stay when the component is built differently, as others style it.
+
+It is CSS of up to 5,000 characters for each part, as in a rule for it: declarations, `&` with states and pseudo-elements, `@media`, `@container`, `@supports`, `@starting-style`, and `@keyframes`, whose names stay the part's own. A selector can say what is around the part, such as `:hover > &`.
+
+The CSS stays with its part. `definePlugin` throws an `InvalidPluginError` for CSS of a part that the component does not have, and for CSS that:
+
+- selects anything else, such as `& span` or `body`
+- loads a file, such as with `url()`
+- uses another at-rule, such as `@import` or `@layer`
+- has a `\` outside of quotes, or a value with quotes or brackets that are not closed
 
 #### Say what a contribution is for
 
@@ -790,7 +857,7 @@ for (const { value } of contributionsTo(roles, workspace, 'personAccess')) {
 }
 ```
 
-Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component, and [the error](#errors-of-a-plugin) of the component when a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
+Its third argument is what the placeholder gives. A component that was not called gets the props it takes from there, and the rest is left out. One that was called keeps its own props, and gets nothing from there. With an action as a prop, `props` has which one it is, and `actions` its `owner` and `name`. Give the view a function that runs it in place of that prop, as `PluginView` does. `parts` has a class for each part, which is `''` without CSS, and `styles` the CSS to put on the page for those classes. `resolveView` throws an `InvalidViewError` when the plugin cannot use the component, and [the error](#errors-of-a-plugin) of the component when a prop is wrong. `isSamePlugin` tells whether two plugins are the same one, for a host that has to find the code of `owner`. It compares them as `contributionsTo` does.
 
 `needs` is data as well: `own.unfinished` is kept as `{ "kind": "query", "name": "unfinished" }`, and `notes.create` as `{ "kind": "action", "uses": "notes", "name": "create" }`. `contributionsTo` returns it next to `key` and `value`, and `resolveCapability` finds the plugin that it belongs to:
 
@@ -808,7 +875,7 @@ for (const { key, needs } of contributionsTo(drafts, workspace, 'settings')) {
 
 `capability` is the query or action itself. `resolveCapability` throws an `UnknownCapabilityError` when the plugin has no such query or action and cannot use it either.
 
-The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
+The types are `Setting`, `Placeholder`, `Query`, `Action`, `Capability`, `CapabilityRef`, `CapabilityHandle`, `ActionRef`, `ActionRefSchema`, `QueryRef`, `QueryRefSchema`, `ResolvedCapability`, `Component`, `ComponentProps`, `ComponentHandle`, `Contribution`, `SettingChange`, `View`, `ViewSchema`, `ResolvedView`, `PartStyle`, `PartRef`, `UsedPlugins`, `PlaceholderName`, `Handles` and `OwnHandles`.
 
 ## Errors of a plugin
 

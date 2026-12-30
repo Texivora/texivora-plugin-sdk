@@ -6,25 +6,43 @@ import {
   validateProps,
 } from '@jfdevelops/react-layout-validator';
 import { z } from 'zod';
+import { type CapabilityRef, doesAction } from './capability.js';
+import { type PartStyle, partStyle } from './css.js';
 import { InvalidViewError } from './errors/invalid-view.js';
 import type { FeaturePlugin } from './feature.js';
-import { find } from './find.js';
+import { find, type ResolvedCapability, resolveCapability } from './find.js';
 import { keySchema } from './key.js';
 import { partError } from './plugin-errors.js';
 import { refuse } from './refusal.js';
 import { isRecord, standardSchema } from './utils.js';
 
+// React keeps the first two to itself, and the others have a use of their own.
+const reservedProps = new Set(['key', 'ref', 'children', 'css', 'parts']);
+
 export const componentSchema = z.strictObject({
   /**
-   * A schema for each prop. They have to check without waiting. React keeps
-   * `key` to itself, and `ref` for a class. Without any, it takes none.
+   * A schema for each prop. They have to check without waiting. It cannot be
+   * called `key`, `ref`, `children`, `css` or `parts`. Without any, it takes
+   * none.
    */
   props: z
     .record(
-      keySchema.refine((name) => name !== 'key' && name !== 'ref'),
+      keySchema.refine((name) => !reservedProps.has(name)),
       standardSchema,
     )
     .optional(),
+  /**
+   * What it is made of, such as `root` and `icon`, for whoever uses it to
+   * style. Their names have to stay when the component is built differently.
+   */
+  parts: z
+    .array(keySchema)
+    .min(1)
+    .refine((parts) => new Set(parts).size === parts.length)
+    .readonly()
+    .optional(),
+  /** Other things go inside it, which only the code of a plugin can put there. */
+  children: z.literal(true).optional(),
   /** Only its own plugin can draw it. */
   internal: z.literal(true).optional(),
 });
@@ -39,10 +57,20 @@ export type PropsOf<C extends Component> = C extends {
   ? Props
   : {};
 
-/** The props that a component is drawn with. */
+/** The names of the parts that a component has. */
+export type PartOf<C extends Component> = C extends {
+  parts: readonly (infer Part extends string)[];
+}
+  ? Part
+  : never;
+
+/** What a component is drawn with: its props, and a class for each part. */
 export type ComponentProps<C extends Component> = ResolvePropsAsDefined<
   PropsOf<C>
->;
+> &
+  ([PartOf<C>] extends [never]
+    ? unknown
+    : { parts: Readonly<Record<PartOf<C>, string>> });
 
 const filledViewSchema = z.strictObject({
   type: z.literal('component'),
@@ -53,6 +81,8 @@ const filledViewSchema = z.strictObject({
   }),
   /** Left out when the placeholder gives them. */
   props: z.record(z.string(), z.unknown()),
+  /** How whoever uses it styles its parts, by their names. */
+  css: z.record(keySchema, z.string().max(5000)).optional(),
 });
 
 const viewSchema = filledViewSchema.partial({ props: true });
@@ -68,17 +98,28 @@ declare const takes: unique symbol;
 /** A component that can be drawn with `Given`, because it takes no more. */
 type DrawableWith<Given> = { readonly [takes]: (given: Given) => void };
 
-type PropsInput<Props extends PropDefinitions> =
+export type PropsInput<Props extends PropDefinitions> =
   ResolveInputPropsAsDefined<Props>;
+
+/** What someone who uses a component can say about its parts. */
+export type Styled<Part extends string> = [Part] extends [never]
+  ? unknown
+  : {
+      /** CSS for its parts. It can also have states and keyframes. */
+      css?: { readonly [Name in Part]?: string } | undefined;
+    };
 
 /**
  * What `contributes` gets for a component. Called, it is a view with these
  * props. Not called, it is a view that gets its props from the placeholder.
  */
-export type ComponentHandle<Props extends PropDefinitions> = ((
+export type ComponentHandle<
+  Props extends PropDefinitions,
+  Part extends string = never,
+> = ((
   ...props: {} extends PropsInput<Props>
-    ? [props?: PropsInput<Props>]
-    : [props: PropsInput<Props>]
+    ? [props?: PropsInput<Props> & Styled<Part>]
+    : [props: PropsInput<Props> & Styled<Part>]
 ) => FilledView) &
   DrawableWith<PropsInput<Props>>;
 
@@ -138,14 +179,52 @@ function checkProps(
   }
 }
 
-export function componentHandle(component: Component, to: View['component']) {
-  const place = (props: unknown = {}): FilledView => ({
-    type: 'component',
-    component: to,
-    props: checkProps(component, props, (...path) =>
-      refuse('contributes', to.uses ?? 'own', to.name, ...path),
-    ),
+/** The class of every part, and the CSS that goes with them. */
+function stylesOf(
+  { parts = [] }: Component,
+  css: unknown,
+  fail: (...path: string[]) => never,
+) {
+  const { data: styled, error } = filledViewSchema.shape.css.safeParse(css);
+
+  if (error) {
+    return fail('css', ...error.issues[0]!.path.map(String));
+  }
+
+  const styles = Object.entries(styled ?? {}).map(([part, text]) => {
+    const style = parts.includes(part) ? partStyle(text) : undefined;
+
+    return style ? { part, ...style } : fail('css', part);
   });
+
+  return {
+    parts: Object.fromEntries(
+      parts.map((name) => [
+        name,
+        styles.find(({ part }) => part === name)?.className ?? '',
+      ]),
+    ),
+    styles: styles.map(({ className, css }) => ({ className, css })),
+  };
+}
+
+export function componentHandle(component: Component, to: View['component']) {
+  function fail(...path: string[]): never {
+    return refuse('contributes', to.uses ?? 'own', to.name, ...path);
+  }
+
+  function place(given: unknown = {}): FilledView {
+    // Anything else than an object is refused with the props.
+    const { css, ...props } = isRecord(given) ? given : { css: undefined };
+    stylesOf(component, css, fail);
+
+    return {
+      type: 'component',
+      component: to,
+      props: checkProps(component, isRecord(given) ? props : given, fail),
+      ...(css !== undefined && { css: css as FilledView['css'] }),
+    };
+  }
 
   return Object.assign(place, { [referred]: to });
 }
@@ -155,6 +234,70 @@ export interface ResolvedView {
   owner: FeaturePlugin;
   name: string;
   props: Record<string, unknown>;
+  /** The props that do an action, and which one each of them does. */
+  actions: Readonly<Record<string, ResolvedCapability>>;
+  /** The class of each of its parts, which is empty for one without CSS. */
+  parts: Readonly<Record<string, string>>;
+  /** The CSS that has to be on the page for those classes. */
+  styles: readonly PartStyle[];
+}
+
+/**
+ * Checks what the code of a plugin gives a component of `owner`. It gives a
+ * function for each prop that does an action.
+ */
+export function resolveComponent(
+  owner: FeaturePlugin,
+  name: string,
+  { css, ...given }: Readonly<Record<string, unknown>>,
+): ResolvedView {
+  const component = Object.hasOwn(owner.components ?? {}, name)
+    ? owner.components?.[name]
+    : undefined;
+
+  if (!component) {
+    throw new InvalidViewError({ property: 'component' });
+  }
+
+  function fail(...path: string[]): never {
+    throw partError(owner, name, { step: 'props', property: path.join('.') });
+  }
+
+  const props = Object.entries(component.props ?? {});
+  const does = props.filter(([, schema]) => doesAction(schema));
+  const functions = Object.fromEntries(
+    does.flatMap(([prop, schema]) => {
+      const { [prop]: value } = given;
+
+      if (typeof value === 'function') {
+        // A view can count on a promise, whatever the function gives.
+        return [[prop, async () => void (await value())]];
+      }
+
+      const canLeaveOut =
+        value === undefined &&
+        !('issues' in schema['~standard'].validate(undefined));
+
+      return canLeaveOut ? [] : fail(prop);
+    }),
+  );
+  const isData = ([prop]: [string, unknown]) =>
+    !does.some(([name]) => name === prop);
+
+  return {
+    owner,
+    name,
+    props: {
+      ...checkProps(
+        { ...component, props: Object.fromEntries(props.filter(isData)) },
+        Object.fromEntries(Object.entries(given).filter(isData)),
+        fail,
+      ),
+      ...functions,
+    },
+    actions: {},
+    ...stylesOf(component, css, fail),
+  };
 }
 
 /**
@@ -181,14 +324,28 @@ export function resolveView(
       ),
     );
 
+  function fail(...path: string[]): never {
+    throw partError(owner, view.component.name, {
+      step: 'props',
+      property: path.join('.'),
+    });
+  }
+
+  const checked = checkProps(component, props, fail);
+
   return {
     owner,
     name: view.component.name,
-    props: checkProps(component, props, (...path) => {
-      throw partError(owner, view.component.name, {
-        step: 'props',
-        property: path.join('.'),
-      });
-    }),
+    props: checked,
+    actions: Object.fromEntries(
+      Object.entries(component.props ?? {})
+        .filter(([name, schema]) => doesAction(schema) && checked[name])
+        .map(([name]) => [
+          name,
+          // It is of the plugin that placed the view, as it chose the action.
+          resolveCapability(plugin, checked[name] as CapabilityRef),
+        ]),
+    ),
+    ...stylesOf(component, view.css, fail),
   };
 }

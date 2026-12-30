@@ -22,7 +22,7 @@ const order = {
 const parts = {
   queries: { list },
   actions: { create },
-  components: { card: { props: { title: z.string() } } },
+  components: { card: { props: { title: z.string() }, parts: ['root'] } },
   placeholders: { menu },
   settings: { order },
 };
@@ -122,10 +122,21 @@ it('is a minor one when everything that others use still works', () => {
     [
       {
         components: {
-          card: { props: { title: z.string(), icon: z.string().optional() } },
+          card: {
+            props: { title: z.string(), icon: z.string().optional() },
+            parts: ['root'],
+          },
         },
       },
       'components.card.props.icon',
+    ],
+    [
+      {
+        components: {
+          card: { props: { title: z.string() }, parts: ['root', 'icon'] },
+        },
+      },
+      'components.card.parts.icon',
     ],
   ] as const) {
     expect(versionWith(changed)).toEqual(['1.3.0', path]);
@@ -166,10 +177,17 @@ it('is a major one when something that others use stops working', () => {
     [
       {
         components: {
-          card: { props: { title: z.string(), icon: z.string() } },
+          card: {
+            props: { title: z.string(), icon: z.string() },
+            parts: ['root'],
+          },
         },
       },
       'components.card.props.icon',
+    ],
+    [
+      { components: { card: { props: { title: z.string() } } } },
+      'components.card.parts.root',
     ],
     [
       {

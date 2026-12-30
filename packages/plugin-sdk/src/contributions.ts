@@ -10,6 +10,7 @@ import {
   type Component,
   type ComponentHandle,
   componentHandle,
+  type PartOf,
   type PropsOf,
 } from './components.js';
 import type { FeaturePlugin } from './feature.js';
@@ -84,7 +85,7 @@ type Shared<Parts> = {
 
 type ComponentHandles<Parts> = {
   readonly [Name in keyof Parts]: Parts[Name] extends Component
-    ? ComponentHandle<PropsOf<Parts[Name]>>
+    ? ComponentHandle<PropsOf<Parts[Name]>, PartOf<Parts[Name]>>
     : never;
 };
 
