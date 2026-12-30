@@ -1,5 +1,19 @@
 # @texivora/plugin-sdk-react
 
+## 0.8.0
+
+### Minor Changes
+
+- e9a642a: Let a component take another component as a prop, and choose with `with` what an action or a component is given
+- acc91b4: Tell a host what someone can use with `allows`, to leave out contributions and buttons that they can't
+
+### Patch Changes
+
+- Updated dependencies [e9a642a]
+- Updated dependencies [acc91b4]
+- Updated dependencies [1dbb730]
+  - @texivora/plugin-sdk@0.21.0
+
 ## 0.7.0
 
 ### Minor Changes
