@@ -281,7 +281,9 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
 
         case 'element': {
           for (const [name, value] of Object.entries(node.attributes ?? {})) {
-            if (isRef(value)) {
+            if (name === 'htmlFor' && !isWholeProp(value)) {
+              refuse(...here, name);
+            } else if (isRef(value)) {
               checkRef(value, depth, [...here, name]);
             } else if (name === 'href' && !isSafeAddress(value)) {
               refuse(...here, name);
@@ -410,6 +412,11 @@ export interface DrawnUi {
   styles: readonly PartStyle[];
 }
 
+/** Whether it is all of a prop, and not something in it or an item of a list. */
+function isWholeProp(value: unknown): value is ValueRef {
+  return isRef(value) && value.item === undefined && value.path.length === 1;
+}
+
 function isThere(value: unknown) {
   return (
     value !== undefined &&
@@ -423,7 +430,7 @@ function isThere(value: unknown) {
 /** Fills in what a plugin draws with the props and the CSS that it gets. */
 export function drawUi(
   plugin: UiPlugin,
-  { props, css }: Pick<ResolvedView, 'props' | 'css'>,
+  { props, css, given }: Pick<ResolvedView, 'props' | 'css' | 'given'>,
 ): DrawnUi {
   const styles = new Map<string, PartStyle>();
 
@@ -460,6 +467,13 @@ export function drawUi(
           ]),
         )
       : value;
+  }
+
+  /** What code gave for a value, and nothing for one that is only data. */
+  function givenBy(value: unknown) {
+    return isWholeProp(value) && Object.hasOwn(given, value.path[0]!)
+      ? given[value.path[0]!]
+      : undefined;
   }
 
   function textOf(value: unknown): DrawnNode[] {
@@ -509,7 +523,8 @@ export function drawUi(
   ) {
     const given = Object.entries(attributes).flatMap(
       ([name, attribute]): [string, string | number | boolean][] => {
-        const value = filled(attribute, items);
+        const value =
+          name === 'htmlFor' ? givenBy(attribute) : filled(attribute, items);
 
         switch (typeof value) {
           case 'boolean':
@@ -554,7 +569,7 @@ export function drawUi(
       return isTop ? css[part] : undefined;
     };
 
-    return resolveComponent(used, uiPart, {
+    const view = resolveComponent(used, uiPart, {
       ...(filled(node.props, items) as Record<string, unknown>),
       css: Object.fromEntries(
         (used.parts ?? []).map((part) => [
@@ -563,6 +578,15 @@ export function drawUi(
         ]),
       ),
     });
+
+    return {
+      ...view,
+      given: Object.fromEntries(
+        Object.entries(node.props)
+          .map(([name, value]) => [name, givenBy(value)])
+          .filter(([, value]) => value !== undefined),
+      ),
+    };
   }
 
   /** Several lists, and lists in lists, can be beside each other. */

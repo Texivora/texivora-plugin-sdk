@@ -412,7 +412,11 @@ it('tells the items of a list apart by a key', () => {
       each(props.items, (item) => html.span({ children: item })),
     ],
   });
-  const { nodes } = drawUi(list, { props: { items: ['a', 'b'] }, css: {} });
+  const { nodes } = drawUi(list, {
+    props: { items: ['a', 'b'] },
+    css: {},
+    given: {},
+  });
 
   expect(
     nodes.map((node) => typeof node === 'object' && 'key' in node),
@@ -436,7 +440,71 @@ it('joins CSS of several plugins that is long together', () => {
     render: ({ box }) => box({ css: { root: css } }),
   });
 
-  expect(() => drawUi(card, { props: {}, css: { root: css } })).not.toThrow();
+  expect(() =>
+    drawUi(card, { props: {}, css: { root: css }, given: {} }),
+  ).not.toThrow();
+});
+
+it('labels only a control that code names', () => {
+  const label = definePlugin({
+    type: 'ui',
+    name: 'Label',
+    props: { controlId: z.string().default('delete') },
+    render: ({ html, props }) => html.label({ htmlFor: props.controlId }),
+  });
+  const field = definePlugin({
+    type: 'ui',
+    name: 'Field',
+    uses: { label },
+    props: { controlId: z.string().optional() },
+    render: ({ label, props }) =>
+      when(props.controlId, (controlId) => label({ controlId })),
+  });
+  const screen = definePlugin({
+    type: 'ui',
+    name: 'Screen',
+    uses: { label },
+    render: ({ label }) => label({ controlId: 'delete' }),
+  });
+  const page = definePlugin({
+    type: 'feature',
+    name: 'Page',
+    uses: { label },
+    placeholders: { main: { label: 'Main', accepts: view() } },
+  });
+
+  function labelled(plugin: UiPlugin, given = {}) {
+    const [node] = draw(plugin, given).nodes;
+
+    return typeof node === 'object' && node.type === 'used'
+      ? drawUi(label, node.view).nodes
+      : [node];
+  }
+
+  const named = [{ attributes: { htmlFor: 'title' } }];
+
+  expect(labelled(label, { controlId: 'title' })).toMatchObject(named);
+  expect(labelled(field, { controlId: 'title' })).toMatchObject(named);
+  // One from a default, a definition or a view could be of anything.
+  expect(labelled(label)[0]).toHaveProperty('attributes', {});
+  expect(labelled(screen)[0]).toHaveProperty('attributes', {});
+  expect(
+    drawUi(
+      label,
+      resolveView(page, {
+        type: 'component',
+        component: { uses: 'label', name: 'component' },
+        props: { controlId: 'delete' },
+      }),
+    ).nodes[0],
+  ).toHaveProperty('attributes', {});
+  expect(() =>
+    definePlugin({
+      type: 'ui',
+      name: 'Trap',
+      render: ({ html }) => html.label({ htmlFor: 'delete' }),
+    }),
+  ).toThrow('htmlFor');
 });
 
 it('refuses what only a wrong definition can have', () => {
