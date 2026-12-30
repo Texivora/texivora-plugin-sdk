@@ -28,7 +28,7 @@ const states = String.raw`(?:::?[a-z-]+(?:${argument})?)*`;
 const loadsFiles = /(?:url|src|image|image-set|cross-fade)\s*\(/i;
 /** What shows, or gives a name to, something that is not only of the part. */
 const reachesPage =
-  /^(?:anchor-(?:name|scope)|container-name|timeline-scope|(?:scroll|view)-timeline(?:-name)?|view-transition-[a-z]+)\s*:|^container\s*:.*\/|[\s:,(]element\s*\(/i;
+  /^(?:anchor-(?:name|scope)|container(?:-name)?|timeline-scope|(?:scroll|view)-timeline(?:-name)?|view-transition-[a-z]+)\s*:|[\s:,(](?:-moz-)?element\s*\(/i;
 const quoted = /"[^"\n]*"|'[^'\n]*'/g;
 
 /** Whether this text ends where it seems to, so nothing after it changes. */

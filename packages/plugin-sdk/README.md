@@ -722,7 +722,7 @@ The CSS stays with its part. `definePlugin` throws an `InvalidPluginError` for C
 
 - selects anything else, such as `& span` or `body`
 - loads a file, such as with `url()`, or shows another element with `element()`
-- names something for the whole page, such as with `anchor-name`, `container-name` or `view-transition-name`
+- names something for the whole page, such as with `anchor-name`, `container` or `view-transition-name`. `container-type` works, as it has no name
 - has `</` in it, which could end the `<style>` element that it goes in
 - uses another at-rule, such as `@import` or `@layer`
 - has a `\` outside of quotes, or a value with quotes or brackets that are not closed

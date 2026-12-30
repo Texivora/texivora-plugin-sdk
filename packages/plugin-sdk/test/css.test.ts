@@ -70,7 +70,9 @@ it.each([
   'view-transition-name: root;',
   'anchor-name: --menu;',
   'container: page / inline-size;',
+  'container: page;',
   'background: element(#account);',
+  'background: -moz-element(#account);',
 ])('refuses CSS that could reach further: %s', (css) => {
   expect(kept(css)).toBeUndefined();
 });
