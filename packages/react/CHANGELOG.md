@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk-react
 
+## 0.9.0
+
+### Minor Changes
+
+- 9d6eaeb: Define a `ui` plugin that is its own React component, with the `definePlugin` of the React package
+
+### Patch Changes
+
+- Updated dependencies [9d6eaeb]
+  - @texivora/plugin-sdk@0.22.0
+
 ## 0.8.0
 
 ### Minor Changes
