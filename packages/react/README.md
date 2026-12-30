@@ -443,6 +443,25 @@ It has to be inside a `PluginHost`. A plugin whose view draws it needs it in its
 
 The type of what `componentsOf` returns is `UsedComponents`.
 
+### Leave out what someone can't use
+
+`PluginHost` also takes `allows`, which says whether the person can use a query or an action. It gets the `plugin` that has it, its `kind` and its `name`:
+
+```tsx
+<PluginHost
+  plugins={plugins}
+  run={run}
+  allows={({ plugin, name }) => plugin !== workspace || name !== 'remove'}
+>
+  <Home />
+</PluginHost>;
+```
+
+- `useContributions` leaves out a contribution whose [`needs`](../plugin-sdk/README.md#say-what-a-contribution-is-for) is not allowed.
+- A view asks for its own buttons with `useAllowed`, such as `const canRemove = useAllowed(workspace, 'remove')`. It throws an `UnknownCapabilityError` for a name that the plugin does not have.
+
+Without `allows`, everything is allowed. Keep it the same between renders, like `run`. It only decides what shows: `run`, and the server behind it, still have to refuse a call.
+
 ### Watch what plugins do
 
 `PluginHost` also takes an `observer`, which is told about the placeholders and views on the page and about each query and action that runs. [`createPluginInspector`](../devtools/README.md#inspect-the-plugins-on-a-page) makes one for devtools.

@@ -7,17 +7,18 @@ export interface PluginHostProps extends PluginHostOptions {
 
 /**
  * Lets everything inside it draw and use these plugins. Give it the same
- * `plugins` and `run` each time, as new ones draw every plugin again.
+ * `plugins`, `run` and `allows` each time, as new ones draw every plugin again.
  */
 export function PluginHost({
   plugins,
   run,
+  allows,
   observer,
   children,
 }: PluginHostProps) {
   const host = useMemo(
-    () => ({ plugins, run, observer }),
-    [plugins, run, observer],
+    () => ({ plugins, run, allows, observer }),
+    [plugins, run, allows, observer],
   );
 
   return <HostContext value={host}>{children}</HostContext>;

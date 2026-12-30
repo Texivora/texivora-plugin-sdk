@@ -16,6 +16,7 @@ export type {
   ActionRefSchema,
   Capability,
   CapabilityHandle,
+  CapabilityName,
   CapabilityRef,
   Query,
   QueryRef,

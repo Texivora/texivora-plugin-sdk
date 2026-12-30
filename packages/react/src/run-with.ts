@@ -3,7 +3,7 @@ import type { PluginCall, PluginHostOptions } from './host-context.js';
 
 /** Runs a query or an action, and tells the observer about it. */
 export async function runWith(
-  { run, observer }: PluginHostOptions,
+  { run, observer }: Pick<PluginHostOptions, 'run' | 'observer'>,
   call: PluginCall,
 ) {
   const { plugin, caller, kind, name } = call;

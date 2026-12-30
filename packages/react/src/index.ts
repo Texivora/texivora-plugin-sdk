@@ -1,8 +1,13 @@
 export * from './components-of.js';
-export type { HostedPlugin, PluginCall } from './host-context.js';
+export type {
+  AskedCapability,
+  HostedPlugin,
+  PluginCall,
+} from './host-context.js';
 export * from './plugin-host.js';
 export * from './plugin-renderer.js';
 export * from './plugin-view.js';
+export * from './use-allowed.js';
 export * from './use-contributions.js';
 export * from './use-onboarding.js';
 export * from './use-plugin.js';
