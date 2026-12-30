@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk-react
 
+## 0.10.0
+
+### Minor Changes
+
+- c3c23ca: Draw a part of your application inside a view of a plugin with `HostContent`
+
 ## 0.9.1
 
 ### Patch Changes
