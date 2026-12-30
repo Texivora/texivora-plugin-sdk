@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk-react
 
+## 0.11.0
+
+### Minor Changes
+
+- 9e9c41a: Name a contribution after its plugin, so its `id` stays the same when a host adds or removes other plugins
+
 ## 0.10.0
 
 ### Minor Changes
