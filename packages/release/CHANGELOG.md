@@ -1,5 +1,12 @@
 # @texivora/plugin-sdk-release
 
+## 0.2.4
+
+### Patch Changes
+
+- Updated dependencies [5a56e83]
+  - @texivora/plugin-sdk@0.24.0
+
 ## 0.2.3
 
 ### Patch Changes
