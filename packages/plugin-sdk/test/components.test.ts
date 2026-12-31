@@ -112,6 +112,7 @@ it('finds the plugin and the props of a view', () => {
     given: {},
     actions: {},
     views: {},
+    components: [],
     parts: {},
     css: {},
     styles: [],

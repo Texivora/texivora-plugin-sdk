@@ -14,6 +14,7 @@ import {
   uiPart,
 } from '@texivora/plugin-sdk';
 import { type ComponentType, type ReactNode, use } from 'react';
+import { withGiver } from './given-component.js';
 import { DrawnPluginContext } from './host-context.js';
 import type { PropsFromCode } from './props.js';
 import { ResolvedComponent } from './resolved-component.js';
@@ -66,7 +67,9 @@ function usedComponent(plugin: UsablePlugin, name: string) {
     }
 
     return (
-      <ResolvedComponent view={resolveComponent(plugin, name, given)}>
+      <ResolvedComponent
+        view={withGiver(resolveComponent(plugin, name, given), caller)}
+      >
         {/* What is inside belongs to the plugin that put it there. A view can
             ask whether there is anything. */}
         {children === undefined || children === null || children === false ? (

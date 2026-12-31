@@ -380,6 +380,11 @@ export interface ResolvedView {
    * that placed this one.
    */
   views: Readonly<Record<string, View>>;
+  /**
+   * The names of the props that code gave something to draw. It belongs to the
+   * plugin of that code, not to `owner`.
+   */
+  components: readonly string[];
   /** The class of each of its parts, which is empty for one without CSS. */
   parts: Readonly<Record<string, string>>;
   /** What was given for each of its parts, which is empty without any. */
@@ -456,7 +461,8 @@ function resolve(
 
   const code = codeIn(component, given, fail);
   const isData = (prop: string) => !Object.hasOwn(code, prop);
-  const names = Object.keys(component.props ?? {});
+  const { props: definitions = {} } = component;
+  const names = Object.keys(definitions);
 
   return {
     owner,
@@ -477,6 +483,9 @@ function resolve(
     given,
     actions: {},
     views: {},
+    components: Object.keys(code).filter((prop) =>
+      drawsView(definitions[prop]!),
+    ),
     dataAttributes: attributes.data,
     ...stylesOf(component, joinedCss(css), fail),
   };

@@ -25,7 +25,7 @@ export function lazyView<Props extends object>(
   async function start() {
     try {
       // Later, as `load` can throw at once, before `loading` has this try.
-      loaded = (await Promise.resolve().then(load)).default;
+      loaded = (await Promise.resolve().then(() => load())).default;
 
       return loaded;
     } catch (cause) {
