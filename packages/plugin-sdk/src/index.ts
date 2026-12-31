@@ -113,7 +113,7 @@ export type {
   PluginFiles,
   StoredFile,
 } from './files.js';
-export { file, withUploads } from './files.js';
+export { file, hasFiles, withUploads } from './files.js';
 export type { ResolvedCapability, UsablePlugin } from './find.js';
 export { resolveCapability, uiPart } from './find.js';
 export type {

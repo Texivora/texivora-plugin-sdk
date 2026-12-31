@@ -584,7 +584,7 @@ A host needs `saveFile` and `openFile` for this. Without them, `save` and `open`
 - `saveFile` gets the file, which is its `id`, `bytes` and `contentType`, and the context. It keeps the file for this plugin and the scope, and limits how big it can be.
 - `openFile` gets the `id` and the context, and gives the file or `undefined`. It must never give one of another plugin or scope.
 
-`withUploads(input, upload)` is for a host that sends an input to its server. It gives a copy with every `Blob` replaced by the `id` that `upload` returned for it. The `PluginHost` of `@texivora/plugin-sdk-react` does that itself, with [`files`](../react/README.md#give-and-read-files). The types are `NewFile`, `StoredFile`, `OpenedFile`, `PluginFiles`, `PluginFileReader` and `FileSchema`.
+`withUploads(input, upload)` is for a host that sends an input to its server. It gives a copy with every `Blob` replaced by the `id` that `upload` returned for it, and `hasFiles(input)` tells whether there is one. The `PluginHost` of `@texivora/plugin-sdk-react` does that itself, with [`files`](../react/README.md#give-and-read-files). The types are `NewFile`, `StoredFile`, `OpenedFile`, `PluginFiles`, `PluginFileReader` and `FileSchema`.
 
 ### Build on other plugins
 

@@ -1,5 +1,24 @@
-import { pluginErrorFrom, withUploads } from '@texivora/plugin-sdk';
+import { hasFiles, pluginErrorFrom, withUploads } from '@texivora/plugin-sdk';
 import type { PluginCall, PluginHostOptions } from './host-context.js';
+
+/** The same call, once the host has the files in its input. */
+async function uploaded(
+  call: PluginCall,
+  files: PluginHostOptions['files'],
+): Promise<PluginCall> {
+  const { plugin, kind, name } = call;
+
+  if (!files) {
+    throw new Error('A host needs `files` for a view to give a file');
+  }
+
+  return {
+    ...call,
+    input: await withUploads(call.input, (file) =>
+      files.upload(file, { plugin, kind, name }),
+    ),
+  };
+}
 
 /** Runs a query or an action, and tells the observer about it. */
 export async function runWith(
@@ -14,14 +33,11 @@ export async function runWith(
   const end = observer?.call({ plugin, caller, kind, name });
 
   try {
-    const input = await withUploads(call.input, async (file) => {
-      if (!files) {
-        throw new Error('A host needs `files` for a view to give a file');
-      }
-
-      return files.upload(file, { plugin, kind, name });
-    });
-    const result = await run(input === undefined ? call : { ...call, input });
+    // Without a file it runs at once, as a browser only lets some things happen
+    // right after a press.
+    const result = await run(
+      hasFiles(call.input) ? await uploaded(call, files) : call,
+    );
     end?.();
 
     return result;

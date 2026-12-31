@@ -116,6 +116,17 @@ export function file(): FileSchema {
   }) as unknown as FileSchema;
 }
 
+/** Whether an input has a file that `withUploads` would replace. */
+export function hasFiles(input: unknown): boolean {
+  if (input instanceof Blob) {
+    return true;
+  }
+
+  return Array.isArray(input) || isRecord(input)
+    ? Object.values(input).some(hasFiles)
+    : false;
+}
+
 /** The same input, with the `id` that `upload` gives in place of each file. */
 export async function withUploads(
   input: unknown,
