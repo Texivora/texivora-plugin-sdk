@@ -64,24 +64,26 @@ function isRef(value: unknown): value is ValueRef {
   );
 }
 
-const safeAddress = /^(?:https?:|mailto:|tel:|[/?#]|\.{1,2}\/|$)/i;
+/** What some attributes can have. The others take any value. */
+const limitedAttributes = z.object({
+  alt: z.string().optional(),
+  /** It leads somewhere, and runs nothing. */
+  href: z
+    .string()
+    .regex(/^(?:https?:|mailto:|tel:|[/?#]|\.{1,2}\/|$)/i)
+    .optional(),
+  /**
+   * It loads by itself, so it names no other site, however a browser reads
+   * slashes and spaces.
+   */
+  src: z
+    .string()
+    .regex(/^(?:\/(?!\/)|\.{1,2}\/)[^\\\s\p{Cc}]*$/u)
+    .optional(),
+});
 
-/** Of the host's own site, however a browser reads slashes and spaces. */
-const ownAddress = /^(?:\/(?!\/)|\.{1,2}\/)[^\\\s\p{Cc}]*$/u;
-
-/** What the attributes with an address can have. */
-const addresses: Readonly<Record<string, RegExp>> = {
-  // It leads somewhere, and runs nothing.
-  href: safeAddress,
-  // It loads by itself, so nobody else may learn that it does.
-  src: ownAddress,
-};
-
-/** Whether an attribute can have a value. Most take any. */
 function isAllowed(name: string, value: unknown) {
-  const allowed = Object.hasOwn(addresses, name) ? addresses[name] : undefined;
-
-  return !allowed || (typeof value === 'string' && allowed.test(value));
+  return limitedAttributes.safeParse({ [name]: value }).success;
 }
 
 type Choice<Item> =
@@ -551,7 +553,7 @@ export function drawUi(
 
       switch (typeof value) {
         case 'boolean':
-          if (Object.hasOwn(addresses, name)) {
+          if (!isAllowed(name, value)) {
             return [];
           }
 

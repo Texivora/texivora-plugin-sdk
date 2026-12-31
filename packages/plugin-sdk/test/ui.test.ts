@@ -250,6 +250,22 @@ it('draws an image only from the site of the host', () => {
   }
 });
 
+it('keeps an image without words for it a decoration', () => {
+  const picture = definePlugin({
+    type: 'ui',
+    name: 'Picture',
+    props: { caption: z.union([z.string(), z.literal(false)]) },
+    render: ({ html, props }) => html.img({ alt: props.caption }),
+  });
+
+  expect(draw(picture, { caption: 'A cat' }).nodes).toMatchObject([
+    { attributes: { alt: 'A cat' } },
+  ]);
+  expect(draw(picture, { caption: false }).nodes).toMatchObject([
+    { attributes: { alt: '' } },
+  ]);
+});
+
 it('is a component for the features that use it', () => {
   const page = definePlugin({
     type: 'feature',
