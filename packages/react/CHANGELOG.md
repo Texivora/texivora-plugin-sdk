@@ -1,5 +1,14 @@
 # @texivora/plugin-sdk-react
 
+## 0.14.1
+
+### Patch Changes
+
+- 6537c40: A placeholder can give a component to what it draws, such as `view({ item: view() })`. What code gives to draw uses the plugins of that code, not those of the plugin that draws it.
+- 6537c40: `lazyView` also loads again after a `load` that throws at once.
+- Updated dependencies [6537c40]
+  - @texivora/plugin-sdk@0.26.1
+
 ## 0.14.0
 
 ### Minor Changes

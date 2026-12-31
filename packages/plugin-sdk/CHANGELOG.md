@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.26.1
+
+### Patch Changes
+
+- 6537c40: A placeholder can give a component to what it draws, such as `view({ item: view() })`. What code gives to draw uses the plugins of that code, not those of the plugin that draws it.
+
 ## 0.26.0
 
 ### Minor Changes
