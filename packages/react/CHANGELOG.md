@@ -1,5 +1,16 @@
 # @texivora/plugin-sdk-react
 
+## 0.13.0
+
+### Minor Changes
+
+- b46b095: Let queries and actions read the files a plugin keeps, take a file with `file()`, and let views give and read files
+
+### Patch Changes
+
+- Updated dependencies [b46b095]
+  - @texivora/plugin-sdk@0.25.0
+
 ## 0.12.0
 
 ### Minor Changes
