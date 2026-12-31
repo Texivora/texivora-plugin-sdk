@@ -152,7 +152,7 @@ export function useFor(
     return Object.freeze({
       query: remember(query) as typeof query,
       action: remember(action) as typeof action,
-      openFile: async (id: string) => {
+      openFile: remember(async (id: string) => {
         check();
 
         if (!host.openFileOf) {
@@ -160,7 +160,7 @@ export function useFor(
         }
 
         return host.openFileOf(plugin, fileIdSchema.parse(id), context);
-      },
+      }),
     });
   }
 
