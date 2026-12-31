@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -16,7 +17,7 @@ import {
   type PluginObserver,
   view,
 } from '@texivora/plugin-sdk';
-import { useEffect, useState } from 'react';
+import { type ReactNode, StrictMode, useEffect, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { z } from 'zod';
 import {
@@ -32,6 +33,7 @@ import {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -151,7 +153,9 @@ it('draws what plugins contribute, and runs what they ask', async () => {
 
   // One fails, as its plugin does not use the plugin that it asks for.
   expect(await screen.findByText('Hi Robin')).toBeTruthy();
-  expect(screen.getAllByText('Failed')).toHaveLength(1);
+  expect(
+    await screen.findAllByText('Failed', {}, { timeout: 3000 }),
+  ).toHaveLength(1);
   await waitFor(() =>
     expect(screen.getByText('unknown_capability')).toBeTruthy(),
   );
@@ -174,33 +178,98 @@ it('draws what plugins contribute, and runs what they ask', async () => {
   );
 });
 
-it('draws a view again once the placeholder gives something else', () => {
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+/** What draws the greeting, which fails as long as `draw` throws. */
+function greetingView(draw: (name: string) => ReactNode) {
+  const [, , greeting] = contributionsTo(greeter, core, 'bar');
   const { View } = defineViews(greeter, {
-    greeting: ({ name }) => {
-      if (name === 'Nobody') {
-        throw new Error('There is nobody to greet');
-      }
-
-      return <p>{`Hi ${name}`}</p>;
-    },
+    greeting: ({ name }) => draw(name),
     broken: () => null,
     nosy: () => null,
   });
-  const [, , greeting] = contributionsTo(greeter, core, 'bar');
-  const plugins = [{ plugin: greeter, View }];
+
+  return { view: greeting!.value.view, plugins: [{ plugin: greeter, View }] };
+}
+
+/** Lets the time go by after which a view that failed is tried again. */
+async function retryViews(times = 3) {
+  for (const wait of [100, 400, 1000].slice(0, times)) {
+    await act(() => vi.advanceTimersByTimeAsync(wait));
+  }
+}
+
+it('tries a view that failed again, and then tells the host why', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  let isBroken = true;
+  const { view, plugins } = greetingView((name) => {
+    if (isBroken) {
+      throw new Error('Not ready');
+    }
+
+    return <p>{`Hi ${name}`}</p>;
+  });
+  const onFailure = vi.fn();
+  const run = async () => undefined;
+  const { unmount } = render(
+    <StrictMode>
+      <PluginHost plugins={plugins} run={run} onFailure={onFailure}>
+        <PluginView
+          plugin={greeter}
+          view={view}
+          props={{ name: 'Robin' }}
+          loading={<i>Loading</i>}
+          failed={({ error, retry }) => (
+            <button type='button' onClick={retry}>
+              {`${error}`}
+            </button>
+          )}
+        />
+      </PluginHost>
+    </StrictMode>,
+  );
+  expect(screen.getByText('Loading')).toBeTruthy();
+  await retryViews(2);
+  expect(onFailure).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(onFailure).toHaveBeenCalledOnce();
+  expect(onFailure.mock.calls[0]?.[0]).toMatchObject({
+    plugin: { name: 'Greeter' },
+    error: { plugin: 'Greeter', part: 'greeting', step: 'drawing' },
+  });
+
+  // Someone can start over, and it may only work a little later.
+  fireEvent.click(screen.getByRole('button', { name: /failed while drawing/ }));
+  expect(screen.getByText('Loading')).toBeTruthy();
+  isBroken = false;
+  await retryViews(1);
+  expect(screen.getByText('Hi Robin')).toBeTruthy();
+  expect(onFailure).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it('draws a view again once the placeholder gives something else', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { view, plugins } = greetingView((name) => {
+    if (name === 'Nobody') {
+      throw new Error('There is nobody to greet');
+    }
+
+    return <p>{`Hi ${name}`}</p>;
+  });
   const run = async () => undefined;
   const drawFor = (name: string) => (
     <PluginHost plugins={plugins} run={run}>
       <PluginView
         plugin={greeter}
-        view={greeting!.value.view}
+        view={view}
         props={{ name }}
         failed={<b>Failed</b>}
       />
     </PluginHost>
   );
   const { rerender } = render(drawFor('Nobody'));
+  await retryViews();
   expect(screen.getByText('Failed')).toBeTruthy();
 
   rerender(drawFor('Robin'));

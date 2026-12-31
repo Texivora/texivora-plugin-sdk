@@ -398,8 +398,44 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 | `plugin`  | The plugin that contributed the view                                                                                                                                                                                  |
 | `view`    | The view that it contributed                                                                                                                                                                                          |
 | `props`   | What the placeholder gives. The component gets only the ones it takes. A view that the plugin gave props, as above, keeps its own and ignores these. One made with `with` keeps its own and gets the others from here |
-| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one                                                                                                                                                  |
-| `failed`  | Shown when drawing it throws. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that                                                                      |
+| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one, and while a view that failed waits to be tried again                                                                                            |
+| `failed`  | Shown when it can't be drawn. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that                                                                      |
+
+### When a view fails
+
+`PluginView` tries a view that throws three more times, within about 1.5 seconds. If it still fails, `failed` shows in its place. The application hears why through the `onFailure` of `PluginHost`:
+
+```tsx
+import { isPluginError } from '@texivora/plugin-sdk';
+import { PluginHost, type ViewFailure } from '@texivora/plugin-sdk-react';
+
+function tellWhy({ plugin, error }: ViewFailure) {
+  // Such as `Greeter › greeting failed while drawing`.
+  const why = isPluginError(error) ? error.message : 'It could not be drawn.';
+
+  showMessage(`${plugin.name} stopped working. ${why}`);
+}
+
+<PluginHost plugins={plugins} run={run} onFailure={tellWhy}>
+  <Home />
+</PluginHost>;
+```
+
+`plugin` is the one that put the view there. The `error` can be of another plugin, when a component of that one failed inside the view. To leave a plugin out from then on, give `PluginHost` a list of `plugins` without it.
+
+`failed` can also be a function. It gets the same, and a `retry` to draw the view again:
+
+```tsx
+<PluginView
+  plugin={plugin}
+  view={value.view}
+  failed={({ plugin, retry }) => (
+    <button type='button' onClick={retry}>
+      Load {plugin.name} again
+    </button>
+  )}
+/>;
+```
 
 ### Use a query or an action
 

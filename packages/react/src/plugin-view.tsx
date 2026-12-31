@@ -10,12 +10,18 @@ import {
 import {
   Component,
   type ComponentType,
+  type ContextType,
   type ReactNode,
   Suspense,
   useEffect,
   useMemo,
 } from 'react';
-import { type PluginHostOptions, useHost } from './host-context.js';
+import {
+  HostContext,
+  type PluginHostOptions,
+  useHost,
+  type ViewFailure,
+} from './host-context.js';
 import { ResolvedComponent } from './resolved-component.js';
 import { runWith } from './run-with.js';
 
@@ -25,11 +31,22 @@ export interface PluginViewProps {
   view: View;
   /** What the placeholder gives. The component gets only what it takes. */
   props?: Readonly<Record<string, unknown>> | undefined;
-  /** Shown while the plugin's views load. */
+  /** Shown while the plugin's views load, and until a failed one is tried again. */
   loading?: ReactNode;
-  /** Shown when it cannot be drawn. */
-  failed?: ReactNode;
+  /** Shown when it cannot be drawn. A function gets why, and can start over. */
+  failed?: ReactNode | ((failure: FailedView) => ReactNode);
 }
+
+/** What `failed` gets of a view that could not be drawn. */
+export interface FailedView extends ViewFailure {
+  /** Draws it again, and tries as often as the first time. */
+  retry(): void;
+}
+
+/** How long it waits before it tries again, each time in milliseconds. */
+const waits = [100, 400, 1000];
+/** After this long, a view worked, and a later error in it is a new one. */
+const settledAfter = 10_000;
 
 function hasComponent(owner: UsablePlugin, name: string) {
   // A `ui` plugin is one component itself.
@@ -150,14 +167,81 @@ function givesSame(one: PluginViewProps['props'], other: typeof one) {
   );
 }
 
-type State = { failure?: { error: unknown } | undefined };
+/** Says once that what is beside it has been drawn for a while. */
+function Settled({ onSettled }: { onSettled: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(onSettled, settledAfter);
 
-/** Draws one view of a plugin. An error in it stays inside. */
+    return () => clearTimeout(timer);
+  }, [onSettled]);
+
+  return null;
+}
+
+type State = {
+  failure?: { error: unknown } | undefined;
+  /** How often it was tried again since it last worked. */
+  retries: number;
+};
+
+/**
+ * Draws one view of a plugin. An error in it stays inside. It is tried again
+ * three times, and then the host hears of it.
+ */
 export class PluginView extends Component<PluginViewProps, State> {
-  override state: State = {};
+  static override contextType = HostContext;
+  declare context: ContextType<typeof HostContext>;
+  override state: State = { retries: 0 };
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
-  static getDerivedStateFromError(error: unknown): State {
+  static getDerivedStateFromError(error: unknown): Partial<State> {
     return { failure: { error } };
+  }
+
+  private readonly startOver = () => {
+    clearTimeout(this.timer);
+    this.setState({ failure: undefined, retries: 0 });
+  };
+
+  private readonly settle = () => this.setState({ retries: 0 });
+
+  private describe(error: unknown): ViewFailure {
+    const { plugin, view } = this.props;
+
+    return { plugin, view, error: drawingError(plugin, view, error) };
+  }
+
+  /** Draws it again a little later, unless that was done often enough. */
+  private retryLater() {
+    const { retries } = this.state;
+    const wait = waits[retries];
+    clearTimeout(this.timer);
+
+    if (wait !== undefined) {
+      this.timer = setTimeout(
+        () => this.setState({ failure: undefined, retries: retries + 1 }),
+        wait,
+      );
+    }
+
+    return wait !== undefined;
+  }
+
+  override componentDidMount() {
+    // In strict mode, React unmounts it once, which stopped the timer.
+    if (this.state.failure) {
+      this.retryLater();
+    }
+  }
+
+  override componentDidCatch(error: unknown) {
+    if (!this.retryLater()) {
+      this.context?.onFailure?.(this.describe(error));
+    }
+  }
+
+  override componentWillUnmount() {
+    clearTimeout(this.timer);
   }
 
   override componentDidUpdate({ plugin, view, props }: PluginViewProps) {
@@ -168,22 +252,35 @@ export class PluginView extends Component<PluginViewProps, State> {
         view !== this.props.view ||
         !givesSame(props, this.props.props))
     ) {
-      this.setState({ failure: undefined });
+      this.startOver();
     }
   }
 
+  private renderFailure(error: unknown) {
+    const { loading, failed } = this.props;
+
+    if (this.state.retries < waits.length) {
+      return loading;
+    }
+
+    return typeof failed === 'function'
+      ? failed({ ...this.describe(error), retry: this.startOver })
+      : failed;
+  }
+
   override render() {
-    const { plugin, view, loading, failed } = this.props;
+    const { plugin, view, loading } = this.props;
     const { failure } = this.state;
 
     return (
       <>
         <ObserveView plugin={plugin} view={view} failure={failure} />
         {failure ? (
-          failed
+          this.renderFailure(failure.error)
         ) : (
           <Suspense fallback={loading}>
             <Drawn {...this.props} />
+            <Settled onSettled={this.settle} />
           </Suspense>
         )}
       </>

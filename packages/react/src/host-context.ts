@@ -4,6 +4,7 @@ import {
   MissingHostError,
   type PluginObserver,
   type UsablePlugin,
+  type View,
 } from '@texivora/plugin-sdk';
 import { createContext, use } from 'react';
 import type { DefinedViews } from './views.js';
@@ -36,6 +37,15 @@ export interface HostFiles {
   read(id: string, plugin: FeaturePlugin): Promise<Blob>;
 }
 
+/** A view that could not be drawn, also after it was tried again. */
+export interface ViewFailure {
+  /** The plugin that put it there, which can use the one that failed. */
+  plugin: FeaturePlugin;
+  view: View;
+  /** The error of the component that failed, or whatever else was thrown. */
+  error: unknown;
+}
+
 export interface PluginHostOptions {
   plugins: readonly HostedPlugin[];
   /**
@@ -50,6 +60,11 @@ export interface PluginHostOptions {
   allows?: ((capability: AskedCapability) => boolean) | undefined;
   /** Without it, views can neither give files nor read them. */
   files?: HostFiles | undefined;
+  /**
+   * Hears of each view that could not be drawn, once it was tried again. It can
+   * tell the person, or leave the plugin out from then on.
+   */
+  onFailure?: ((failure: ViewFailure) => void) | undefined;
   /** Watches what is drawn and run, such as devtools. */
   observer?: PluginObserver | undefined;
 }

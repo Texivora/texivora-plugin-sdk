@@ -44,6 +44,17 @@ export type UsedComponents<P extends FeaturePlugin> = {
   >;
 };
 
+/**
+ * What was given, without the `data-*` attributes that tools for developers put
+ * on every element, such as where it is in the code. JSX lets anyone write
+ * those, and no component can have a prop with such a name.
+ */
+function withoutMarks(given: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(given).filter(([name]) => !name.startsWith('data-')),
+  );
+}
+
 /** One component of a plugin, for the code of another one. */
 function usedComponent(plugin: UsablePlugin, name: string) {
   function Used({
@@ -66,7 +77,9 @@ function usedComponent(plugin: UsablePlugin, name: string) {
     }
 
     return (
-      <ResolvedComponent view={resolveComponent(plugin, name, given)}>
+      <ResolvedComponent
+        view={resolveComponent(plugin, name, withoutMarks(given))}
+      >
         {/* What is inside belongs to the plugin that put it there. A view can
             ask whether there is anything. */}
         {children === undefined || children === null || children === false ? (

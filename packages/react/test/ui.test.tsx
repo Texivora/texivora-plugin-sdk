@@ -289,7 +289,10 @@ it('defines a ui plugin that is its own React component', () => {
   });
   const pressed = vi.fn();
   const views = defineViews(app, {
-    screen: () => <Item label='Drawn' onPress={pressed} />,
+    screen: () => (
+      // Tools for developers put such an attribute on everything in code.
+      <Item data-source='app.tsx:1:1' label='Drawn' onPress={pressed} />
+    ),
   });
 
   expect([Item.type, Item.name, Item.parts]).toEqual(['ui', 'Item', ['root']]);
