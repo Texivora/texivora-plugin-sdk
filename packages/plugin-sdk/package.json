@@ -1,6 +1,6 @@
 {
   "name": "@texivora/plugin-sdk",
-  "version": "0.26.1",
+  "version": "0.27.0",
   "type": "module",
   "license": "MIT",
   "files": [
