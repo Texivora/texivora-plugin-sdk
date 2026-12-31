@@ -105,6 +105,15 @@ export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
 export { UnusedPluginError } from './errors/unused-plugin.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
+export type {
+  FileSchema,
+  NewFile,
+  OpenedFile,
+  PluginFileReader,
+  PluginFiles,
+  StoredFile,
+} from './files.js';
+export { file, withUploads } from './files.js';
 export type { ResolvedCapability, UsablePlugin } from './find.js';
 export { resolveCapability, uiPart } from './find.js';
 export type {
@@ -176,11 +185,8 @@ export type {
 } from './settings-and-placeholders.js';
 export { settingChangeSchema } from './settings-and-placeholders.js';
 export type {
-  NewFile,
-  PluginFiles,
   PluginStorage,
   StoredChange,
-  StoredFile,
   StoredFind,
   StoredWhere,
 } from './storage.js';

@@ -15,15 +15,16 @@ import { InvalidRequestError } from './errors/invalid-request.js';
 import { PermissionDeniedError } from './errors/permission-denied.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import type { FeaturePlugin } from './feature.js';
-import { type Plugin, parsePlugin } from './plugin.js';
-import { isErrorOf, partError } from './plugin-errors.js';
 import {
   filesFor,
+  type OpenedFile,
+  type PluginFileReader,
   type PluginFiles,
-  type PluginStorage,
   type StoredFile,
-  storageFor,
-} from './storage.js';
+} from './files.js';
+import { type Plugin, parsePlugin } from './plugin.js';
+import { isErrorOf, partError } from './plugin-errors.js';
+import { type PluginStorage, storageFor } from './storage.js';
 import {
   type Commit,
   type PluginTables,
@@ -47,6 +48,7 @@ export interface ExecutionContext {
 export interface QueryContext<Tables extends PluginTables = PluginTables>
   extends ExecutionContext {
   readonly tables: TableReaders<Tables>;
+  readonly files: PluginFileReader;
 }
 
 /** What an action gets. It writes with `commit`, and keeps files with `files`. */
@@ -72,6 +74,14 @@ interface FilesHost {
    * what is in it, so one that is there already is the same file.
    */
   saveFile?(file: StoredFile, context: ExecutionContext): Promise<void>;
+  /**
+   * Finds a file that was kept for this plugin and scope, or gives nothing. It
+   * must never give the file of another one.
+   */
+  openFile?(
+    id: string,
+    context: ExecutionContext,
+  ): Promise<OpenedFile | undefined>;
 }
 
 interface StorageHost {
@@ -237,15 +247,16 @@ export function defineServer<
     capability: Pick<CapabilityRequest, 'kind' | 'name'>,
     host: Partial<StorageHost> & FilesHost,
   ) {
-    const kept = filesFor(
-      host.saveFile && ((file) => host.saveFile?.(file, context)),
-    );
+    const kept = filesFor({
+      save: host.saveFile && ((file) => host.saveFile?.(file, context)),
+      open: host.openFile && ((id) => host.openFile?.(id, context)),
+    });
     // A query that writes would skip what decides who can change something.
-    const files = capability.kind === 'action' && { files: kept.files };
+    const files = capability.kind === 'action' ? kept.files : kept.reader;
 
     if (Object.keys(declaredTables).length === 0) {
       return {
-        context: Object.freeze({ ...context, tables: {}, ...files }),
+        context: Object.freeze({ ...context, tables: {}, files }),
         close: kept.close,
       };
     }
@@ -265,7 +276,7 @@ export function defineServer<
         ...context,
         tables,
         ...(capability.kind === 'action' && { commit }),
-        ...files,
+        files,
       }),
       close: () => {
         close();

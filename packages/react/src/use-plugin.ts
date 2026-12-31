@@ -15,7 +15,7 @@ import { runWith } from './run-with.js';
  * and those of the plugins in its `uses` that are not internal.
  */
 export function usePlugin<const P extends FeaturePlugin>(plugin: P): Client<P> {
-  const { run, observer } = useHost();
+  const { run, files, observer } = useHost();
   const caller = use(DrawnPluginContext);
 
   return useMemo(() => {
@@ -43,7 +43,10 @@ export function usePlugin<const P extends FeaturePlugin>(plugin: P): Client<P> {
         throw new UnknownCapabilityError();
       }
 
-      return runWith({ run, observer }, { plugin, caller, kind, name, input });
+      return runWith(
+        { run, files, observer },
+        { plugin, caller, kind, name, input },
+      );
     });
-  }, [run, observer, caller, plugin]);
+  }, [run, files, observer, caller, plugin]);
 }

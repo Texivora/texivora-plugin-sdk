@@ -407,7 +407,7 @@ A view can use everything of its own plugin, and what is not internal in the plu
 
 `query` and `action` stay the same between renders, so they also work with a library that caches results.
 
-`usePlugin`, `useAllowed`, `useContributions`, `PluginView` and the components of plugins throw a `MissingHostError` without a `PluginHost` around them.
+`usePlugin`, `useAllowed`, `useContributions`, `useFiles`, `PluginView` and the components of plugins throw a `MissingHostError` without a `PluginHost` around them.
 
 ### Use the components of another plugin
 
@@ -515,6 +515,45 @@ function App() {
 - A view asks for its own buttons with `useAllowed`, such as `const canGreet = useAllowed(workspace, 'greeting')`. It throws an `UnknownCapabilityError` for a name that the plugin does not have.
 
 `allows` is also asked about what has `browser: true`, which nobody has to be allowed, so return `true` for that. Without `allows`, everything is allowed. Keep it the same between renders, like `run`. It only decides what shows: `run`, and the server behind it, still have to refuse a call.
+
+### Give and read files
+
+`PluginHost` takes `files` to let views work with the files of their plugin:
+
+```tsx
+import type { HostFiles } from '@texivora/plugin-sdk-react';
+
+const files: HostFiles = {
+  upload: async (file, { plugin, name }) => {
+    const response = await fetch(`/plugins/${plugin.name}/files?for=${name}`, {
+      method: 'POST',
+      body: file,
+    });
+
+    if (!response.ok) {
+      throw new Error('The file could not be uploaded.');
+    }
+
+    const { id } = await response.json();
+
+    return id;
+  },
+  read: async (id, plugin) => {
+    const response = await fetch(`/plugins/${plugin.name}/files/${id}`);
+
+    if (!response.ok) {
+      throw new Error('The file could not be read.');
+    }
+
+    return response.blob();
+  },
+};
+```
+
+- `upload` runs for each `File` or `Blob` that a view gives to a query or an action, before `run`. It returns the `id` of the file, and `run` gets that in its place. The `id` has to be the one that [`file()`](../plugin-sdk/README.md#take-a-file-that-someone-chose) takes: the SHA-256 of the bytes, as 64 hexadecimal digits.
+- `read` runs when a view reads a file with `useFiles`: `const { read } = useFiles()`, then `await read(id)`. A view only reads the files of its own plugin, and `useFiles` throws a `MissingHostError` outside of a view or without `files`.
+
+Keep `files` the same between renders, like `run`. The server has to check both, as a browser can ask for anything.
 
 ### Watch what plugins do
 

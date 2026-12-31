@@ -539,9 +539,52 @@ actions: {
 },
 ```
 
-`save` takes the `bytes` as a `Uint8Array`, and a `contentType`. The `id` comes from the bytes, so saving the same ones again gives the same `id` and no second file. A file is saved at once and not with a `commit`, so it stays when the action fails after that. A query has no `files`.
+`save` takes the `bytes` as a `Uint8Array`, and a `contentType`. The `id` comes from the bytes, so saving the same ones again gives the same `id` and no second file. A file is saved at once and not with a `commit`, so it stays when the action fails after that.
 
-A host needs `saveFile` for this. It gets the file, which is its `id`, `bytes` and `contentType`, and the context. Without it, `save` throws. The host has to keep the file for this plugin and the scope, so that no other gets it by its `id`, and limits how big it can be. How a file is shown to people is up to the host too. The types are `NewFile`, `StoredFile` and `PluginFiles`.
+`open` finds a file again by its `id`. A query can use it too, but has no `save`:
+
+```ts
+queries: {
+  license: async ({ files }, { file }) => {
+    const opened = await files.open(file);
+
+    return opened && new TextDecoder().decode(await opened.bytes());
+  },
+},
+```
+
+It gives the `contentType`, the `size` in bytes, and `bytes()`, which reads what is in the file. For an `id` that the plugin has no file with, it gives `undefined`.
+
+#### Take a file that someone chose
+
+A query or an action takes a file with `file()` in its `input`:
+
+```ts
+import { definePlugin, file } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const fonts = definePlugin({
+  type: 'feature',
+  name: 'Fonts',
+  actions: {
+    upload: {
+      label: 'Upload a font',
+      input: z.strictObject({ family: z.string(), font: file() }),
+    },
+  },
+});
+```
+
+A view gives it the `File` or `Blob`, such as `action('upload', { family, font })`. The host uploads that first, so the function on the server gets the `id` of the file, to `open` it with. Whoever has no view, such as an agent, gives an `id`. The `contentType` is what the browser said, so check what is in the file before you rely on it.
+
+#### Host the files
+
+A host needs `saveFile` and `openFile` for this. Without them, `save` and `open` throw.
+
+- `saveFile` gets the file, which is its `id`, `bytes` and `contentType`, and the context. It keeps the file for this plugin and the scope, and limits how big it can be.
+- `openFile` gets the `id` and the context, and gives the file or `undefined`. It must never give one of another plugin or scope.
+
+`withUploads(input, upload)` is for a host that sends an input to its server. It gives a copy with every `Blob` replaced by the `id` that `upload` returned for it. The `PluginHost` of `@texivora/plugin-sdk-react` does that itself, with [`files`](../react/README.md#give-and-read-files). The types are `NewFile`, `StoredFile`, `OpenedFile`, `PluginFiles`, `PluginFileReader` and `FileSchema`.
 
 ### Build on other plugins
 
