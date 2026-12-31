@@ -632,6 +632,83 @@ A host needs `saveFile` for `save` and `openFile` for `open`. Without its own on
 
 `withUploads(input, upload)` is for a host that sends an input to its server. It gives a copy where each `Blob` is replaced by the `id` that `upload` returned for it. It finds the input itself, and those in arrays and plain objects, but not in an instance of a class. `hasFiles(input)` tells whether there is one. The `PluginHost` of `@texivora/plugin-sdk-react` does that itself, with [`files`](../react/README.md#give-and-read-files). The types are `NewFile`, `StoredFile`, `OpenedFile`, `PluginFiles`, `PluginFileReader` and `FileSchema`.
 
+### Use another plugin on the server
+
+A query or an action gets `use` for the features in the `uses` of its plugin, as a view has `usePlugin`. This action makes a PDF and puts it in a file of another plugin:
+
+```ts
+import { definePlugin, defineServer, file } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const documents = definePlugin({
+  type: 'feature',
+  name: 'Documents',
+  queries: {
+    read: {
+      label: 'Read a document',
+      input: z.strictObject({ id: z.string() }),
+      output: z.strictObject({ content: file() }),
+    },
+  },
+  actions: {
+    replace: {
+      label: 'Replace a document',
+      input: z.strictObject({ id: z.string(), content: file() }),
+    },
+  },
+});
+
+const printer = definePlugin({
+  type: 'feature',
+  name: 'Printer',
+  uses: { documents },
+  actions: {
+    print: {
+      label: 'Make a PDF',
+      input: z.strictObject({ source: z.string(), result: z.string() }),
+    },
+  },
+});
+
+const printerServer = defineServer(printer, {
+  queries: {},
+  actions: {
+    print: async ({ use }, { source, result }) => {
+      const { query, action, openFile } = use(documents);
+      const { content } = await query('read', { id: source });
+      const opened = await openFile(content);
+
+      if (!opened) {
+        throw new printer.errors.print('This document is not there any more.');
+      }
+
+      const pdf = await makePdf(await opened.bytes());
+      await action('replace', { id: result, content: new Blob([pdf]) });
+    },
+  },
+});
+```
+
+`makePdf` stands for your own code. It gives the bytes of the PDF as a `Uint8Array<ArrayBuffer>`, such as from `new Uint8Array(await response.arrayBuffer())`.
+
+- `query` and `action` take and give the same as in a view, for everything that is not `internal` or `browser`. What `use` gives to a query has no `action`.
+- `openFile` gives a file of the other plugin, the same way as [`files.open`](#keep-files) gives one of its own.
+- For a `file()` in the input, give a `Blob`. The other plugin then has that file.
+- The other plugin checks its input, and the host checks that the person can use it, as if they did so themselves. If it fails and its author gave a [reason](#say-why), people read that, unless you catch the error.
+- What the other plugin saves with its `commit` is saved then. It stays when your action fails after that, unless the host saves everything together.
+
+`use` throws an `UnusedPluginError` for a plugin that is not in `uses`. Unless you catch that, whoever asked gets the [error of your query or action](#errors-of-a-plugin), like for anything else that it throws. `use` only works until the function of the query or action is done. The types are `PluginAccess` for an action and `PluginReader` for a query.
+
+#### Host the use of other plugins
+
+A host needs `usePlugin` for `query` and `action`, `giveFile` for a `Blob` in their input, and `openFileOf` for `openFile`. Without its own one, each throws.
+
+All three get the context of the plugin that called `use`. Its `installationId` is of that plugin, so find the installation of the other one in the same workspace and application, and use that.
+
+- `usePlugin` gets the other plugin, the request and the context. It runs the request with `execute` of that plugin's server and gives the result. Pass `authorize` as for any other request, so that the person has to be allowed to use both plugins.
+- `giveFile` gets the other plugin, an object with the `file` as a `Blob` and the `kind` and `name` of the query or action it is for, and the context. It keeps the file for that plugin and the scope, and gives the `id`. It is called before `usePlugin`, so check first that the person can use that query or action.
+- `openFileOf` gets the other plugin, the `id` and the context, and gives the file or `undefined`. It must never give one of another plugin or scope, or one that the person can't open.
+
 ### Build on other plugins
 
 A `feature` can build on others through these optional fields:
