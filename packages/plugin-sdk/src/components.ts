@@ -175,12 +175,22 @@ const viewMark = Symbol.for('@texivora/plugin-sdk/draws-view');
 // Never there when it runs. It says which props the one who draws it has.
 declare const gives: unique symbol;
 
+/**
+ * The props that the placeholder gives, as code has them. One that is another
+ * component is whatever that one can be, as it is not placed as data.
+ */
+type PropsGiven<Gives extends PropDefinitions> = {
+  [Name in keyof ResolvePropsAsDefined<Gives>]: Name extends keyof Gives &
+    keyof PropsInput<Gives>
+    ? [GivesOf<Gives[Name]>] extends [never]
+      ? ResolvePropsAsDefined<Gives>[Name]
+      : PropsInput<Gives>[Name]
+    : never;
+};
+
 /** The schema of a component to draw, where the placeholder gives `Gives`. */
 export interface ViewSchema<Gives extends PropDefinitions = PropDefinitions>
-  extends z.ZodType<
-    View,
-    FilledView | DrawableWith<ResolvePropsAsDefined<Gives>>
-  > {
+  extends z.ZodType<View, FilledView | DrawableWith<PropsGiven<Gives>>> {
   readonly [gives]: Gives;
 }
 
