@@ -218,6 +218,54 @@ it('leaves out a link that runs something', () => {
   expect(hrefOf('data:text/html,hi')).toBeUndefined();
 });
 
+it('draws an image only from the site of the host', () => {
+  const picture = definePlugin({
+    type: 'ui',
+    name: 'Picture',
+    props: { image: z.string() },
+    render: ({ html, props }) => html.img({ src: props.image }),
+  });
+
+  const attributesOf = (image: string) => {
+    const [node] = draw(picture, { image }).nodes;
+
+    return typeof node === 'object' && node.type === 'element'
+      ? node.attributes
+      : undefined;
+  };
+
+  expect(attributesOf('/images/1.png')).toEqual({
+    src: '/images/1.png',
+    alt: '',
+  });
+
+  for (const elsewhere of [
+    'https://example.com/1.png',
+    '//example.com/1.png',
+    '/\\example.com/1.png',
+    '/\t/example.com/1.png',
+    'data:image/svg+xml,hi',
+  ]) {
+    expect(attributesOf(elsewhere)).toEqual({ alt: '' });
+  }
+});
+
+it('keeps an image without words for it a decoration', () => {
+  const picture = definePlugin({
+    type: 'ui',
+    name: 'Picture',
+    props: { caption: z.union([z.string(), z.literal(false)]) },
+    render: ({ html, props }) => html.img({ alt: props.caption }),
+  });
+
+  expect(draw(picture, { caption: 'A cat' }).nodes).toMatchObject([
+    { attributes: { alt: 'A cat' } },
+  ]);
+  expect(draw(picture, { caption: false }).nodes).toMatchObject([
+    { attributes: { alt: '' } },
+  ]);
+});
+
 it('is a component for the features that use it', () => {
   const page = definePlugin({
     type: 'feature',

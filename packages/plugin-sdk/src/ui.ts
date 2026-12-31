@@ -12,6 +12,7 @@ import { pluginEditsSchema } from './edits.js';
 import { uiPart } from './find.js';
 import {
   html,
+  isVoidTag,
   nodeSchema,
   propsFor,
   toData,
@@ -63,11 +64,26 @@ function isRef(value: unknown): value is ValueRef {
   );
 }
 
-const safeAddress = /^(?:https?:|mailto:|tel:|[/?#]|\.{1,2}\/|$)/i;
+/** What some attributes can have. The others take any value. */
+const limitedAttributes = z.object({
+  alt: z.string().optional(),
+  /** It leads somewhere, and runs nothing. */
+  href: z
+    .string()
+    .regex(/^(?:https?:|mailto:|tel:|[/?#]|\.{1,2}\/|$)/i)
+    .optional(),
+  /**
+   * It loads by itself, so it names no other site, however a browser reads
+   * slashes and spaces.
+   */
+  src: z
+    .string()
+    .regex(/^(?:\/(?!\/)|\.{1,2}\/)[^\\\s\p{Cc}]*$/u)
+    .optional(),
+});
 
-/** Whether a link leads somewhere, and runs nothing. */
-function isSafeAddress(value: unknown) {
-  return typeof value === 'string' && safeAddress.test(value);
+function isAllowed(name: string, value: unknown) {
+  return limitedAttributes.safeParse({ [name]: value }).success;
 }
 
 type Choice<Item> =
@@ -285,7 +301,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
               refuse(...here, name);
             } else if (isRef(value)) {
               checkRef(value, depth, [...here, name]);
-            } else if (name === 'href' && !isSafeAddress(value)) {
+            } else if (!isAllowed(name, value)) {
               refuse(...here, name);
             }
           }
@@ -302,7 +318,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
             parts.add(node.part);
           }
 
-          if (node.tag === 'hr' && node.children) {
+          if (isVoidTag(node.tag) && node.children) {
             refuse(...here, 'children');
           }
 
@@ -537,7 +553,7 @@ export function drawUi(
 
       switch (typeof value) {
         case 'boolean':
-          if (name === 'href') {
+          if (!isAllowed(name, value)) {
             return [];
           }
 
@@ -545,9 +561,7 @@ export function drawUi(
           return [[name, /^(?:aria|data)-/.test(name) ? `${value}` : value]];
         case 'string':
         case 'number':
-          return name === 'href' && !isSafeAddress(value)
-            ? []
-            : [[name, value]];
+          return isAllowed(name, value) ? [[name, value]] : [];
         case 'undefined':
           return [];
         default:
@@ -558,6 +572,8 @@ export function drawUi(
     return {
       ...(tag === 'button' && { type: 'button' }),
       ...(tag === 'a' && { rel: 'noopener' }),
+      // Without words for it, an image only decorates.
+      ...(tag === 'img' && { alt: '' }),
       ...Object.fromEntries(given),
     };
   }

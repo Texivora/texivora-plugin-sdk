@@ -3,6 +3,9 @@ import type { ActionRef } from './capability.js';
 import type { Component, PartOf, PropsInput, PropsOf } from './components.js';
 import { keySchema } from './key.js';
 
+/** The elements with nothing in them. */
+const voidTags = ['hr', 'img'] as const;
+
 /** The elements that a `ui` plugin can be made of. None of them runs code. */
 export const tags = [
   'a',
@@ -24,7 +27,6 @@ export const tags = [
   'h5',
   'h6',
   'header',
-  'hr',
   'label',
   'li',
   'main',
@@ -36,9 +38,15 @@ export const tags = [
   'span',
   'strong',
   'ul',
+  ...voidTags,
 ] as const;
 
 export type Tag = (typeof tags)[number];
+
+/** Whether an element has nothing in it, and no closing tag in HTML. */
+export function isVoidTag(tag: string) {
+  return voidTags.some((name) => name === tag);
+}
 
 /** A value that is only known when it is drawn: a prop, or an item of one. */
 const refSchema = z.strictObject({
@@ -55,17 +63,22 @@ export type ValueRef = z.infer<typeof refSchema>;
 const valueSchema = z.union([z.string(), z.number(), z.boolean(), refSchema]);
 
 const attributeSchema = z.enum([
+  'alt',
   'dir',
   'disabled',
+  'height',
   'hidden',
   'href',
   'htmlFor',
   'lang',
+  'loading',
   'rel',
   'role',
+  'src',
   'tabIndex',
   'target',
   'title',
+  'width',
 ]);
 
 const attributesSchema = z.partialRecord(
@@ -286,8 +299,8 @@ type HtmlOptions<
   css?: Css;
   /** Does the action of a prop when it is pressed. */
   onClick?: Holds<(() => unknown) | undefined>;
-  /** What goes inside: one thing, or a list. A line has nothing in it. */
-  children?: Name extends 'hr' ? undefined : Children;
+  /** What goes inside: one thing, or a list. A line and an image have none. */
+  children?: Name extends (typeof voidTags)[number] ? undefined : Children;
 } & {
   [Name in
     | z.infer<typeof attributeSchema>
