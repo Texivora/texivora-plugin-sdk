@@ -116,13 +116,18 @@ export function file(): FileSchema {
   }) as unknown as FileSchema;
 }
 
+/** An object with fields and nothing of a class, as an input is made of. */
+function isPlain(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
 /** Whether an input has a file that `withUploads` would replace. */
 export function hasFiles(input: unknown): boolean {
   if (input instanceof Blob) {
     return true;
   }
 
-  return Array.isArray(input) || isRecord(input)
+  return Array.isArray(input) || isPlain(input)
     ? Object.values(input).some(hasFiles)
     : false;
 }
@@ -140,7 +145,7 @@ export async function withUploads(
     return Promise.all(input.map((item) => withUploads(item, upload)));
   }
 
-  if (isRecord(input) && Object.getPrototypeOf(input) === Object.prototype) {
+  if (isPlain(input)) {
     return Object.fromEntries(
       await Promise.all(
         Object.entries(input).map(async ([key, value]) => [

@@ -518,28 +518,42 @@ function App() {
 
 ### Give and read files
 
-`PluginHost` takes `files` to let views work with the files of their plugin:
+`PluginHost` takes `files` to let views work with the files of their plugin. This example uses the `ids` from [Host plugins](#host-plugins), as a `name` does not tell plugins apart:
 
 ```tsx
+import { file } from '@texivora/plugin-sdk';
 import type { HostFiles } from '@texivora/plugin-sdk-react';
+import { z } from 'zod';
+
+const uploaded = z.object({ id: file() });
+
+function filesUrl(plugin: object) {
+  const id = ids.get(plugin);
+
+  if (id === undefined) {
+    throw new Error('Unknown plugin.');
+  }
+
+  return `/plugins/${encodeURIComponent(id)}/files`;
+}
 
 const files: HostFiles = {
-  upload: async (file, { plugin, name }) => {
-    const response = await fetch(`/plugins/${plugin.name}/files?for=${name}`, {
+  upload: async (chosen, { plugin, name }) => {
+    const response = await fetch(`${filesUrl(plugin)}?for=${name}`, {
       method: 'POST',
-      body: file,
+      body: chosen,
     });
 
     if (!response.ok) {
       throw new Error('The file could not be uploaded.');
     }
 
-    const { id } = await response.json();
+    const { id } = uploaded.parse(await response.json());
 
     return id;
   },
   read: async (id, plugin) => {
-    const response = await fetch(`/plugins/${plugin.name}/files/${id}`);
+    const response = await fetch(`${filesUrl(plugin)}/${id}`);
 
     if (!response.ok) {
       throw new Error('The file could not be read.');
@@ -550,10 +564,10 @@ const files: HostFiles = {
 };
 ```
 
-- `upload` runs for each `File` or `Blob` that a view gives to a query or an action, before `run`. It returns the `id` of the file, and `run` gets that in its place. The `id` has to be the one that [`file()`](../plugin-sdk/README.md#take-a-file-that-someone-chose) takes: the SHA-256 of the bytes, as 64 hexadecimal digits.
-- `read` runs when a view reads a file with `useFiles`: `const { read } = useFiles()`, then `await read(id)`. A view only reads the files of its own plugin, and `useFiles` throws a `MissingHostError` outside of a view or without `files`.
+- `upload` runs before `run`, for each `File` or `Blob` that a view gives to a query or an action, by itself or in arrays and plain objects. It also gets the `plugin` that has the query or action, its `kind` and its `name`. It returns the `id` of the file, and `run` gets that in its place. The `id` has to be the one that [`file()`](../plugin-sdk/README.md#take-a-file-that-someone-chose) takes: the SHA-256 of the bytes, as 64 lowercase hexadecimal digits.
+- `read` runs when a view reads a file: `const { read } = useFiles()`, then `await read(id)`, which gives a `Blob`. A view only reads the files of its own plugin. `useFiles` throws a `MissingHostError` without `files`, in the view of a `ui` plugin, and outside of a view, which the inside of `HostContent` is too.
 
-Keep `files` the same between renders, like `run`. The server has to check both, as a browser can ask for anything.
+Keep `files` the same between renders, like `run`. The server has to check for both whether the person may do that, in this plugin and this project.
 
 ### Watch what plugins do
 

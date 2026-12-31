@@ -541,7 +541,7 @@ actions: {
 
 `save` takes the `bytes` as a `Uint8Array`, and a `contentType`. The `id` comes from the bytes, so saving the same ones again gives the same `id` and no second file. A file is saved at once and not with a `commit`, so it stays when the action fails after that.
 
-`open` finds a file again by its `id`. A query can use it too, but has no `save`:
+`open` finds a file again by its `id`. A query can use it too, but has no `save`. This `license` query has [`file()`](#take-a-file-that-someone-chose) in its `input`, and `z.string().optional()` as its `output`:
 
 ```ts
 queries: {
@@ -553,7 +553,7 @@ queries: {
 },
 ```
 
-It gives the `contentType`, the `size` in bytes, and `bytes()`, which reads what is in the file. For an `id` that the plugin has no file with, it gives `undefined`.
+It gives the `contentType`, the `size` in bytes, and `bytes()`, which reads what is in the file as a `Uint8Array`. For an `id` that the plugin has no file with, it gives `undefined`. It throws for something that can't be an `id`. Both `save` and `open` only work until the function of the query or action is done.
 
 #### Take a file that someone chose
 
@@ -575,16 +575,16 @@ const fonts = definePlugin({
 });
 ```
 
-A view gives it the `File` or `Blob`, such as `action('upload', { family, font })`. The host uploads that first, so the function on the server gets the `id` of the file, to `open` it with. Whoever has no view, such as an agent, gives an `id`. The `contentType` is what the browser said, so check what is in the file before you rely on it.
+A view gives it the `File` or `Blob`, such as `action('upload', { family, font })`. The host uploads that first, so the function on the server gets the `id` of the file, to `open` it with. Whoever has no view, such as an agent, gives an `id`. The `contentType` is what the host kept with it. That can be what the browser said, so check what is in the file before you rely on it.
 
 #### Host the files
 
-A host needs `saveFile` and `openFile` for this. Without them, `save` and `open` throw.
+A host needs `saveFile` for `save` and `openFile` for `open`. Without its own one, each throws.
 
 - `saveFile` gets the file, which is its `id`, `bytes` and `contentType`, and the context. It keeps the file for this plugin and the scope, and limits how big it can be.
 - `openFile` gets the `id` and the context, and gives the file or `undefined`. It must never give one of another plugin or scope.
 
-`withUploads(input, upload)` is for a host that sends an input to its server. It gives a copy with every `Blob` replaced by the `id` that `upload` returned for it, and `hasFiles(input)` tells whether there is one. The `PluginHost` of `@texivora/plugin-sdk-react` does that itself, with [`files`](../react/README.md#give-and-read-files). The types are `NewFile`, `StoredFile`, `OpenedFile`, `PluginFiles`, `PluginFileReader` and `FileSchema`.
+`withUploads(input, upload)` is for a host that sends an input to its server. It gives a copy where each `Blob` is replaced by the `id` that `upload` returned for it. It finds the input itself, and those in arrays and plain objects, but not in an instance of a class. `hasFiles(input)` tells whether there is one. The `PluginHost` of `@texivora/plugin-sdk-react` does that itself, with [`files`](../react/README.md#give-and-read-files). The types are `NewFile`, `StoredFile`, `OpenedFile`, `PluginFiles`, `PluginFileReader` and `FileSchema`.
 
 ### Build on other plugins
 
