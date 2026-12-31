@@ -1,5 +1,18 @@
 # @texivora/plugin-sdk-react
 
+## 0.14.0
+
+### Minor Changes
+
+- 98ee683: What `createDefinePlugin` returns has an `extend`, which makes another `definePlugin` with more defaults, such as one for each type of plugin that you make. `createDefinePluginOf` makes a `createDefinePlugin` for a `definePlugin` of your own. A plugin with `dataAttributes: true` takes `data-*` attributes from the code that draws its components, such as those of tests and developer tools. Without it, they are still refused. `ResolvedView` has a new field for them, `dataAttributes`, which `resolveView` and `resolveComponent` fill in.
+- 8f462ea: `PluginView` tries a view that fails three more times before it shows `failed`. `PluginHost` takes an `onFailure`, which hears which plugin put the view there, why it failed and how often, and `failed` can be a function that gets the same with a `retry`. `lazyView` loads what draws a plugin when it is first drawn, and calls the loader again on the next try if that failed, which React's `lazy` never does. It fails with the new `ViewNotLoadedError`.
+
+### Patch Changes
+
+- Updated dependencies [98ee683]
+- Updated dependencies [8f462ea]
+  - @texivora/plugin-sdk@0.26.0
+
 ## 0.13.0
 
 ### Minor Changes
