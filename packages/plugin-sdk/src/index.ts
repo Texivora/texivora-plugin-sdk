@@ -104,6 +104,7 @@ export { SourceCycleError } from './errors/source-cycle.js';
 export { UnknownCapabilityError } from './errors/unknown-capability.js';
 export { UnknownPromptError } from './errors/unknown-prompt.js';
 export { UnusedPluginError } from './errors/unused-plugin.js';
+export { ViewNotLoadedError } from './errors/view-not-loaded.js';
 export type { FeatureFields, FeaturePlugin } from './feature.js';
 export type {
   FileSchema,
@@ -138,6 +139,7 @@ export type {
 export * from './onboarding.js';
 export type {
   CreateDefinePlugin,
+  CreatedDefinePlugin,
   DefinedAssetPlugin,
   DefinedFeaturePlugin,
   DefinedPlugin,
@@ -153,6 +155,7 @@ export type {
 } from './plugin.js';
 export {
   createDefinePlugin,
+  createDefinePluginOf,
   definePlugin,
   loadPlugin,
   pluginSchema,

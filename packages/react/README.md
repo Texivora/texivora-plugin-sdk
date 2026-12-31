@@ -196,7 +196,7 @@ export function Menu() {
 - It has to be drawn inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not.
 - The host needs nothing for it, unless it has no `render`. Then it needs the [`View` of its code](#draw-a-ui-plugin), also when another plugin is made of it.
 - For any other type it returns the same as that of the SDK.
-- `createDefinePlugin` of this package does the same as [that of the SDK](../plugin-sdk/README.md#share-defaults-between-plugins), and what it returns is this `definePlugin` with your defaults.
+- `createDefinePlugin` of this package does the same as [that of the SDK](../plugin-sdk/README.md#share-defaults-between-plugins), and what it returns is this `definePlugin` with your defaults. Its `extend` makes another one, whose `ui` plugins are components too.
 - `withEdits` and `edit` return a plugin without the component. [`componentOf`](#use-the-components-of-another-plugin) makes one for it.
 
 Wherever the definition is loaded, React is too. Use `definePlugin` of the SDK for one that has to work without.
@@ -398,8 +398,61 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 | `plugin`  | The plugin that contributed the view                                                                                                                                                                                  |
 | `view`    | The view that it contributed                                                                                                                                                                                          |
 | `props`   | What the placeholder gives. The component gets only the ones it takes. A view that the plugin gave props, as above, keeps its own and ignores these. One made with `with` keeps its own and gets the others from here |
-| `loading` | Shown while the plugin's views load, when its `View` is a `lazy` one                                                                                                                                                  |
-| `failed`  | Shown when drawing it throws. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that                                                                      |
+| `loading` | Shown while something in the view loads, such as with [`lazyView`](#load-views-later), and while a view that failed waits to be tried again                                                                           |
+| `failed`  | Shown when it can't be drawn. Without it, nothing is in its place. A query that fails does not throw while drawing, so the view has to show that                                                                      |
+
+### When a view fails
+
+`PluginView` tries a view that throws three more times, within about 1.5 seconds. One that then stays for 10 seconds gets as many tries again for a later error. If it still fails, `failed` shows in its place. The application hears why through the `onFailure` of `PluginHost`:
+
+```tsx
+import { isPluginError } from '@texivora/plugin-sdk';
+import { PluginHost, type ViewFailure } from '@texivora/plugin-sdk-react';
+
+function tellWhy({ plugin, error }: ViewFailure) {
+  // Such as `Greeter › greeting failed while drawing`.
+  const why = isPluginError(error) ? error.message : 'It could not be drawn.';
+
+  console.error(`A view of ${plugin.name} was left out. ${why}`);
+}
+
+<PluginHost plugins={plugins} run={run} onFailure={tellWhy}>
+  <Home />
+</PluginHost>;
+```
+
+`plugin` is the one that put the view there. The `error` is of the component that the view draws, which can be one of another plugin. What failed deeper inside is its `cause`. `attempts` is how often it failed, the first time included. To leave a plugin out from then on, give `PluginHost` a list of `plugins` without it.
+
+`failed` can also be a function. It gets the same, and a `retry` to draw the view again:
+
+```tsx
+<PluginView
+  plugin={plugin}
+  view={value.view}
+  failed={({ plugin, retry }) => (
+    <button type='button' onClick={retry}>
+      Load {plugin.name} again
+    </button>
+  )}
+/>;
+```
+
+### Load views later
+
+`lazyView` loads what draws a plugin when it is first drawn. Give it a function that imports a module whose `default` is the component, so `greeter-views.tsx` has `export default View`:
+
+```tsx
+import { lazyView, PluginHost } from '@texivora/plugin-sdk-react';
+import { greeter } from './greeter.js';
+
+const plugins = [
+  { plugin: greeter, View: lazyView(() => import('./greeter-views.js')) },
+];
+```
+
+Use it in place of React's `lazy`, also for a component inside a view. `lazy` keeps a failure for good, so a view that could not be loaded would fail again each time that `PluginView` tries it. `lazyView` loads it again. Its `preload()` loads the code before it is drawn, and rejects if that fails.
+
+The error is a `ViewNotLoadedError` of `@texivora/plugin-sdk`, with what went wrong as its `cause`, such as a failed download or an error in the module itself. In `onFailure` it can be the `error` or the `cause` of that, so a host can tell it from a view that loaded and then failed.
 
 ### Use a query or an action
 

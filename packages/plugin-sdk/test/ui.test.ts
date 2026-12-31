@@ -2,6 +2,7 @@ import { expect, expectTypeOf, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   type ComponentProps,
+  contributionsTo,
   definePlugin,
   doneBy,
   drawUi,
@@ -610,5 +611,83 @@ it('passes on a value that can be missing, once it is there', () => {
   expect(draw(field, { hint: 'Short' }).nodes).toMatchObject([
     { type: 'used', view: { props: { content: 'Short' } } },
     { type: 'used' },
+  ]);
+});
+
+it('takes data attributes only when the plugin says so', () => {
+  const link = definePlugin({
+    type: 'ui',
+    name: 'Link',
+    dataAttributes: true,
+    props: { label: z.string() },
+    render: ({ html, props }) =>
+      html.a({
+        'data-kind': 'link',
+        children: html.span({ children: props.label }),
+      }),
+  });
+  const menuLink = definePlugin({
+    type: 'ui',
+    name: 'Menu link',
+    dataAttributes: true,
+    uses: { link },
+    render: ({ link }) => link({ label: 'Theme' }),
+  });
+  const given = { 'data-id': 'theme', 'data-open': true, 'data-kind': 'other' };
+
+  // They go on the element around everything, where its own ones win.
+  expect(draw(link, { ...given, label: 'Theme' }).nodes).toEqual([
+    {
+      type: 'element',
+      tag: 'a',
+      attributes: {
+        rel: 'noopener',
+        'data-id': 'theme',
+        'data-open': 'true',
+        'data-kind': 'link',
+      },
+      className: '',
+      children: [
+        expect.objectContaining({ tag: 'span', attributes: {} }) as unknown,
+      ],
+    },
+  ]);
+  expect(draw(menuLink, given).nodes).toEqual([
+    expect.objectContaining({
+      view: expect.objectContaining({ dataAttributes: given }) as unknown,
+    }) as unknown,
+  ]);
+  expect(() => draw(row, { label: 'Theme', 'data-id': 'theme' })).toThrow(
+    'data-id',
+  );
+  expect(() => draw(link, { label: 'Theme', 'data-id': {} })).toThrow(
+    'data-id',
+  );
+
+  // A host gives them to a view that a plugin placed, whatever it placed.
+  const bar = definePlugin({
+    type: 'feature',
+    name: 'Bar',
+    placeholders: {
+      items: { label: 'Items', accepts: z.strictObject({ view: view({}) }) },
+    },
+  });
+  const menu = definePlugin({
+    type: 'feature',
+    name: 'Menu',
+    uses: { bar, link },
+    contributes: ({ bar, link }) => [
+      bar.items.add({ key: 'theme', view: link({ label: 'Theme' }) }),
+    ],
+  });
+  const [item] = contributionsTo(menu, bar, 'items');
+  const { props, dataAttributes } = resolveView(menu, item!.value.view, {
+    'data-id': 'theme',
+    label: 'Other',
+  });
+
+  expect([props, dataAttributes]).toEqual([
+    { label: 'Theme' },
+    { 'data-id': 'theme' },
   ]);
 });

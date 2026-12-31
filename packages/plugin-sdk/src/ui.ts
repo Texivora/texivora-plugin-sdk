@@ -430,7 +430,13 @@ function isThere(value: unknown) {
 /** Fills in what a plugin draws with the props and the CSS that it gets. */
 export function drawUi(
   plugin: UiPlugin,
-  { props, css, given }: Pick<ResolvedView, 'props' | 'css' | 'given'>,
+  {
+    props,
+    css,
+    given,
+    dataAttributes = {},
+  }: Pick<ResolvedView, 'props' | 'css' | 'given'> &
+    Partial<Pick<ResolvedView, 'dataAttributes'>>,
 ): DrawnUi {
   const styles = new Map<string, PartStyle>();
 
@@ -520,32 +526,34 @@ export function drawUi(
   function attributesOf(
     { tag, attributes = {} }: Extract<UiNode, { type: 'element' }>,
     items: readonly unknown[],
+    isTop: boolean,
   ) {
-    const given = Object.entries(attributes).flatMap(
-      ([name, attribute]): [string, string | number | boolean][] => {
-        const value =
-          name === 'htmlFor' ? givenBy(attribute) : filled(attribute, items);
+    const given = Object.entries({
+      ...(isTop && dataAttributes),
+      ...attributes,
+    }).flatMap(([name, attribute]): [string, string | number | boolean][] => {
+      const value =
+        name === 'htmlFor' ? givenBy(attribute) : filled(attribute, items);
 
-        switch (typeof value) {
-          case 'boolean':
-            if (name === 'href') {
-              return [];
-            }
-
-            // The page has the word for these, and only the name for others.
-            return [[name, /^(?:aria|data)-/.test(name) ? `${value}` : value]];
-          case 'string':
-          case 'number':
-            return name === 'href' && !isSafeAddress(value)
-              ? []
-              : [[name, value]];
-          case 'undefined':
+      switch (typeof value) {
+        case 'boolean':
+          if (name === 'href') {
             return [];
-          default:
-            return fail(name);
-        }
-      },
-    );
+          }
+
+          // The page has the word for these, and only the name for others.
+          return [[name, /^(?:aria|data)-/.test(name) ? `${value}` : value]];
+        case 'string':
+        case 'number':
+          return name === 'href' && !isSafeAddress(value)
+            ? []
+            : [[name, value]];
+        case 'undefined':
+          return [];
+        default:
+          return fail(name);
+      }
+    });
 
     return {
       ...(tag === 'button' && { type: 'button' }),
@@ -581,6 +589,8 @@ export function drawUi(
 
     return {
       ...view,
+      // It is all that this one draws, so what was given to this one is for it.
+      ...(isTop && used.dataAttributes && { dataAttributes }),
       given: Object.fromEntries(
         Object.entries(node.props)
           .map(([name, value]) => [name, givenBy(value)])
@@ -651,7 +661,7 @@ export function drawUi(
             {
               type: 'element',
               tag: node.tag,
-              attributes: attributesOf(node, items),
+              attributes: attributesOf(node, items, isTop),
               className: classOf(node.part, cssOf(node.css, items)),
               ...(typeof onClick === 'function' && {
                 onClick: onClick as () => unknown,

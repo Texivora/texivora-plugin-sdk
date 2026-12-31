@@ -25,6 +25,7 @@ export const createSdkError = createError({
       'disposed',
       'incomplete',
       'setup_failed',
+      'view_not_loaded',
     ]),
     family: z.enum(['capability', 'definition', 'onboarding']),
   }),

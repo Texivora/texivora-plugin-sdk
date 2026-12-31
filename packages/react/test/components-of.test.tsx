@@ -168,7 +168,7 @@ it('passes CSS on to the component that draws a part', () => {
   );
 });
 
-it('refuses what a plugin cannot use', () => {
+it('refuses what a plugin cannot use', async () => {
   // React reports what the failing ones throw.
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -189,7 +189,8 @@ it('refuses what a plugin cannot use', () => {
   ] as const) {
     const { container } = draw(plugin, () => <ui.panel {...given} />);
 
-    expect(container.textContent).toBe('Failed');
+    // It is tried again before it says so.
+    await vi.waitFor(() => expect(container.textContent).toBe('Failed'), 3000);
   }
 
   // What belongs to the application can use every plugin.

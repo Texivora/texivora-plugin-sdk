@@ -2,7 +2,7 @@
 
 ## Define a plugin
 
-`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), say [what can change](#edit-a-plugin) about it, and have a `version` to start at. [`@texivora/plugin-sdk-release`](../release/README.md) works out the versions after that one. The type is a general category, which decides the other fields:
+`definePlugin` takes one plugin. Every plugin has a `type` and a `name`. It can also say [who made it](#say-who-made-it) and more [about itself](#present-a-plugin), say [what can change](#edit-a-plugin) about it, [take `data-*` attributes](#take-data-attributes), and have a `version` to start at. [`@texivora/plugin-sdk-release`](../release/README.md) works out the versions after that one. The type is a general category, which decides the other fields:
 
 | `type`    | What it adds                                               | Fields                                                                                              |
 | --------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -96,6 +96,52 @@ shapes.author; // { plugin: 'Texivora', icons: 'Harbor' }
 
 In React, use [`createDefinePlugin` of the React package](../react/README.md#define-a-ui-plugin) for `ui` plugins that are components as well.
 
+What it returns has an `extend`, which makes another one with more defaults. Use it for a function for each type of plugin that you make:
+
+```ts
+import { createDefinePlugin } from '@texivora/plugin-sdk';
+
+const defineOurPlugin = createDefinePlugin({
+  author: 'Texivora',
+  dataAttributes: true,
+});
+
+const defineFeaturePlugin = defineOurPlugin.extend({
+  type: 'feature',
+});
+const defineUiPlugin = defineOurPlugin.extend({ type: 'ui' });
+
+const notes = defineFeaturePlugin({ name: 'Notes' });
+
+notes.author; // 'Texivora'
+```
+
+Those defaults replace the ones with the same name that it had, and the fields of a plugin replace both. You can `extend` the new one too.
+
+### Take data attributes
+
+A component refuses every prop that it does not declare, also `data-*` attributes such as those of tests and developer tools. With `dataAttributes`, the code that draws the components of a plugin can give them too:
+
+```ts
+import { definePlugin } from '@texivora/plugin-sdk';
+import { z } from 'zod';
+
+const badge = definePlugin({
+  type: 'ui',
+  name: 'Badge',
+  dataAttributes: true,
+  props: { label: z.string() },
+  render: ({ html, props }) => html.span({ children: props.label }),
+});
+```
+
+- They go on the one element that is around everything `render` draws. If that is another `ui` plugin, it gets them if it takes them itself. An attribute that `render` sets keeps its own value. When `render` draws several things side by side, or an `each` without an element around it, they are left out.
+- A component that is drawn by a React component of its own accepts them, and does not get them.
+- A value is a string, a number or a boolean, or `undefined` to leave the attribute out. Another one is refused.
+- Only code can give them, such as the `props` of `PluginView` in the React package. A view in `contributes` still can't have them.
+
+To allow them in all your plugins, make it [a default](#share-defaults-between-plugins). A plugin with `dataAttributes: false` refuses them again.
+
 ### Load a stored plugin
 
 `loadPlugin(value)` takes a plugin from elsewhere, such as one you stored as JSON. It checks the value as `definePlugin` does, throws the same errors, and returns a plugin with its methods:
@@ -124,7 +170,7 @@ Parse the JSON yourself first. A feature with a query, or with an action that ha
 
 ### Types of a plugin
 
-`definePlugin` returns a `DefinedAssetPlugin`, a `DefinedFeaturePlugin` or a `DefinedUiPlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `DefinePlugin` and `CreateDefinePlugin` are the types of the two functions. `LoadedPlugin` is a plugin of any type, which is what `loadPlugin` returns.
+`definePlugin` returns a `DefinedAssetPlugin`, a `DefinedFeaturePlugin` or a `DefinedUiPlugin`, after the plugin's `type`. Its type arguments hold what this plugin adds and its edits, if it has any, so your editor shows `DefinedAssetPlugin<{ readonly icons: … }, …>` and a client knows the names of a feature's queries. Its `name`, `author` and `about` have their general types, and the texts and numbers in `icons` are any `string` and `number`. `DefinedPlugin` is what `definePlugin` returns for one definition. `DefinePlugin` and `CreateDefinePlugin` are the types of the two functions, and `CreatedDefinePlugin` is what the second one returns. A package with a `definePlugin` of its own, as the React one has, makes its `createDefinePlugin` with `createDefinePluginOf`. `LoadedPlugin` is a plugin of any type, which is what `loadPlugin` returns.
 
 `AssetPlugin`, `FeaturePlugin`, `UiPlugin` and `Plugin` are the same without the methods. They are what you pass to `definePlugin`, except that you can write `contributes` and `render` as functions there. A defined plugin can be used wherever one of these is asked for.
 

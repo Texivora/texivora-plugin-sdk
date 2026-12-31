@@ -328,8 +328,8 @@ it('defines a ui plugin that is its own React component', () => {
 
 it('makes components with the defaults of all of them', () => {
   const defineOurs = createDefinePlugin({ author: 'Texivora' });
-  const Label = defineOurs({
-    type: 'ui',
+  const defineOurUi = defineOurs.extend({ type: 'ui' });
+  const Label = defineOurUi({
     name: 'Label',
     props: { text: z.string() },
     render: ({ html, props }) =>
