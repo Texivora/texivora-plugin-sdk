@@ -6,6 +6,7 @@ export type {
   PluginCall,
   ViewFailure,
 } from './host-context.js';
+export * from './lazy-view.js';
 export * from './plugin-host.js';
 export * from './plugin-renderer.js';
 export * from './plugin-view.js';

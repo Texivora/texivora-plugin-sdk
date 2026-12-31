@@ -19,6 +19,7 @@ import {
 import {
   HostContext,
   type PluginHostOptions,
+  TryContext,
   useHost,
   type ViewFailure,
 } from './host-context.js';
@@ -182,6 +183,8 @@ type State = {
   failure?: { error: unknown } | undefined;
   /** How often it was tried again since it last worked. */
   retries: number;
+  /** Another one each time it is drawn again. */
+  attempt: object;
 };
 
 /**
@@ -191,7 +194,7 @@ type State = {
 export class PluginView extends Component<PluginViewProps, State> {
   static override contextType = HostContext;
   declare context: ContextType<typeof HostContext>;
-  override state: State = { retries: 0 };
+  override state: State = { retries: 0, attempt: {} };
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
@@ -200,7 +203,7 @@ export class PluginView extends Component<PluginViewProps, State> {
 
   private readonly startOver = () => {
     clearTimeout(this.timer);
-    this.setState({ failure: undefined, retries: 0 });
+    this.setState({ failure: undefined, retries: 0, attempt: {} });
   };
 
   private readonly settle = () => this.setState({ retries: 0 });
@@ -224,7 +227,12 @@ export class PluginView extends Component<PluginViewProps, State> {
 
     if (wait !== undefined) {
       this.timer = setTimeout(
-        () => this.setState({ failure: undefined, retries: retries + 1 }),
+        () =>
+          this.setState({
+            failure: undefined,
+            retries: retries + 1,
+            attempt: {},
+          }),
         wait,
       );
     }
@@ -275,7 +283,7 @@ export class PluginView extends Component<PluginViewProps, State> {
 
   override render() {
     const { plugin, view, loading } = this.props;
-    const { failure } = this.state;
+    const { failure, attempt } = this.state;
 
     return (
       <>
@@ -283,10 +291,12 @@ export class PluginView extends Component<PluginViewProps, State> {
         {failure ? (
           this.renderFailure(failure.error)
         ) : (
-          <Suspense fallback={loading}>
-            <Drawn {...this.props} />
-            <Settled onSettled={this.settle} />
-          </Suspense>
+          <TryContext value={attempt}>
+            <Suspense fallback={loading}>
+              <Drawn {...this.props} />
+              <Settled onSettled={this.settle} />
+            </Suspense>
+          </TryContext>
         )}
       </>
     );

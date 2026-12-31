@@ -3,7 +3,6 @@ import { z } from 'zod';
 import {
   createDefinePlugin,
   definePlugin,
-  extendDefinePlugin,
   InvalidPluginError,
   settingChangeSchema,
 } from '../src/index.js';
@@ -154,16 +153,18 @@ function typeContracts() {
   // One of another type than the default
   createDefinePlugin({ type: 'ui' })({ type: 'feature', name: 'Notes' });
 
-  const defineFeature = extendDefinePlugin(defineOurs, { type: 'feature' });
+  const defineFeature = defineOurs.extend({ type: 'feature' });
 
   // @ts-expect-error a feature has no icons
   defineFeature({ name: 'Notes', icons: {} });
   // @ts-expect-error what has no default is still needed
   defineFeature({});
+  // @ts-expect-error the default can be missing in both
+  defineFeature.extend(maybeNamed)({});
   // @ts-expect-error a feature, which it is made from, has no icons
-  extendDefinePlugin(defineFeature, { icons: {} });
+  defineFeature.extend({ icons: {} });
   // @ts-expect-error it has no defaults to start from
-  extendDefinePlugin(definePlugin, { type: 'feature' });
+  definePlugin.extend({ type: 'feature' });
 
   const either = defineOurs(
     {} as
@@ -180,12 +181,12 @@ function typeContracts() {
 void typeContracts;
 
 it('makes one definePlugin from another', () => {
-  const defineUi = extendDefinePlugin(defineOurs, {
+  const defineUi = defineOurs.extend({
     type: 'ui',
     props: { text: z.string() },
     children: true,
   });
-  const defineRow = extendDefinePlugin(defineUi, {
+  const defineRow = defineUi.extend({
     author: 'Rows',
     render: ({ html, props, children }) =>
       html.div({ part: 'root', children: [props.text, children] }),

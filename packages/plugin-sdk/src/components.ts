@@ -472,6 +472,23 @@ function resolve(
   };
 }
 
+/** What code gives, with the `data-*` attributes apart if `owner` takes them. */
+function splitGiven(
+  owner: UsablePlugin,
+  given: Readonly<Record<string, unknown>>,
+) {
+  const isAttribute = (prop: string) =>
+    owner.dataAttributes === true && prop.startsWith('data-');
+  const entries = Object.entries(given);
+
+  return {
+    given: Object.fromEntries(entries.filter(([prop]) => !isAttribute(prop))),
+    dataAttributes: Object.fromEntries(
+      entries.filter(([prop]) => isAttribute(prop)),
+    ),
+  };
+}
+
 /**
  * Checks what the code of a plugin gives a component of `owner`: a function
  * for each prop that does an action, and what draws it for each one that is
@@ -489,26 +506,16 @@ export function resolveComponent(
     throw new InvalidViewError({ property: 'component' });
   }
 
-  const isAttribute = (prop: string) =>
-    owner.dataAttributes === true && prop.startsWith('data-');
-  const entries = Object.entries(given);
-
   return resolve(
     { owner, name, component: found.part },
-    {
-      given: Object.fromEntries(entries.filter(([prop]) => !isAttribute(prop))),
-      css,
-      dataAttributes: Object.fromEntries(
-        entries.filter(([prop]) => isAttribute(prop)),
-      ),
-    },
+    { ...splitGiven(owner, given), css },
   );
 }
 
 /**
  * Finds what a view of `plugin` draws. `given` is what the one who draws it has
  * for it, of which the component gets only the props that it takes and that the
- * view does not have.
+ * view does not have, and `data-*` attributes if its plugin takes those.
  */
 export function resolveView(
   plugin: FeaturePlugin,
@@ -524,7 +531,8 @@ export function resolveView(
   const { owner, part: component } = found;
   const { props: takes = {} } = component;
   const isOpen = !placed || partial;
-  const rest = Object.entries(given).filter(
+  const { given: props, dataAttributes } = splitGiven(owner, given);
+  const rest = Object.entries(props).filter(
     ([prop]) =>
       isOpen &&
       Object.hasOwn(takes, prop) &&
@@ -532,7 +540,7 @@ export function resolveView(
   );
   const resolved = resolve(
     { owner, name, component },
-    { placed, given: Object.fromEntries(rest), css },
+    { placed, given: Object.fromEntries(rest), css, dataAttributes },
   );
   const refs = Object.entries(takes).filter(
     ([prop]) => placed?.[prop] !== undefined,

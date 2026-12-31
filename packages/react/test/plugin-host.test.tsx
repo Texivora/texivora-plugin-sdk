@@ -23,6 +23,7 @@ import { z } from 'zod';
 import {
   type AskedCapability,
   defineViews,
+  lazyView,
   PluginHost,
   PluginView,
   useAllowed,
@@ -246,6 +247,51 @@ it('tries a view that failed again, and then tells the host why', async () => {
   expect(screen.getByText('Hi Robin')).toBeTruthy();
   expect(onFailure).toHaveBeenCalledOnce();
   unmount();
+});
+
+it('loads a view again when it could not be loaded', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { view, plugins } = greetingView((name) => <p>{`Hi ${name}`}</p>);
+  const { View } = plugins[0]!;
+  const load = vi.fn(async () => ({ default: View }));
+
+  for (let failure = 1; failure <= 5; failure++) {
+    load.mockRejectedValueOnce(new Error('Offline'));
+  }
+
+  // React only goes on with what suspends in an `act` that is awaited.
+  await act(
+    async () =>
+      void render(
+        <PluginHost
+          plugins={[{ plugin: greeter, View: lazyView(load) }]}
+          run={async () => undefined}
+        >
+          <PluginView
+            plugin={greeter}
+            view={view}
+            props={{ name: 'Robin' }}
+            failed={({ attempts, error, retry }) => (
+              <button type='button' onClick={retry}>
+                {`Failed ${attempts} times: ${(error as Error).cause}`}
+              </button>
+            )}
+          />
+        </PluginHost>,
+      ),
+  );
+  expect(load).toHaveBeenCalledOnce();
+  await retryViews();
+  expect(load).toHaveBeenCalledTimes(4);
+
+  // The first try after that fails as well.
+  await act(async () =>
+    screen.getByText(/^Failed 4 times: ViewNotLoaded/).click(),
+  );
+  await retryViews(1);
+  expect(screen.getByText('Hi Robin')).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(6);
 });
 
 it('draws a view again once the placeholder gives something else', async () => {

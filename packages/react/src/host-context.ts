@@ -14,7 +14,7 @@ export interface HostedPlugin {
   plugin: UsablePlugin;
   /**
    * Left out for a plugin that draws nothing, or that says itself what it
-   * draws. It can be a `lazy` one.
+   * draws. It can be one of `lazyView`.
    */
   View?: DefinedViews['View'] | undefined;
 }
@@ -77,6 +77,12 @@ export const HostContext = createContext<PluginHostOptions | null>(null);
 export const DrawnPluginContext = createContext<UsablePlugin | undefined>(
   undefined,
 );
+
+/**
+ * Stands for one try to draw a view. A new one is a reason to load again what
+ * could not be loaded. Outside of a `PluginView`, there is only one.
+ */
+export const TryContext = createContext<object>({});
 
 export function useHost() {
   const host = use(HostContext);

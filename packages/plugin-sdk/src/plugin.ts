@@ -485,6 +485,23 @@ type Completed<T, Defaults> = [keyof Defaults] extends [never]
       }
     : never;
 
+/**
+ * Defaults with those that they are made from. A field that can be missing in
+ * both stays one that a plugin needs.
+ */
+type Layered<Defaults, Base> =
+  Completed<Defaults, Base> extends infer Whole
+    ? Simplified<
+        Pick<
+          Whole,
+          keyof Whole & (RequiredKeys<Defaults> | RequiredKeys<Base>)
+        > &
+          Partial<Whole>
+      >
+    : never;
+
+type Simplified<T> = { [Key in keyof T]: T[Key] };
+
 /** The default of one field, or `Otherwise` when it has none. */
 type DefaultOf<Defaults, Key extends string, Is, Otherwise> =
   Defaults extends Readonly<Record<Key, infer Value extends Is>>
@@ -635,68 +652,8 @@ export const definePlugin: DefinePlugin = (plugin) =>
 /** Every field that a plugin of some type has, none of which has to be there. */
 type DefaultFields<P = PluginInput> = P extends unknown ? Partial<P> : never;
 
-// Never there when it runs. It says how plugins are drawn, and the defaults.
-declare const made: unique symbol;
-
-/** A `definePlugin` with `Defaults`, which another one can be made from. */
-export type CreatedDefinePlugin<
-  How extends Drawing = Drawing,
-  Defaults = NoDefaults,
-> = DefinePlugin<How, Defaults> & {
-  readonly [made]: { how: How; defaults: Defaults };
-};
-
-/** The signature of `createDefinePlugin`, also for a package that draws plugins. */
-export type CreateDefinePlugin<How extends Drawing = Drawing> = <
-  const Defaults extends DefaultFields,
-  const Uses extends UsedPlugins = Record<never, never>,
-  const Components extends Readonly<Record<string, Component>> = Record<
-    never,
-    never
-  >,
-  const Queries extends Readonly<Record<string, Query>> = Record<never, never>,
-  const Actions extends Readonly<Record<string, Action>> = Record<never, never>,
-  Accepts extends Readonly<Record<string, StandardSchemaV1<object>>> = Record<
-    never,
-    never
-  >,
-  const Props extends PropDefinitions = {},
-  const Drawn extends Content = undefined,
-  const Part extends string = never,
-  const Inside extends true | undefined = undefined,
->(
-  defaults: Defaults &
-    Strict<Defaults, Plugin<TypeOf<Defaults>>> &
-    LinkedFields<
-      Uses,
-      Components,
-      Queries,
-      Actions,
-      Accepts,
-      Props,
-      Drawn,
-      Part,
-      Inside
-    > &
-    FreeNames<Defaults>,
-) => CreatedDefinePlugin<How, Defaults>;
-
-/**
- * A `definePlugin` with defaults, such as the author of all your plugins. It
- * takes any field of a plugin. A plugin that has the field itself keeps its
- * own, all of it, and the whole is checked once it is defined.
- */
-export const createDefinePlugin: CreateDefinePlugin = (defaults) =>
-  ((plugin: object) => loadPlugin({ ...defaults, ...plugin })) as never;
-
-/**
- * A `definePlugin` made from one with defaults, that has more of them, such as
- * one for each type of plugin that you make. Its own defaults come before those
- * that it is made from. It draws plugins if the other one does.
- */
-export function extendDefinePlugin<
-  How extends Drawing,
-  Base,
+/** The signature of `extend`, on a `definePlugin` that has the defaults `Base`. */
+type ExtendDefinePlugin<How extends Drawing, Base> = <
   const Defaults extends DefaultFields,
   const Uses extends UsedPlugins = DefaultOf<
     Base,
@@ -741,7 +698,6 @@ export function extendDefinePlugin<
     undefined
   >,
 >(
-  base: CreatedDefinePlugin<How, Base>,
   defaults: Defaults &
     Strict<Defaults, Plugin<TypeOf<Completed<Defaults, Base>>>> &
     LinkedFields<
@@ -756,11 +712,81 @@ export function extendDefinePlugin<
       Inside
     > &
     FreeNames<Completed<Defaults, Base>>,
-): CreatedDefinePlugin<How, Completed<Defaults, Base>> {
-  const define = base as (plugin: object) => unknown;
+) => CreatedDefinePlugin<How, Layered<Defaults, Base>>;
 
-  return ((plugin: object) => define({ ...defaults, ...plugin })) as never;
+/** A `definePlugin` with `Defaults`, which another one can be made from. */
+export type CreatedDefinePlugin<
+  How extends Drawing = Drawing,
+  Defaults = NoDefaults,
+> = DefinePlugin<How, Defaults> & {
+  /**
+   * Makes another one with more defaults, such as one for each type of plugin
+   * that you make. They come before the defaults that it has already.
+   */
+  readonly extend: ExtendDefinePlugin<How, Defaults>;
+};
+
+/** The signature of `createDefinePlugin`, also for a package that draws plugins. */
+export type CreateDefinePlugin<How extends Drawing = Drawing> = <
+  const Defaults extends DefaultFields,
+  const Uses extends UsedPlugins = Record<never, never>,
+  const Components extends Readonly<Record<string, Component>> = Record<
+    never,
+    never
+  >,
+  const Queries extends Readonly<Record<string, Query>> = Record<never, never>,
+  const Actions extends Readonly<Record<string, Action>> = Record<never, never>,
+  Accepts extends Readonly<Record<string, StandardSchemaV1<object>>> = Record<
+    never,
+    never
+  >,
+  const Props extends PropDefinitions = {},
+  const Drawn extends Content = undefined,
+  const Part extends string = never,
+  const Inside extends true | undefined = undefined,
+>(
+  defaults: Defaults &
+    Strict<Defaults, Plugin<TypeOf<Defaults>>> &
+    LinkedFields<
+      Uses,
+      Components,
+      Queries,
+      Actions,
+      Accepts,
+      Props,
+      Drawn,
+      Part,
+      Inside
+    > &
+    FreeNames<Defaults>,
+) => CreatedDefinePlugin<How, Defaults>;
+
+/**
+ * The `createDefinePlugin` of a `definePlugin` that does more than this one,
+ * such as for a package that draws plugins.
+ */
+export function createDefinePluginOf<How extends Drawing>(
+  definePlugin: DefinePlugin<How>,
+): CreateDefinePlugin<How> {
+  const define = definePlugin as (plugin: object) => unknown;
+
+  function create(defaults: object): unknown {
+    return Object.assign(
+      (plugin: object) => define({ ...defaults, ...plugin }),
+      { extend: (more: object) => create({ ...defaults, ...more }) },
+    );
+  }
+
+  return create as never;
 }
+
+/**
+ * A `definePlugin` with defaults, such as the author of all your plugins. It
+ * takes any field of a plugin. A plugin that has the field itself keeps its
+ * own, all of it, and the whole is checked once it is defined. Its `extend`
+ * makes another one with more defaults.
+ */
+export const createDefinePlugin = createDefinePluginOf(definePlugin);
 
 /**
  * The plugin in data from elsewhere, such as a definition that was stored as

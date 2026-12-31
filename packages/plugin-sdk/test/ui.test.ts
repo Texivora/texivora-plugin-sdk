@@ -2,6 +2,7 @@ import { expect, expectTypeOf, it } from 'vite-plus/test';
 import { z } from 'zod';
 import {
   type ComponentProps,
+  contributionsTo,
   definePlugin,
   doneBy,
   drawUi,
@@ -662,4 +663,31 @@ it('takes data attributes only when the plugin says so', () => {
   expect(() => draw(link, { label: 'Theme', 'data-id': {} })).toThrow(
     'data-id',
   );
+
+  // A host gives them to a view that a plugin placed, whatever it placed.
+  const bar = definePlugin({
+    type: 'feature',
+    name: 'Bar',
+    placeholders: {
+      items: { label: 'Items', accepts: z.strictObject({ view: view({}) }) },
+    },
+  });
+  const menu = definePlugin({
+    type: 'feature',
+    name: 'Menu',
+    uses: { bar, link },
+    contributes: ({ bar, link }) => [
+      bar.items.add({ key: 'theme', view: link({ label: 'Theme' }) }),
+    ],
+  });
+  const [item] = contributionsTo(menu, bar, 'items');
+  const { props, dataAttributes } = resolveView(menu, item!.value.view, {
+    'data-id': 'theme',
+    label: 'Other',
+  });
+
+  expect([props, dataAttributes]).toEqual([
+    { label: 'Theme' },
+    { 'data-id': 'theme' },
+  ]);
 });
