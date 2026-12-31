@@ -108,6 +108,7 @@ it('finds the plugin and the props of a view', () => {
     parts: {},
     css: {},
     styles: [],
+    dataAttributes: {},
   });
 
   // The placeholder gives more than this component takes.

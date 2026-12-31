@@ -44,17 +44,6 @@ export type UsedComponents<P extends FeaturePlugin> = {
   >;
 };
 
-/**
- * What was given, without the `data-*` attributes that tools for developers put
- * on every element, such as where it is in the code. JSX lets anyone write
- * those, and no component can have a prop with such a name.
- */
-function withoutMarks(given: Record<string, unknown>) {
-  return Object.fromEntries(
-    Object.entries(given).filter(([name]) => !name.startsWith('data-')),
-  );
-}
-
 /** One component of a plugin, for the code of another one. */
 function usedComponent(plugin: UsablePlugin, name: string) {
   function Used({
@@ -77,9 +66,7 @@ function usedComponent(plugin: UsablePlugin, name: string) {
     }
 
     return (
-      <ResolvedComponent
-        view={resolveComponent(plugin, name, withoutMarks(given))}
-      >
+      <ResolvedComponent view={resolveComponent(plugin, name, given)}>
         {/* What is inside belongs to the plugin that put it there. A view can
             ask whether there is anything. */}
         {children === undefined || children === null || children === false ? (
@@ -140,9 +127,11 @@ export const definePlugin: DefinePlugin<DrawnByReact> = (plugin) => {
 /**
  * The `createDefinePlugin` of the SDK, for the `definePlugin` of this package.
  */
-export const createDefinePlugin: CreateDefinePlugin<DrawnByReact> =
-  (defaults) => (plugin) =>
-    definePlugin({ ...defaults, ...(plugin as object) } as never) as never;
+export const createDefinePlugin: CreateDefinePlugin<DrawnByReact> = (
+  defaults,
+) =>
+  ((plugin: object) =>
+    definePlugin({ ...defaults, ...plugin } as never)) as never;
 
 /**
  * The React component of a `ui` plugin that was defined without React, such as

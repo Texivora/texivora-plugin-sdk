@@ -18,6 +18,12 @@ export const pluginBaseSchema = z.strictObject({
   author: authorSchema.optional(),
   /** How the plugin presents itself. A host decides what it looks like. */
   about: aboutSchema.optional(),
+  /**
+   * Whether code can give its components `data-*` attributes, such as those of
+   * tests and developer tools. Without it, they are refused like any other
+   * prop that a component does not have.
+   */
+  dataAttributes: z.boolean().optional(),
 });
 
 /** Only a plugin with icons of its own can show them. */

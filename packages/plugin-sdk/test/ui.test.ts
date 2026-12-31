@@ -612,3 +612,54 @@ it('passes on a value that can be missing, once it is there', () => {
     { type: 'used' },
   ]);
 });
+
+it('takes data attributes only when the plugin says so', () => {
+  const link = definePlugin({
+    type: 'ui',
+    name: 'Link',
+    dataAttributes: true,
+    props: { label: z.string() },
+    render: ({ html, props }) =>
+      html.a({
+        'data-kind': 'link',
+        children: html.span({ children: props.label }),
+      }),
+  });
+  const menuLink = definePlugin({
+    type: 'ui',
+    name: 'Menu link',
+    dataAttributes: true,
+    uses: { link },
+    render: ({ link }) => link({ label: 'Theme' }),
+  });
+  const given = { 'data-id': 'theme', 'data-open': true, 'data-kind': 'other' };
+
+  // They go on the element around everything, where its own ones win.
+  expect(draw(link, { ...given, label: 'Theme' }).nodes).toEqual([
+    {
+      type: 'element',
+      tag: 'a',
+      attributes: {
+        rel: 'noopener',
+        'data-id': 'theme',
+        'data-open': 'true',
+        'data-kind': 'link',
+      },
+      className: '',
+      children: [
+        expect.objectContaining({ tag: 'span', attributes: {} }) as unknown,
+      ],
+    },
+  ]);
+  expect(draw(menuLink, given).nodes).toEqual([
+    expect.objectContaining({
+      view: expect.objectContaining({ dataAttributes: given }) as unknown,
+    }) as unknown,
+  ]);
+  expect(() => draw(row, { label: 'Theme', 'data-id': 'theme' })).toThrow(
+    'data-id',
+  );
+  expect(() => draw(link, { label: 'Theme', 'data-id': {} })).toThrow(
+    'data-id',
+  );
+});

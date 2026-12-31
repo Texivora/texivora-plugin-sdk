@@ -138,6 +138,7 @@ export type {
 export * from './onboarding.js';
 export type {
   CreateDefinePlugin,
+  CreatedDefinePlugin,
   DefinedAssetPlugin,
   DefinedFeaturePlugin,
   DefinedPlugin,
@@ -154,6 +155,7 @@ export type {
 export {
   createDefinePlugin,
   definePlugin,
+  extendDefinePlugin,
   loadPlugin,
   pluginSchema,
 } from './plugin.js';

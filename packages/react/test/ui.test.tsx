@@ -5,6 +5,7 @@ import {
   type ActionRef,
   definePlugin,
   doneBy,
+  extendDefinePlugin,
   type FeaturePlugin,
   pluginErrorFrom,
   type View,
@@ -289,10 +290,7 @@ it('defines a ui plugin that is its own React component', () => {
   });
   const pressed = vi.fn();
   const views = defineViews(app, {
-    screen: () => (
-      // Tools for developers put such an attribute on everything in code.
-      <Item data-source='app.tsx:1:1' label='Drawn' onPress={pressed} />
-    ),
+    screen: () => <Item label='Drawn' onPress={pressed} />,
   });
 
   expect([Item.type, Item.name, Item.parts]).toEqual(['ui', 'Item', ['root']]);
@@ -331,8 +329,8 @@ it('defines a ui plugin that is its own React component', () => {
 
 it('makes components with the defaults of all of them', () => {
   const defineOurs = createDefinePlugin({ author: 'Texivora' });
-  const Label = defineOurs({
-    type: 'ui',
+  const defineOurUi = extendDefinePlugin(defineOurs, { type: 'ui' });
+  const Label = defineOurUi({
     name: 'Label',
     props: { text: z.string() },
     render: ({ html, props }) =>

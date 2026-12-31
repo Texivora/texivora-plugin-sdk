@@ -235,6 +235,7 @@ it('tries a view that failed again, and then tells the host why', async () => {
   expect(onFailure.mock.calls[0]?.[0]).toMatchObject({
     plugin: { name: 'Greeter' },
     error: { plugin: 'Greeter', part: 'greeting', step: 'drawing' },
+    attempts: 4,
   });
 
   // Someone can start over, and it may only work a little later.

@@ -208,7 +208,12 @@ export class PluginView extends Component<PluginViewProps, State> {
   private describe(error: unknown): ViewFailure {
     const { plugin, view } = this.props;
 
-    return { plugin, view, error: drawingError(plugin, view, error) };
+    return {
+      plugin,
+      view,
+      error: drawingError(plugin, view, error),
+      attempts: this.state.retries + 1,
+    };
   }
 
   /** Draws it again a little later, unless that was done often enough. */

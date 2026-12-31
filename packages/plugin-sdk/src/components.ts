@@ -341,6 +341,13 @@ export function componentHandle(component: Component, to: View['component']) {
   });
 }
 
+const dataAttributesSchema = z
+  .record(
+    z.templateLiteral(['data-', z.string()]),
+    z.union([z.string(), z.number(), z.boolean()]).optional(),
+  )
+  .readonly();
+
 /** An action that a prop does, and what it is given. */
 export interface ResolvedAction extends ResolvedCapability {
   input?: unknown;
@@ -369,7 +376,11 @@ export interface ResolvedView {
   css: Readonly<Record<string, string>>;
   /** The CSS that has to be on the page for those classes. */
   styles: readonly PartStyle[];
+  /** The `data-*` attributes that code gave, if its plugin takes them. */
+  dataAttributes: DataAttributes;
 }
+
+export type DataAttributes = z.infer<typeof dataAttributesSchema>;
 
 /**
  * The props that code gives for an action or for something to draw. They are
@@ -415,14 +426,22 @@ function resolve(
     placed = {},
     given,
     css,
+    dataAttributes = {},
   }: {
     placed?: Readonly<Record<string, unknown>> | undefined;
     given: Readonly<Record<string, unknown>>;
     css: unknown;
+    dataAttributes?: Readonly<Record<string, unknown>>;
   },
 ): ResolvedView {
   function fail(...path: string[]): never {
     throw partError(owner, name, { step: 'props', property: path.join('.') });
+  }
+
+  const attributes = dataAttributesSchema.safeParse(dataAttributes);
+
+  if (attributes.error) {
+    return fail(String(attributes.error.issues[0]?.path[0]));
   }
 
   const code = codeIn(component, given, fail);
@@ -448,6 +467,7 @@ function resolve(
     given,
     actions: {},
     views: {},
+    dataAttributes: attributes.data,
     ...stylesOf(component, joinedCss(css), fail),
   };
 }
@@ -455,7 +475,8 @@ function resolve(
 /**
  * Checks what the code of a plugin gives a component of `owner`: a function
  * for each prop that does an action, and what draws it for each one that is
- * another component.
+ * another component. If the plugin takes `data-*` attributes, those are kept
+ * apart from its props.
  */
 export function resolveComponent(
   owner: UsablePlugin,
@@ -468,7 +489,20 @@ export function resolveComponent(
     throw new InvalidViewError({ property: 'component' });
   }
 
-  return resolve({ owner, name, component: found.part }, { given, css });
+  const isAttribute = (prop: string) =>
+    owner.dataAttributes === true && prop.startsWith('data-');
+  const entries = Object.entries(given);
+
+  return resolve(
+    { owner, name, component: found.part },
+    {
+      given: Object.fromEntries(entries.filter(([prop]) => !isAttribute(prop))),
+      css,
+      dataAttributes: Object.fromEntries(
+        entries.filter(([prop]) => isAttribute(prop)),
+      ),
+    },
+  );
 }
 
 /**

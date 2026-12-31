@@ -196,7 +196,7 @@ export function Menu() {
 - It has to be drawn inside a `PluginHost`. A plugin whose view draws it needs it in its `uses`, and the code of the application itself does not.
 - The host needs nothing for it, unless it has no `render`. Then it needs the [`View` of its code](#draw-a-ui-plugin), also when another plugin is made of it.
 - For any other type it returns the same as that of the SDK.
-- `createDefinePlugin` of this package does the same as [that of the SDK](../plugin-sdk/README.md#share-defaults-between-plugins), and what it returns is this `definePlugin` with your defaults.
+- `createDefinePlugin` of this package does the same as [that of the SDK](../plugin-sdk/README.md#share-defaults-between-plugins), and what it returns is this `definePlugin` with your defaults. Extend it with [`extendDefinePlugin`](../plugin-sdk/README.md#share-defaults-between-plugins) of the SDK.
 - `withEdits` and `edit` return a plugin without the component. [`componentOf`](#use-the-components-of-another-plugin) makes one for it.
 
 Wherever the definition is loaded, React is too. Use `definePlugin` of the SDK for one that has to work without.
@@ -403,7 +403,7 @@ Create `run` outside the component or keep it with `useCallback`. A new one give
 
 ### When a view fails
 
-`PluginView` tries a view that throws three more times, within about 1.5 seconds. If it still fails, `failed` shows in its place. The application hears why through the `onFailure` of `PluginHost`:
+`PluginView` tries a view that throws three more times, within about 1.5 seconds. One that then stays for 10 seconds gets as many tries again for a later error. If it still fails, `failed` shows in its place. The application hears why through the `onFailure` of `PluginHost`:
 
 ```tsx
 import { isPluginError } from '@texivora/plugin-sdk';
@@ -413,7 +413,7 @@ function tellWhy({ plugin, error }: ViewFailure) {
   // Such as `Greeter › greeting failed while drawing`.
   const why = isPluginError(error) ? error.message : 'It could not be drawn.';
 
-  showMessage(`${plugin.name} stopped working. ${why}`);
+  console.error(`A view of ${plugin.name} was left out. ${why}`);
 }
 
 <PluginHost plugins={plugins} run={run} onFailure={tellWhy}>
@@ -421,7 +421,7 @@ function tellWhy({ plugin, error }: ViewFailure) {
 </PluginHost>;
 ```
 
-`plugin` is the one that put the view there. The `error` can be of another plugin, when a component of that one failed inside the view. To leave a plugin out from then on, give `PluginHost` a list of `plugins` without it.
+`plugin` is the one that put the view there. The `error` is of the component that the view draws, which can be one of another plugin. What failed deeper inside is its `cause`. `attempts` is how often it failed, the first time included. To leave a plugin out from then on, give `PluginHost` a list of `plugins` without it.
 
 `failed` can also be a function. It gets the same, and a `retry` to draw the view again:
 

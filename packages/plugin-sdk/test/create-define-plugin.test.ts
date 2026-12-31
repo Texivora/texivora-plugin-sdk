@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   createDefinePlugin,
   definePlugin,
+  extendDefinePlugin,
   InvalidPluginError,
   settingChangeSchema,
 } from '../src/index.js';
@@ -153,6 +154,17 @@ function typeContracts() {
   // One of another type than the default
   createDefinePlugin({ type: 'ui' })({ type: 'feature', name: 'Notes' });
 
+  const defineFeature = extendDefinePlugin(defineOurs, { type: 'feature' });
+
+  // @ts-expect-error a feature has no icons
+  defineFeature({ name: 'Notes', icons: {} });
+  // @ts-expect-error what has no default is still needed
+  defineFeature({});
+  // @ts-expect-error a feature, which it is made from, has no icons
+  extendDefinePlugin(defineFeature, { icons: {} });
+  // @ts-expect-error it has no defaults to start from
+  extendDefinePlugin(definePlugin, { type: 'feature' });
+
   const either = defineOurs(
     {} as
       | { type: 'ui'; name: string; children: true }
@@ -166,3 +178,30 @@ function typeContracts() {
 }
 
 void typeContracts;
+
+it('makes one definePlugin from another', () => {
+  const defineUi = extendDefinePlugin(defineOurs, {
+    type: 'ui',
+    props: { text: z.string() },
+    children: true,
+  });
+  const defineRow = extendDefinePlugin(defineUi, {
+    author: 'Rows',
+    render: ({ html, props, children }) =>
+      html.div({ part: 'root', children: [props.text, children] }),
+  });
+  const label = defineUi({
+    name: 'Label',
+    render: ({ html, props }) =>
+      html.span({ part: 'text', children: props.text }),
+  });
+  const row = defineRow({ name: 'Row' });
+  const list = defineRow({ name: 'List', author: 'Lists' });
+
+  expect([label.type, label.author]).toEqual(['ui', 'Texivora']);
+  // Each step wins over the ones before it, and a plugin over all of them.
+  expect([row.author, row.parts]).toEqual(['Rows', ['root']]);
+  expect(list.author).toBe('Lists');
+  expectTypeOf(row.props).toHaveProperty('text');
+  expectTypeOf(row.parts).toEqualTypeOf<readonly 'root'[]>();
+});

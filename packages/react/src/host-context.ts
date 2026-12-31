@@ -44,6 +44,8 @@ export interface ViewFailure {
   view: View;
   /** The error of the component that failed, or whatever else was thrown. */
   error: unknown;
+  /** How often it was drawn and failed, the first time included. */
+  attempts: number;
 }
 
 export interface PluginHostOptions {
