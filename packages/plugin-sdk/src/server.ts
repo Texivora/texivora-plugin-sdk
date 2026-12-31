@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   type Action,
-  type CapabilityName,
+  type CapabilityNameWithout,
   type CapabilityOf,
   capabilitiesOf,
   capabilityRefSchema,
@@ -135,13 +135,7 @@ type Handler<C, Context = ExecutionContext> = (
 type ServerName<
   P extends FeaturePlugin,
   Field extends 'queries' | 'actions',
-> = {
-  [Name in CapabilityName<P, Field>]: CapabilityOf<P, Field, Name> extends {
-    browser: true;
-  }
-    ? never
-    : Name;
-}[CapabilityName<P, Field>];
+> = CapabilityNameWithout<P, Field, { browser: true }>;
 
 type Handlers<
   P extends FeaturePlugin,
@@ -179,8 +173,16 @@ function isDenied(error: unknown) {
   return isRecord(error) && error['code'] === new PermissionDeniedError().code;
 }
 
-/** What the function of a query or an action threw, as an error of that. */
-function failureOf(plugin: FeaturePlugin, name: string, cause: unknown) {
+/**
+ * What the function of a query or an action threw, as an error of that.
+ * `isFromUse` is for what a plugin that it used threw.
+ */
+function failureOf(
+  plugin: FeaturePlugin,
+  name: string,
+  cause: unknown,
+  isFromUse: boolean,
+) {
   // What a `commit` refused is not a failure of the plugin.
   if (isDenied(cause)) {
     return partError(plugin, name, { step: 'permission' }, { cause });
@@ -190,9 +192,11 @@ function failureOf(plugin: FeaturePlugin, name: string, cause: unknown) {
     return cause;
   }
 
-  // An author chose it, here or in a plugin that this one uses, so people can
-  // read the reason.
-  return isPluginError(cause) && cause.reason
+  const isForPeople =
+    isPluginError(cause) && (isFromUse || isErrorOf(plugin, cause));
+
+  // Its author wrote the reason for people, here or in a plugin that it used.
+  return isForPeople && cause.reason
     ? partError(
         plugin,
         name,
@@ -279,6 +283,7 @@ export function defineServer<
       return {
         context: Object.freeze({ ...context, tables: {}, files, use }),
         close: closeBoth,
+        isFromUse: others.isFailure,
       };
     }
 
@@ -304,6 +309,7 @@ export function defineServer<
         close();
         closeBoth();
       },
+      isFromUse: others.isFailure,
     };
   }
 
@@ -359,16 +365,15 @@ export function defineServer<
         ));
 
       let output: unknown;
-      let close: (() => void) | undefined;
+      let call: Awaited<ReturnType<typeof withHost>> | undefined;
 
       try {
-        const call = await withHost(context, { kind, name }, host);
-        close = call.close;
+        call = await withHost(context, { kind, name }, host);
         output = await handler(call.context, input);
       } catch (error) {
-        throw failureOf(plugin, name, error);
+        throw failureOf(plugin, name, error, call?.isFromUse(error) ?? false);
       } finally {
-        close?.();
+        call?.close();
       }
 
       return capability.output

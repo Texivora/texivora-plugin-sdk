@@ -28,6 +28,7 @@ const documents = definePlugin({
       input: z.strictObject({ content: file() }),
       output: z.string(),
     },
+    open: { label: 'Open a document', browser: true },
   },
 });
 const other = definePlugin({
@@ -129,6 +130,14 @@ it('says why the other plugin refused it', async () => {
   });
 });
 
+it('keeps the reason of an error that did not come from `use`', async () => {
+  await expect(
+    print(() => {
+      throw new documents.errors.replace('Not for people.');
+    }),
+  ).rejects.not.toHaveProperty('reason', 'Not for people.');
+});
+
 it('is refused when the person can not use the other plugin', async () => {
   await expect(
     print(({ use }) => use(documents).query('size'), hostWith(false)),
@@ -140,7 +149,10 @@ it('uses nothing that is internal or not in its uses', async () => {
   const host = { ...hostWith(), usePlugin };
 
   for (const wrong of [
+    // @ts-expect-error: It is internal.
     ({ use }: ActionContext) => use(documents).query('secret'),
+    // @ts-expect-error: It only does something in a browser.
+    ({ use }: ActionContext) => use(documents).action('open'),
     ({ use }: ActionContext) => use(other).query('any'),
   ]) {
     await expect(print(wrong, host)).rejects.toMatchObject({ step: 'running' });

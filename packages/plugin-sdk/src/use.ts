@@ -1,5 +1,11 @@
-import { capabilitiesOf } from './capability.js';
-import { type Client, createClient } from './client.js';
+import {
+  type CapabilityNameWithout,
+  type CapabilityOf,
+  type CapabilityOutput,
+  type ClientArgs,
+  capabilitiesOf,
+} from './capability.js';
+import { createClient } from './client.js';
 import { isSamePlugin } from './contributions.js';
 import { UnknownCapabilityError } from './errors/unknown-capability.js';
 import { UnusedPluginError } from './errors/unused-plugin.js';
@@ -7,17 +13,29 @@ import type { FeaturePlugin } from './feature.js';
 import { fileIdSchema, type OpenedFile, withUploads } from './files.js';
 import type { CapabilityRequest, ExecutionContext } from './server.js';
 
+/** Only its own plugin can use the first kind, and no server the second. */
+type UsableName<
+  P extends FeaturePlugin,
+  Field extends 'queries' | 'actions',
+> = CapabilityNameWithout<P, Field, { internal: true } | { browser: true }>;
+
 /** What a query gets of a plugin in its `uses`. */
-export interface PluginReader<P extends FeaturePlugin>
-  extends Pick<Client<P>, 'query'> {
+export interface PluginReader<P extends FeaturePlugin> {
+  query<Name extends UsableName<P, 'queries'>>(
+    name: Name,
+    ...args: ClientArgs<CapabilityOf<P, 'queries', Name>>
+  ): Promise<CapabilityOutput<CapabilityOf<P, 'queries', Name>>>;
   /** Opens a file of that plugin, or gives nothing when it has none. */
   openFile(id: string): Promise<OpenedFile | undefined>;
 }
 
 /** What an action gets of a plugin in its `uses`. */
-export interface PluginAccess<P extends FeaturePlugin>
-  extends PluginReader<P>,
-    Pick<Client<P>, 'action'> {}
+export interface PluginAccess<P extends FeaturePlugin> extends PluginReader<P> {
+  action<Name extends UsableName<P, 'actions'>>(
+    name: Name,
+    ...args: ClientArgs<CapabilityOf<P, 'actions', Name>>
+  ): Promise<CapabilityOutput<CapabilityOf<P, 'actions', Name>>>;
+}
 
 /**
  * What a host does so that a server can use other plugins. The context is of
@@ -64,6 +82,7 @@ export function useFor(
   context: ExecutionContext,
 ) {
   let isOpen = true;
+  const failures = new WeakSet<object>();
 
   function check() {
     if (!isOpen) {
@@ -82,11 +101,11 @@ export function useFor(
       throw new UnusedPluginError({ plugin: plugin.name, caller: caller.name });
     }
 
-    const { query, action } = createClient(plugin, async (request) => {
+    async function run(request: CapabilityRequest) {
       check();
       const asked = capabilitiesOf(plugin, request.kind).get(request.name);
 
-      // Only its own plugin can use the first kind, and no server the second.
+      // The types refuse these too, for a plugin that they know.
       if (!asked || asked.internal || asked.browser) {
         throw new UnknownCapabilityError();
       }
@@ -109,11 +128,30 @@ export function useFor(
       check();
 
       return host.usePlugin(plugin, { ...request, input }, context);
-    });
+    }
+
+    const { query, action } = createClient(plugin, run);
+
+    /** Remembers what it threw, to tell it from errors of the caller itself. */
+    function remember<Args extends unknown[], Output>(
+      call: (...args: Args) => Promise<Output>,
+    ) {
+      return async (...args: Args) => {
+        try {
+          return await call(...args);
+        } catch (error) {
+          if (error instanceof Error) {
+            failures.add(error);
+          }
+
+          throw error;
+        }
+      };
+    }
 
     return Object.freeze({
-      query,
-      action,
+      query: remember(query) as typeof query,
+      action: remember(action) as typeof action,
       openFile: async (id: string) => {
         check();
 
@@ -135,6 +173,9 @@ export function useFor(
   return {
     access,
     read,
+    /** Whether a query or an action of another plugin threw it. */
+    isFailure: (error: unknown) =>
+      error instanceof Error && failures.has(error),
     close: () => {
       isOpen = false;
     },
