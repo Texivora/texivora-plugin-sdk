@@ -249,6 +249,72 @@ it('tries a view that failed again, and then tells the host why', async () => {
   unmount();
 });
 
+it('tells the host which view failed inside another one', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const frame = definePlugin({
+    type: 'feature',
+    name: 'Frame',
+    components: { frame: { props: { inside: view() } } },
+  });
+  const owner = definePlugin({
+    type: 'feature',
+    name: 'Owner',
+    uses: { core, frame },
+    components: { broken: {}, late: {} },
+    contributes: ({ core, frame }, own) => [
+      core.bar.add({
+        key: 'broken',
+        view: frame.frame({ inside: own.broken }),
+      }),
+      core.bar.add({ key: 'late', view: frame.frame({ inside: own.late }) }),
+    ],
+  });
+  const load = vi.fn(async () => ({ default: () => <p>Late</p> }));
+  const onFailure = vi.fn();
+
+  await act(
+    async () =>
+      void render(
+        <PluginHost
+          plugins={[
+            { plugin: core },
+            defineViews(frame, {
+              frame: ({ inside: Inside }) => (
+                <section>
+                  Around <Inside />
+                </section>
+              ),
+            }),
+            defineViews(owner, {
+              broken: () => {
+                throw new Error('Not ready');
+              },
+              late: lazyView(load),
+            }),
+          ]}
+          run={async () => undefined}
+          onFailure={onFailure}
+        >
+          <Bar />
+        </PluginHost>,
+      ),
+  );
+  await retryViews();
+
+  expect(onFailure).toHaveBeenCalledOnce();
+  expect(onFailure.mock.calls[0]?.[0]).toMatchObject({
+    plugin: { name: 'Owner' },
+    view: { component: { name: 'broken' } },
+    error: { plugin: 'Owner', part: 'broken', step: 'drawing' },
+    attempts: 4,
+  });
+  // What is around it stays, and one that loads does so once.
+  expect(screen.getAllByText(/Around/)).toHaveLength(2);
+  expect(screen.getByText('Late')).toBeTruthy();
+  expect(load).toHaveBeenCalledOnce();
+});
+
 it('loads a view again when it could not be loaded', async () => {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => {});

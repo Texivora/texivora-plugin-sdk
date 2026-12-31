@@ -77,7 +77,7 @@ function givenBy(
     ...Object.fromEntries(
       Object.entries(components).flatMap(([name, inside]) =>
         // It can be left out.
-        props[name]
+        Object.hasOwn(props, name) && props[name]
           ? [[name, drawnFor(giver, props[name] as AnyComponent, inside)]]
           : [],
       ),

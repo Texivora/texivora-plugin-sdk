@@ -89,8 +89,9 @@ function ObserveView({ plugin, view, failure }: ObservedView) {
 }
 
 /**
- * What draws a view that another component has as a prop. It is the same one
- * each time, as React would otherwise start it over.
+ * What draws a view that another component has as a prop. An error in it is not
+ * one of that component. It is the same one each time, as React would otherwise
+ * start it over.
  */
 function componentFor(caller: FeaturePlugin, view: View) {
   const known = given.get(view)?.get(caller);
@@ -100,7 +101,7 @@ function componentFor(caller: FeaturePlugin, view: View) {
   }
 
   function Given(props: Readonly<Record<string, unknown>>) {
-    return <Drawn plugin={caller} view={view} props={props} />;
+    return <TriedView plugin={caller} view={view} props={props} isPart />;
   }
 
   given.set(view, (given.get(view) ?? new WeakMap()).set(caller, Given));
@@ -188,22 +189,43 @@ function Settled({ onSettled }: { onSettled: () => void }) {
   return null;
 }
 
+/** Without an `attempt`, it is a part of the one around it. */
+function Try({
+  attempt,
+  children,
+}: {
+  attempt: object | undefined;
+  children: ReactNode;
+}) {
+  const around = use(TryContext);
+
+  return <TryContext value={attempt ?? around}>{children}</TryContext>;
+}
+
 type State = {
   failure?: { error: unknown } | undefined;
   /** How often it was tried again since it last worked. */
   retries: number;
-  /** Another one each time it is drawn again. */
-  attempt: object;
+  /**
+   * Another one each time it is drawn again. A part has none the first time, as
+   * React forgets it when it loads before it was ever shown.
+   */
+  attempt?: object | undefined;
 };
 
-/**
- * Draws one view of a plugin. An error in it stays inside. It is tried again
- * three times, and then the host hears of it.
- */
-export class PluginView extends Component<PluginViewProps, State> {
+type TriedViewProps = PluginViewProps & {
+  /** It is inside another view, which shows its own `loading` for it. */
+  isPart?: boolean;
+};
+
+/** Draws a view, and tries it again when it fails. */
+class TriedView extends Component<TriedViewProps, State> {
   static override contextType = HostContext;
   declare context: ContextType<typeof HostContext>;
-  override state: State = { retries: 0, attempt: {} };
+  override state: State = {
+    retries: 0,
+    attempt: this.props.isPart ? undefined : {},
+  };
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
@@ -291,8 +313,14 @@ export class PluginView extends Component<PluginViewProps, State> {
   }
 
   override render() {
-    const { plugin, view, loading } = this.props;
+    const { plugin, view, loading, isPart } = this.props;
     const { failure, attempt } = this.state;
+    const drawn = (
+      <>
+        <Drawn {...this.props} />
+        <Settled onSettled={this.settle} />
+      </>
+    );
 
     return (
       <>
@@ -300,14 +328,20 @@ export class PluginView extends Component<PluginViewProps, State> {
         {failure ? (
           this.renderFailure(failure.error)
         ) : (
-          <TryContext value={attempt}>
-            <Suspense fallback={loading}>
-              <Drawn {...this.props} />
-              <Settled onSettled={this.settle} />
-            </Suspense>
-          </TryContext>
+          <Try attempt={attempt}>
+            {isPart ? drawn : <Suspense fallback={loading}>{drawn}</Suspense>}
+          </Try>
         )}
       </>
     );
   }
+}
+
+/**
+ * Draws one view of a plugin. An error in it stays inside. It is tried again
+ * three times, and then the host hears of it. The same goes for each view that
+ * it was given, on its own.
+ */
+export function PluginView(props: PluginViewProps) {
+  return <TriedView {...props} />;
 }
