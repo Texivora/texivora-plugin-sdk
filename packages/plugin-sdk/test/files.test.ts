@@ -5,7 +5,10 @@ import {
   definePlugin,
   defineServer,
   type ExecutionHost,
+  file,
   type PluginFiles,
+  type QueryContext,
+  withUploads,
 } from '../src/index.js';
 
 const context = {
@@ -33,6 +36,20 @@ function run(
   }).execute(
     { kind: 'action', name: 'add' },
     { context, authorize: () => true, ...(saveFile && { saveFile }) },
+  );
+}
+
+/** Runs this as a query of a plugin, on a host that has files or not. */
+function ask(
+  look: (context: QueryContext) => unknown,
+  openFile?: ExecutionHost['openFile'],
+) {
+  return defineServer(plugin, {
+    queries: { look },
+    actions: { add: () => {} },
+  }).execute(
+    { kind: 'query', name: 'look' },
+    { context, authorize: () => true, ...(openFile && { openFile }) },
   );
 }
 
@@ -72,4 +89,41 @@ it('keeps nothing once the action is done', async () => {
 
   await expect(kept?.save(font)).rejects.toThrow('has ended');
   expect(saveFile).not.toHaveBeenCalled();
+});
+
+it('lets a query read a file, and not keep one', async () => {
+  const openFile = vi.fn(async () => ({
+    contentType: font.contentType,
+    size: 3,
+    bytes: async () => font.bytes,
+  }));
+
+  await expect(
+    ask(async ({ files }) => {
+      const opened = await files.open(id);
+
+      return [await opened?.bytes(), 'save' in files];
+    }, openFile),
+  ).resolves.toEqual([font.bytes, false]);
+  expect(openFile).toHaveBeenCalledExactlyOnceWith(id, context);
+});
+
+it('never asks the host for something that is no file', async () => {
+  const openFile = vi.fn(async () => undefined);
+
+  await expect(
+    ask(({ files }) => files.open('../other'), openFile),
+  ).rejects.toMatchObject({ step: 'running' });
+  expect(openFile).not.toHaveBeenCalled();
+});
+
+it('takes the id of a file, which a host puts where the file was', async () => {
+  const input = z.strictObject({ name: z.string(), files: z.array(file()) });
+  const given = { name: 'Lora', files: [new Blob(['a'])] };
+
+  expect(input.safeParse(given).success).toBe(false);
+  expect(input.parse(await withUploads(given, async () => id))).toEqual({
+    name: 'Lora',
+    files: [id],
+  });
 });

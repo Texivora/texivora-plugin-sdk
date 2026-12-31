@@ -28,6 +28,14 @@ export interface PluginCall extends CapabilityRequest {
   caller?: FeaturePlugin | undefined;
 }
 
+/** Where a host keeps the files of plugins. It has to decide who can do what. */
+export interface HostFiles {
+  /** Keeps a file that someone gives to a query or an action. Gives its `id`. */
+  upload(file: Blob, capability: AskedCapability): Promise<string>;
+  /** What is in a file that `plugin` keeps. */
+  read(id: string, plugin: FeaturePlugin): Promise<Blob>;
+}
+
 export interface PluginHostOptions {
   plugins: readonly HostedPlugin[];
   /**
@@ -40,6 +48,8 @@ export interface PluginHostOptions {
    * can't. It only decides what shows, so `run` still has to check.
    */
   allows?: ((capability: AskedCapability) => boolean) | undefined;
+  /** Without it, views can neither give files nor read them. */
+  files?: HostFiles | undefined;
   /** Watches what is drawn and run, such as devtools. */
   observer?: PluginObserver | undefined;
 }

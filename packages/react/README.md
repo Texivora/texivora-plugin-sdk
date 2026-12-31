@@ -407,7 +407,7 @@ A view can use everything of its own plugin, and what is not internal in the plu
 
 `query` and `action` stay the same between renders, so they also work with a library that caches results.
 
-`usePlugin`, `useAllowed`, `useContributions`, `PluginView` and the components of plugins throw a `MissingHostError` without a `PluginHost` around them.
+`usePlugin`, `useAllowed`, `useContributions`, `useFiles`, `PluginView` and the components of plugins throw a `MissingHostError` without a `PluginHost` around them.
 
 ### Use the components of another plugin
 
@@ -515,6 +515,59 @@ function App() {
 - A view asks for its own buttons with `useAllowed`, such as `const canGreet = useAllowed(workspace, 'greeting')`. It throws an `UnknownCapabilityError` for a name that the plugin does not have.
 
 `allows` is also asked about what has `browser: true`, which nobody has to be allowed, so return `true` for that. Without `allows`, everything is allowed. Keep it the same between renders, like `run`. It only decides what shows: `run`, and the server behind it, still have to refuse a call.
+
+### Give and read files
+
+`PluginHost` takes `files` to let views work with the files of their plugin. This example uses the `ids` from [Host plugins](#host-plugins), as a `name` does not tell plugins apart:
+
+```tsx
+import { file } from '@texivora/plugin-sdk';
+import type { HostFiles } from '@texivora/plugin-sdk-react';
+import { z } from 'zod';
+
+const uploaded = z.object({ id: file() });
+
+function filesUrl(plugin: object) {
+  const id = ids.get(plugin);
+
+  if (id === undefined) {
+    throw new Error('Unknown plugin.');
+  }
+
+  return `/plugins/${encodeURIComponent(id)}/files`;
+}
+
+const files: HostFiles = {
+  upload: async (chosen, { plugin, name }) => {
+    const response = await fetch(`${filesUrl(plugin)}?for=${name}`, {
+      method: 'POST',
+      body: chosen,
+    });
+
+    if (!response.ok) {
+      throw new Error('The file could not be uploaded.');
+    }
+
+    const { id } = uploaded.parse(await response.json());
+
+    return id;
+  },
+  read: async (id, plugin) => {
+    const response = await fetch(`${filesUrl(plugin)}/${id}`);
+
+    if (!response.ok) {
+      throw new Error('The file could not be read.');
+    }
+
+    return response.blob();
+  },
+};
+```
+
+- `upload` runs before `run`, for each `File` or `Blob` that a view gives to a query or an action, by itself or in arrays and plain objects. It also gets the `plugin` that has the query or action, its `kind` and its `name`. It returns the `id` of the file, and `run` gets that in its place. The `id` has to be the one that [`file()`](../plugin-sdk/README.md#take-a-file-that-someone-chose) takes: the SHA-256 of the bytes, as 64 lowercase hexadecimal digits.
+- `read` runs when a view reads a file: `const { read } = useFiles()`, then `await read(id)`, which gives a `Blob`. A view only reads the files of its own plugin. `useFiles` throws a `MissingHostError` without `files`, in the view of a `ui` plugin, and outside of a view, which the inside of `HostContent` is too.
+
+Keep `files` the same between renders, like `run`. The server has to check for both whether the person may do that, in this plugin and this project.
 
 ### Watch what plugins do
 

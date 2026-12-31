@@ -55,64 +55,6 @@ export interface PluginStorage {
   ): Promise<readonly (readonly Values[])[]>;
 }
 
-/** A file that a plugin wants to keep, as plain data that was checked. */
-const newFileSchema = z.strictObject({
-  bytes: z
-    .custom<Uint8Array>((value) => value instanceof Uint8Array)
-    .refine(({ byteLength }) => byteLength > 0),
-  /** Such as `font/woff2`. */
-  contentType: z.string().regex(/^[a-z]+\/[a-z0-9][a-z0-9.+-]*$/),
-});
-export type NewFile = z.infer<typeof newFileSchema>;
-
-export interface StoredFile extends NewFile {
-  /** The SHA-256 of its bytes, as 64 hexadecimal digits. */
-  id: string;
-}
-
-/** What an action keeps files with. */
-export interface PluginFiles {
-  /** Gives the `id` of the file, which is the same for the same bytes. */
-  save(file: NewFile): Promise<string>;
-}
-
-/** What an action gets to keep files with, until `close`. */
-export function filesFor(
-  store: ((file: StoredFile) => Promise<void> | undefined) | undefined,
-) {
-  let isOpen = true;
-  const files: PluginFiles = {
-    save: async (file) => {
-      const { bytes, contentType } = newFileSchema.parse(file);
-      // A copy, so that it can't change after its `id` was made.
-      const copy = Uint8Array.from(bytes);
-      const digest = await crypto.subtle.digest('SHA-256', copy);
-      const id = Array.from(new Uint8Array(digest), (byte) =>
-        byte.toString(16).padStart(2, '0'),
-      ).join('');
-
-      if (!isOpen) {
-        throw new Error('The call that `files` was for has ended');
-      }
-
-      if (!store) {
-        throw new Error('A host needs `saveFile` for a plugin to keep files');
-      }
-
-      await store({ id, bytes: copy, contentType });
-
-      return id;
-    },
-  };
-
-  return {
-    files: Object.freeze(files),
-    close: () => {
-      isOpen = false;
-    },
-  };
-}
-
 const findSchema = z.strictObject({
   where: z.custom<Values>(isRecord).optional(),
   orderBy: z

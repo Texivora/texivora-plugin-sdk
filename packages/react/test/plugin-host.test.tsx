@@ -12,6 +12,7 @@ import {
   definePlugin,
   doneBy,
   type FeaturePlugin,
+  file,
   type PluginObserver,
   view,
 } from '@texivora/plugin-sdk';
@@ -25,6 +26,7 @@ import {
   PluginView,
   useAllowed,
   useContributions,
+  useFiles,
   usePlugin,
 } from '../src/index.js';
 
@@ -317,4 +319,64 @@ it('leaves out what someone can not use', () => {
   expect(
     draw(({ plugin, kind }) => plugin === editor && kind === 'query'),
   ).toBe('list false');
+});
+
+it('gives and reads the files of the plugin that a view is of', async () => {
+  const album = definePlugin({
+    type: 'feature',
+    name: 'Album',
+    actions: {
+      add: { label: 'Add a photo', input: z.strictObject({ photo: file() }) },
+    },
+    uses: { core },
+    components: { photo: {} },
+    contributes: ({ core }, own) => [
+      core.bar.add({ key: 'photo', view: own.photo() }),
+    ],
+  });
+  const photo = new Blob(['photo']);
+
+  function Photo() {
+    const { action } = usePlugin(album);
+    const { read } = useFiles();
+    const [text, setText] = useState('Add');
+
+    return (
+      <button
+        type='button'
+        onClick={async () => {
+          await action('add', { photo });
+          setText(await (await read('photo-id')).text());
+        }}
+      >
+        {text}
+      </button>
+    );
+  }
+
+  const { View } = defineViews(album, { photo: Photo });
+  const run = vi.fn(async () => undefined);
+  const upload = vi.fn(async () => 'photo-id');
+  const read = vi.fn(async () => photo);
+  render(
+    <PluginHost
+      plugins={[{ plugin: album, View }]}
+      run={run}
+      files={{ upload, read }}
+    >
+      <Bar />
+    </PluginHost>,
+  );
+  fireEvent.click(await screen.findByText('Add'));
+
+  expect(await screen.findByText('photo')).toBeTruthy();
+  expect(upload).toHaveBeenCalledExactlyOnceWith(photo, {
+    plugin: album,
+    kind: 'action',
+    name: 'add',
+  });
+  expect(run).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ input: { photo: 'photo-id' } }),
+  );
+  expect(read).toHaveBeenCalledExactlyOnceWith('photo-id', album);
 });
