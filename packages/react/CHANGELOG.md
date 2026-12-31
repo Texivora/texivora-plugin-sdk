@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk-react
 
+## 0.14.2
+
+### Patch Changes
+
+- 9d5949f: A view that fails inside another plugin's component is tried again and reported on its own, so that the host hears which plugin failed. What is around it stays.
+
 ## 0.14.1
 
 ### Patch Changes
