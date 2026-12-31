@@ -28,6 +28,7 @@ export type {
   Component,
   ComponentHandle,
   ComponentProps,
+  GivenComponents,
   GivesOf,
   PartOf,
   PropsInCode,

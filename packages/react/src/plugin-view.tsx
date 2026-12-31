@@ -13,10 +13,13 @@ import {
   type ContextType,
   type ReactNode,
   Suspense,
+  use,
   useEffect,
   useMemo,
 } from 'react';
+import { withGiver } from './given-component.js';
 import {
+  DrawnPluginContext,
   HostContext,
   type PluginHostOptions,
   TryContext,
@@ -147,9 +150,15 @@ function withCode(
 
 function Drawn({ plugin, view, props }: PluginViewProps) {
   const host = useHost();
+  const giver = use(DrawnPluginContext);
   const resolved = useMemo(
-    () => withCode(resolveView(plugin, view, props), plugin, host),
-    [plugin, view, props, host],
+    () =>
+      withCode(
+        withGiver(resolveView(plugin, view, props), giver),
+        plugin,
+        host,
+      ),
+    [plugin, view, props, giver, host],
   );
 
   return <ResolvedComponent view={resolved} />;

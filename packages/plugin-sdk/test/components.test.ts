@@ -25,6 +25,10 @@ const workspace = definePlugin({
         view: view({ person, compact: z.boolean() }),
       }),
     },
+    list: {
+      label: 'A list',
+      accepts: z.strictObject({ view: view({ item: view({ person }) }) }),
+    },
   },
 });
 
@@ -46,6 +50,7 @@ const permissions = definePlugin({
   components: {
     rolesScreen: {},
     roleChoice: { props: { person } },
+    people: { props: { item: view({ person }) } },
   },
   contributes: ({ workspace, card }, own) => [
     workspace.settings.add({
@@ -59,6 +64,8 @@ const permissions = definePlugin({
       view: card.card({ label: ' Help ' }),
     }),
     workspace.personAccess.add({ key: 'role', view: own.roleChoice }),
+    // The placeholder gives what draws each item.
+    workspace.list.add({ key: 'people', view: own.people }),
   ],
 });
 
@@ -105,6 +112,7 @@ it('finds the plugin and the props of a view', () => {
     given: {},
     actions: {},
     views: {},
+    components: {},
     parts: {},
     css: {},
     styles: [],

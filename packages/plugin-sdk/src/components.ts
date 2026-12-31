@@ -20,7 +20,7 @@ import {
 import { keySchema } from './key.js';
 import { partError } from './plugin-errors.js';
 import { refuse } from './refusal.js';
-import { hasMark, isRecord, standardSchema } from './utils.js';
+import { hasMark, isRecord, markOf, standardSchema } from './utils.js';
 
 // React keeps the first two to itself, and the others have a use of their own.
 const reservedProps = new Set([
@@ -175,12 +175,22 @@ const viewMark = Symbol.for('@texivora/plugin-sdk/draws-view');
 // Never there when it runs. It says which props the one who draws it has.
 declare const gives: unique symbol;
 
+/**
+ * The props that the placeholder gives, as code has them. One that is another
+ * component is whatever that one can be, as it is not placed as data.
+ */
+type PropsGiven<Gives extends PropDefinitions> = {
+  [Name in keyof ResolvePropsAsDefined<Gives>]: Name extends keyof Gives &
+    keyof PropsInput<Gives>
+    ? [GivesOf<Gives[Name]>] extends [never]
+      ? ResolvePropsAsDefined<Gives>[Name]
+      : PropsInput<Gives>[Name]
+    : never;
+};
+
 /** The schema of a component to draw, where the placeholder gives `Gives`. */
 export interface ViewSchema<Gives extends PropDefinitions = PropDefinitions>
-  extends z.ZodType<
-    View,
-    FilledView | DrawableWith<ResolvePropsAsDefined<Gives>>
-  > {
+  extends z.ZodType<View, FilledView | DrawableWith<PropsGiven<Gives>>> {
   readonly [gives]: Gives;
 }
 
@@ -198,8 +208,8 @@ export type GivesOf<Schema> =
  * such as the person it is about.
  */
 export function view<const Gives extends PropDefinitions = {}>(
-  // Only its type is used. The component checks what it gets.
-  _gives?: Gives,
+  // The component checks what it gets, so these are not checked here.
+  gives?: Gives,
 ): ViewSchema<Gives> {
   const schema = z.preprocess(
     (value) =>
@@ -210,13 +220,38 @@ export function view<const Gives extends PropDefinitions = {}>(
   );
 
   return Object.assign(schema, {
-    [viewMark]: true,
+    [viewMark]: gives ?? {},
   }) as unknown as ViewSchema<Gives>;
 }
 
 /** Whether a prop is a component to draw, also when it can be left out. */
 export function drawsView(schema: object) {
   return hasMark(schema, viewMark);
+}
+
+/**
+ * The props that code gives something to draw for, by their names. Each has
+ * the props that whoever draws it gives, which can have some of those again.
+ */
+export interface GivenComponents {
+  readonly [prop: string]: GivenComponents;
+}
+
+function componentsIn(props: PropDefinitions): GivenComponents {
+  return Object.fromEntries(
+    Object.entries(props).flatMap(([name, schema]) => {
+      const gives = markOf(schema, viewMark);
+
+      if (gives === undefined) {
+        return [];
+      }
+
+      // An older copy of the SDK only says that it is something to draw.
+      const inside = isRecord(gives) ? (gives as PropDefinitions) : {};
+
+      return [[name, componentsIn(inside)]];
+    }),
+  );
 }
 
 /** These props as the component's schemas read them, and nothing else. */
@@ -370,6 +405,11 @@ export interface ResolvedView {
    * that placed this one.
    */
   views: Readonly<Record<string, View>>;
+  /**
+   * The props that code gave something to draw. It belongs to the plugin of
+   * that code, not to `owner`.
+   */
+  components: GivenComponents;
   /** The class of each of its parts, which is empty for one without CSS. */
   parts: Readonly<Record<string, string>>;
   /** What was given for each of its parts, which is empty without any. */
@@ -446,7 +486,8 @@ function resolve(
 
   const code = codeIn(component, given, fail);
   const isData = (prop: string) => !Object.hasOwn(code, prop);
-  const names = Object.keys(component.props ?? {});
+  const { props: definitions = {} } = component;
+  const names = Object.keys(definitions);
 
   return {
     owner,
@@ -467,6 +508,11 @@ function resolve(
     given,
     actions: {},
     views: {},
+    components: componentsIn(
+      Object.fromEntries(
+        Object.entries(definitions).filter(([prop]) => !isData(prop)),
+      ),
+    ),
     dataAttributes: attributes.data,
     ...stylesOf(component, joinedCss(css), fail),
   };

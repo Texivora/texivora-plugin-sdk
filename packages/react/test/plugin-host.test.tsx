@@ -256,7 +256,11 @@ it('loads a view again when it could not be loaded', async () => {
   const { View } = plugins[0]!;
   const load = vi.fn(async () => ({ default: View }));
 
-  for (let failure = 1; failure <= 5; failure++) {
+  load.mockImplementationOnce(() => {
+    throw new Error('Offline');
+  });
+
+  for (let failure = 2; failure <= 5; failure++) {
     load.mockRejectedValueOnce(new Error('Offline'));
   }
 
