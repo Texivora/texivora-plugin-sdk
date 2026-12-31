@@ -20,7 +20,7 @@ import {
 import { keySchema } from './key.js';
 import { partError } from './plugin-errors.js';
 import { refuse } from './refusal.js';
-import { hasMark, isRecord, standardSchema } from './utils.js';
+import { hasMark, isRecord, markOf, standardSchema } from './utils.js';
 
 // React keeps the first two to itself, and the others have a use of their own.
 const reservedProps = new Set([
@@ -208,8 +208,8 @@ export type GivesOf<Schema> =
  * such as the person it is about.
  */
 export function view<const Gives extends PropDefinitions = {}>(
-  // Only its type is used. The component checks what it gets.
-  _gives?: Gives,
+  // The component checks what it gets, so these are not checked here.
+  gives?: Gives,
 ): ViewSchema<Gives> {
   const schema = z.preprocess(
     (value) =>
@@ -220,13 +220,33 @@ export function view<const Gives extends PropDefinitions = {}>(
   );
 
   return Object.assign(schema, {
-    [viewMark]: true,
+    [viewMark]: gives ?? {},
   }) as unknown as ViewSchema<Gives>;
 }
 
 /** Whether a prop is a component to draw, also when it can be left out. */
 export function drawsView(schema: object) {
   return hasMark(schema, viewMark);
+}
+
+/**
+ * The props that code gives something to draw for, by their names. Each has
+ * the props that whoever draws it gives, which can have some of those again.
+ */
+export interface GivenComponents {
+  readonly [prop: string]: GivenComponents;
+}
+
+function componentsIn(props: PropDefinitions): GivenComponents {
+  return Object.fromEntries(
+    Object.entries(props).flatMap(([name, schema]) => {
+      const gives = markOf(schema, viewMark);
+
+      return isRecord(gives)
+        ? [[name, componentsIn(gives as PropDefinitions)]]
+        : [];
+    }),
+  );
 }
 
 /** These props as the component's schemas read them, and nothing else. */
@@ -381,10 +401,10 @@ export interface ResolvedView {
    */
   views: Readonly<Record<string, View>>;
   /**
-   * The names of the props that code gave something to draw. It belongs to the
-   * plugin of that code, not to `owner`.
+   * The props that code gave something to draw. It belongs to the plugin of
+   * that code, not to `owner`.
    */
-  components: readonly string[];
+  components: GivenComponents;
   /** The class of each of its parts, which is empty for one without CSS. */
   parts: Readonly<Record<string, string>>;
   /** What was given for each of its parts, which is empty without any. */
@@ -483,8 +503,10 @@ function resolve(
     given,
     actions: {},
     views: {},
-    components: Object.keys(code).filter((prop) =>
-      drawsView(definitions[prop]!),
+    components: componentsIn(
+      Object.fromEntries(
+        Object.entries(definitions).filter(([prop]) => !isData(prop)),
+      ),
     ),
     dataAttributes: attributes.data,
     ...stylesOf(component, joinedCss(css), fail),

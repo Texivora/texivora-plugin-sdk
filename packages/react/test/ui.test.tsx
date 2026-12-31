@@ -149,19 +149,25 @@ it('draws a ui plugin with code, and in the code of others', () => {
 });
 
 it('draws what code gives as a part of the plugin with that code', () => {
+  const Mark = defineComponent({
+    type: 'ui',
+    name: 'Mark',
+    render: ({ html }) => html.small({ children: '!' }),
+  });
   const Opener = defineComponent({
     type: 'ui',
     name: 'Opener',
+    uses: { mark: Mark },
     props: { trigger: view({ label: z.string(), mark: view({}) }) },
   });
   const openerView = defineView(Opener, ({ trigger: Trigger }) => (
-    <Trigger label='Open' mark={() => <b>!</b>} />
+    <Trigger label='Open' mark={() => <Mark />} />
   ));
   const Item = componentOf(item);
   const app = defineComponent({
     type: 'feature',
     name: 'App',
-    // `Opener` does not use the item, and does not have to.
+    // `Opener` does not use the item, and this one does not use the mark.
     uses: { page, opener: Opener, item },
     components: { screen: {} },
     contributes: ({ page }, own) => [
@@ -171,10 +177,10 @@ it('draws what code gives as a part of the plugin with that code', () => {
   const views = defineViews(app, {
     screen: () => (
       <Opener
-        trigger={({ label, mark: Mark }) => (
+        trigger={({ label, mark: OpenerMark }) => (
           <>
             <Item label={label} onPress={() => undefined} />
-            <Mark />
+            <OpenerMark />
           </>
         )}
       />

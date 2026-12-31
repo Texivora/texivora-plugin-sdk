@@ -35,15 +35,18 @@ export function packageFile(extension: RegExp) {
 
 /** Whether a schema has a mark of the SDK, also when it is optional. */
 export function hasMark(schema: object, mark: symbol): boolean {
+  return markOf(schema, mark) !== undefined;
+}
+
+/** What a schema was marked with, also when it can be left out. */
+export function markOf(schema: object, mark: symbol): unknown {
   if (mark in schema) {
-    return true;
+    return (schema as Record<symbol, unknown>)[mark];
   }
 
-  return (
-    'unwrap' in schema &&
-    typeof schema.unwrap === 'function' &&
-    hasMark(schema.unwrap() as object, mark)
-  );
+  return 'unwrap' in schema && typeof schema.unwrap === 'function'
+    ? markOf(schema.unwrap() as object, mark)
+    : undefined;
 }
 
 /** Where the field is that an issue is about. */

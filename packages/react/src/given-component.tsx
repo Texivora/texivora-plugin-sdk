@@ -1,47 +1,89 @@
-import type { ResolvedView, UsablePlugin } from '@texivora/plugin-sdk';
-import { type ComponentType, createElement } from 'react';
+import type {
+  GivenComponents,
+  ResolvedView,
+  UsablePlugin,
+} from '@texivora/plugin-sdk';
+import { type ComponentType, createElement, use, useMemo } from 'react';
 import { DrawnPluginContext } from './host-context.js';
 
-type AnyComponent = ComponentType<Record<string, unknown>>;
+type Props = Readonly<Record<string, unknown>>;
+type AnyComponent = ComponentType<Props>;
+type Drawn = {
+  giver: UsablePlugin | undefined;
+  components: GivenComponents;
+  Component: AnyComponent;
+};
 
 // React starts over what is another component than before, so each one is kept.
-const forHost = new WeakMap<AnyComponent, AnyComponent>();
-const forPlugins = new WeakMap<
-  UsablePlugin,
-  WeakMap<AnyComponent, AnyComponent>
->();
+const known = new WeakMap<AnyComponent, Drawn[]>();
 
-function componentsFrom(giver: UsablePlugin | undefined) {
-  if (!giver) {
-    return forHost;
-  }
+function isSame(one: GivenComponents, other: GivenComponents): boolean {
+  const names = Object.keys(one);
 
-  const known = forPlugins.get(giver) ?? new WeakMap();
-  forPlugins.set(giver, known);
+  return (
+    names.length === Object.keys(other).length &&
+    names.every((name) => {
+      const [before, after] = [one[name], other[name]];
 
-  return known;
+      return before && after && isSame(before, after);
+    })
+  );
 }
 
-/** Draws `Given` as a part of the plugin whose code gave it to another one. */
-function drawnFor(giver: UsablePlugin | undefined, Given: AnyComponent) {
-  const components = componentsFrom(giver);
-  const known = components.get(Given);
+/**
+ * Draws `Given` as a part of the plugin whose code gave it to another one. That
+ * one can give it `components` in turn, which are its own.
+ */
+function drawnFor(
+  giver: UsablePlugin | undefined,
+  Given: AnyComponent,
+  components: GivenComponents,
+) {
+  const all = known.get(Given) ?? [];
+  const same = all.find(
+    (one) => one.giver === giver && isSame(one.components, components),
+  );
 
-  if (known) {
-    return known;
+  if (same) {
+    return same.Component;
   }
 
-  function GivenComponent(props: Record<string, unknown>) {
+  function GivenComponent(props: Props) {
+    const drawer = use(DrawnPluginContext);
+    const own = useMemo(
+      () => givenBy(drawer, props, components),
+      [drawer, props],
+    );
+
     return (
       <DrawnPluginContext value={giver}>
-        {createElement(Given, props)}
+        {createElement(Given, own)}
       </DrawnPluginContext>
     );
   }
 
-  components.set(Given, GivenComponent);
+  known.set(Given, [...all, { giver, components, Component: GivenComponent }]);
 
   return GivenComponent;
+}
+
+/** The same props, of which each component is a part of `giver`. */
+function givenBy(
+  giver: UsablePlugin | undefined,
+  props: Props,
+  components: GivenComponents,
+): Record<string, unknown> {
+  return {
+    ...props,
+    ...Object.fromEntries(
+      Object.entries(components).flatMap(([name, inside]) =>
+        // It can be left out.
+        props[name]
+          ? [[name, drawnFor(giver, props[name] as AnyComponent, inside)]]
+          : [],
+      ),
+    ),
+  };
 }
 
 /**
@@ -52,18 +94,5 @@ export function withGiver(
   view: ResolvedView,
   giver: UsablePlugin | undefined,
 ): ResolvedView {
-  return view.components.length === 0
-    ? view
-    : {
-        ...view,
-        props: {
-          ...view.props,
-          ...Object.fromEntries(
-            view.components.map((name) => [
-              name,
-              drawnFor(giver, view.props[name] as AnyComponent),
-            ]),
-          ),
-        },
-      };
+  return { ...view, props: givenBy(giver, view.props, view.components) };
 }
