@@ -129,7 +129,7 @@ export type {
   ValueOf,
   ValueRef,
 } from './html.js';
-export { each, match, when } from './html.js';
+export { each, isVoidTag, match, when } from './html.js';
 export type { IconAssets, PluginLicense } from './icons.js';
 export type {
   ObservedCall,

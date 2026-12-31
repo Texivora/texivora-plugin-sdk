@@ -12,6 +12,7 @@ import { pluginEditsSchema } from './edits.js';
 import { uiPart } from './find.js';
 import {
   html,
+  isVoidTag,
   nodeSchema,
   propsFor,
   toData,
@@ -65,9 +66,22 @@ function isRef(value: unknown): value is ValueRef {
 
 const safeAddress = /^(?:https?:|mailto:|tel:|[/?#]|\.{1,2}\/|$)/i;
 
-/** Whether a link leads somewhere, and runs nothing. */
-function isSafeAddress(value: unknown) {
-  return typeof value === 'string' && safeAddress.test(value);
+/** Of the host's own site, however a browser reads slashes and spaces. */
+const ownAddress = /^(?:\/(?!\/)|\.{1,2}\/)[^\\\s\p{Cc}]*$/u;
+
+/** What the attributes with an address can have. */
+const addresses: Readonly<Record<string, RegExp>> = {
+  // It leads somewhere, and runs nothing.
+  href: safeAddress,
+  // It loads by itself, so nobody else may learn that it does.
+  src: ownAddress,
+};
+
+/** Whether an attribute can have a value. Most take any. */
+function isAllowed(name: string, value: unknown) {
+  const allowed = Object.hasOwn(addresses, name) ? addresses[name] : undefined;
+
+  return !allowed || (typeof value === 'string' && allowed.test(value));
 }
 
 type Choice<Item> =
@@ -285,7 +299,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
               refuse(...here, name);
             } else if (isRef(value)) {
               checkRef(value, depth, [...here, name]);
-            } else if (name === 'href' && !isSafeAddress(value)) {
+            } else if (!isAllowed(name, value)) {
               refuse(...here, name);
             }
           }
@@ -302,7 +316,7 @@ function checkNodes(plugin: UiPlugin, all: readonly UiNode[]) {
             parts.add(node.part);
           }
 
-          if (node.tag === 'hr' && node.children) {
+          if (isVoidTag(node.tag) && node.children) {
             refuse(...here, 'children');
           }
 
@@ -537,7 +551,7 @@ export function drawUi(
 
       switch (typeof value) {
         case 'boolean':
-          if (name === 'href') {
+          if (Object.hasOwn(addresses, name)) {
             return [];
           }
 
@@ -545,9 +559,7 @@ export function drawUi(
           return [[name, /^(?:aria|data)-/.test(name) ? `${value}` : value]];
         case 'string':
         case 'number':
-          return name === 'href' && !isSafeAddress(value)
-            ? []
-            : [[name, value]];
+          return isAllowed(name, value) ? [[name, value]] : [];
         case 'undefined':
           return [];
         default:
@@ -558,6 +570,8 @@ export function drawUi(
     return {
       ...(tag === 'button' && { type: 'button' }),
       ...(tag === 'a' && { rel: 'noopener' }),
+      // Without words for it, an image only decorates.
+      ...(tag === 'img' && { alt: '' }),
       ...Object.fromEntries(given),
     };
   }
