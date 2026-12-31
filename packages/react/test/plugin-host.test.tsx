@@ -270,7 +270,13 @@ it('tells the host which view failed inside another one', async () => {
       core.bar.add({ key: 'late', view: frame.frame({ inside: own.late }) }),
     ],
   });
-  const load = vi.fn(async () => ({ default: () => <p>Late</p> }));
+  const loaded = { default: () => <p>Late</p> };
+  const load = vi
+    .fn<() => Promise<typeof loaded>>()
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 600, loaded)),
+    );
   const onFailure = vi.fn();
 
   await act(
@@ -300,6 +306,10 @@ it('tells the host which view failed inside another one', async () => {
         </PluginHost>,
       ),
   );
+  await retryViews(1);
+  // It loads again now, and what is around it shows meanwhile.
+  expect(screen.getAllByText(/Around/)[1]?.checkVisibility()).toBe(true);
+  expect(screen.queryByText('Late')).toBeNull();
   await retryViews();
 
   expect(onFailure).toHaveBeenCalledOnce();
@@ -309,10 +319,9 @@ it('tells the host which view failed inside another one', async () => {
     error: { plugin: 'Owner', part: 'broken', step: 'drawing' },
     attempts: 4,
   });
-  // What is around it stays, and one that loads does so once.
   expect(screen.getAllByText(/Around/)).toHaveLength(2);
   expect(screen.getByText('Late')).toBeTruthy();
-  expect(load).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(2);
 });
 
 it('loads a view again when it could not be loaded', async () => {

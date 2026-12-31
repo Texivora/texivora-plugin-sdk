@@ -214,7 +214,7 @@ type State = {
 };
 
 type TriedViewProps = PluginViewProps & {
-  /** It is inside another view, which shows its own `loading` for it. */
+  /** It is inside another view, whose `loading` shows until both load. */
   isPart?: boolean;
 };
 
@@ -329,7 +329,12 @@ class TriedView extends Component<TriedViewProps, State> {
           this.renderFailure(failure.error)
         ) : (
           <Try attempt={attempt}>
-            {isPart ? drawn : <Suspense fallback={loading}>{drawn}</Suspense>}
+            {isPart && !attempt ? (
+              drawn
+            ) : (
+              // What is around a part shows by now, and stays.
+              <Suspense fallback={loading}>{drawn}</Suspense>
+            )}
           </Try>
         )}
       </>
