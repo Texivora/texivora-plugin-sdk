@@ -208,3 +208,4 @@ export type {
 } from './tables.js';
 export type { DrawnNode, DrawnUi, UiFields, UiPlugin } from './ui.js';
 export { drawUi } from './ui.js';
+export type { PluginAccess, PluginReader } from './use.js';

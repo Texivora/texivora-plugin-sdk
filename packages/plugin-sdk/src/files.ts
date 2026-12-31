@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isRecord } from './utils.js';
 
 /** The SHA-256 of what is in a file, as 64 hexadecimal digits. */
-const fileIdSchema = z.string().regex(/^[a-f\d]{64}$/);
+export const fileIdSchema = z.string().regex(/^[a-f\d]{64}$/);
 
 /** A file that a plugin wants to keep, as plain data that was checked. */
 const newFileSchema = z.strictObject({

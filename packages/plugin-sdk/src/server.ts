@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   type Action,
-  type CapabilityName,
+  type CapabilityNameWithout,
   type CapabilityOf,
   capabilitiesOf,
   capabilityRefSchema,
@@ -23,7 +23,7 @@ import {
   type StoredFile,
 } from './files.js';
 import { type Plugin, parsePlugin } from './plugin.js';
-import { isErrorOf, partError } from './plugin-errors.js';
+import { isErrorOf, isPluginError, partError } from './plugin-errors.js';
 import { type PluginStorage, storageFor } from './storage.js';
 import {
   type Commit,
@@ -31,6 +31,12 @@ import {
   type TableReaders,
   tablesSchema,
 } from './tables.js';
+import {
+  type PluginAccess,
+  type PluginReader,
+  type UseHost,
+  useFor,
+} from './use.js';
 import { freezeDeep, isRecord, issueProperty, type Strict } from './utils.js';
 
 export interface ExecutionContext {
@@ -49,6 +55,8 @@ export interface QueryContext<Tables extends PluginTables = PluginTables>
   extends ExecutionContext {
   readonly tables: TableReaders<Tables>;
   readonly files: PluginFileReader;
+  /** Another plugin, which has to be in `uses`. */
+  use<P extends FeaturePlugin>(plugin: P): PluginReader<P>;
 }
 
 /** What an action gets. It writes with `commit`, and keeps files with `files`. */
@@ -56,6 +64,7 @@ export interface ActionContext<Tables extends PluginTables = PluginTables>
   extends QueryContext<Tables> {
   readonly commit: Commit<Tables>;
   readonly files: PluginFiles;
+  use<P extends FeaturePlugin>(plugin: P): PluginAccess<P>;
 }
 
 /** It can have other fields, which are ignored. */
@@ -101,6 +110,7 @@ interface StorageHost {
 export type ExecutionHost<Tables extends PluginTables = Record<never, never>> =
   CapabilityHost &
     FilesHost &
+    UseHost &
     (keyof Tables extends never ? Partial<StorageHost> : StorageHost);
 
 interface CapabilityHost {
@@ -125,13 +135,7 @@ type Handler<C, Context = ExecutionContext> = (
 type ServerName<
   P extends FeaturePlugin,
   Field extends 'queries' | 'actions',
-> = {
-  [Name in CapabilityName<P, Field>]: CapabilityOf<P, Field, Name> extends {
-    browser: true;
-  }
-    ? never
-    : Name;
-}[CapabilityName<P, Field>];
+> = CapabilityNameWithout<P, Field, { browser: true }>;
 
 type Handlers<
   P extends FeaturePlugin,
@@ -169,26 +173,37 @@ function isDenied(error: unknown) {
   return isRecord(error) && error['code'] === new PermissionDeniedError().code;
 }
 
-/** What the function of a query or an action threw, as an error of that. */
-function failureOf(plugin: FeaturePlugin, name: string, cause: unknown) {
+/**
+ * What the function of a query or an action threw, as an error of that.
+ * `isFromUse` is for what a plugin that it used threw.
+ */
+function failureOf(
+  plugin: FeaturePlugin,
+  name: string,
+  cause: unknown,
+  isFromUse: boolean,
+) {
   // What a `commit` refused is not a failure of the plugin.
   if (isDenied(cause)) {
     return partError(plugin, name, { step: 'permission' }, { cause });
   }
 
-  if (!isErrorOf(plugin, cause)) {
-    return partError(plugin, name, { step: 'running' }, { cause });
+  if (isErrorOf(plugin, cause) && cause.part === name) {
+    return cause;
   }
 
-  // Its author chose this one, so people can read the reason.
-  return cause.part === name
-    ? cause
-    : partError(
+  const isForPeople =
+    isPluginError(cause) && (isFromUse || isErrorOf(plugin, cause));
+
+  // Its author wrote the reason for people, here or in a plugin that it used.
+  return isForPeople && cause.reason
+    ? partError(
         plugin,
         name,
         { step: 'running', reason: cause.reason },
         { cause },
-      );
+      )
+    : partError(plugin, name, { step: 'running' }, { cause });
 }
 
 /** Binds handlers to the contract without exposing a transport or choosing a database. */
@@ -211,6 +226,8 @@ export function defineServer<
     });
   }
 
+  // Inside of a function, TypeScript no longer knows that it is a feature.
+  const feature: FeaturePlugin = checked;
   const tables = tablesSchema.safeParse(handlers.tables ?? {});
 
   if (!tables.success) {
@@ -242,22 +259,31 @@ export function defineServer<
     }
   }
 
-  async function withStorage(
+  async function withHost(
     context: ExecutionContext,
     capability: Pick<CapabilityRequest, 'kind' | 'name'>,
-    host: Partial<StorageHost> & FilesHost,
+    host: Partial<StorageHost> & FilesHost & UseHost,
   ) {
     const kept = filesFor({
       save: host.saveFile && ((file) => host.saveFile?.(file, context)),
       open: host.openFile && ((id) => host.openFile?.(id, context)),
     });
     // A query that writes would skip what decides who can change something.
-    const files = capability.kind === 'action' ? kept.files : kept.reader;
+    const isAction = capability.kind === 'action';
+    const files = isAction ? kept.files : kept.reader;
+    const others = useFor(feature, host, context);
+    const use = isAction ? others.access : others.read;
+
+    function closeBoth() {
+      kept.close();
+      others.close();
+    }
 
     if (Object.keys(declaredTables).length === 0) {
       return {
-        context: Object.freeze({ ...context, tables: {}, files }),
-        close: kept.close,
+        context: Object.freeze({ ...context, tables: {}, files, use }),
+        close: closeBoth,
+        isFromUse: others.isFailure,
       };
     }
 
@@ -275,13 +301,15 @@ export function defineServer<
       context: Object.freeze({
         ...context,
         tables,
-        ...(capability.kind === 'action' && { commit }),
+        ...(isAction && { commit }),
         files,
+        use,
       }),
       close: () => {
         close();
-        kept.close();
+        closeBoth();
       },
+      isFromUse: others.isFailure,
     };
   }
 
@@ -337,16 +365,15 @@ export function defineServer<
         ));
 
       let output: unknown;
-      let close: (() => void) | undefined;
+      let call: Awaited<ReturnType<typeof withHost>> | undefined;
 
       try {
-        const call = await withStorage(context, { kind, name }, host);
-        close = call.close;
+        call = await withHost(context, { kind, name }, host);
         output = await handler(call.context, input);
       } catch (error) {
-        throw failureOf(plugin, name, error);
+        throw failureOf(plugin, name, error, call?.isFromUse(error) ?? false);
       } finally {
-        close?.();
+        call?.close();
       }
 
       return capability.output

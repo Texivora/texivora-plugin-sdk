@@ -59,6 +59,17 @@ export type CapabilityOf<
   Name extends CapabilityName<P, Field>,
 > = Extract<PartsIn<P, Field>[Name], Capability>;
 
+/** The names of those that are not of a kind, such as `{ browser: true }`. */
+export type CapabilityNameWithout<
+  P extends FeaturePlugin,
+  Field extends CapabilityField,
+  Kind,
+> = {
+  [Name in CapabilityName<P, Field>]: CapabilityOf<P, Field, Name> extends Kind
+    ? never
+    : Name;
+}[CapabilityName<P, Field>];
+
 /** The schema in a field, `undefined` without one, or both if it may have one. */
 type SchemaIn<C, Field extends 'input' | 'output'> = C extends unknown
   ? Field extends keyof C
