@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.28.0
+
+### Minor Changes
+
+- 9edeaa8: Let a `ui` plugin draw an image from the site of the host, with `html.img`
+
 ## 0.27.0
 
 ### Minor Changes
