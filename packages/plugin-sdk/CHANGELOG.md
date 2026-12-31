@@ -1,5 +1,11 @@
 # @texivora/plugin-sdk
 
+## 0.25.0
+
+### Minor Changes
+
+- b46b095: Let queries and actions read the files a plugin keeps, take a file with `file()`, and let views give and read files
+
 ## 0.24.0
 
 ### Minor Changes
