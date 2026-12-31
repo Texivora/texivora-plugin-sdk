@@ -242,9 +242,14 @@ function componentsIn(props: PropDefinitions): GivenComponents {
     Object.entries(props).flatMap(([name, schema]) => {
       const gives = markOf(schema, viewMark);
 
-      return isRecord(gives)
-        ? [[name, componentsIn(gives as PropDefinitions)]]
-        : [];
+      if (gives === undefined) {
+        return [];
+      }
+
+      // An older copy of the SDK only says that it is something to draw.
+      const inside = isRecord(gives) ? (gives as PropDefinitions) : {};
+
+      return [[name, componentsIn(inside)]];
     }),
   );
 }

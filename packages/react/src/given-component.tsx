@@ -18,15 +18,14 @@ type Drawn = {
 const known = new WeakMap<AnyComponent, Drawn[]>();
 
 function isSame(one: GivenComponents, other: GivenComponents): boolean {
-  const names = Object.keys(one);
+  const parts = Object.entries(one);
 
   return (
-    names.length === Object.keys(other).length &&
-    names.every((name) => {
-      const [before, after] = [one[name], other[name]];
-
-      return before && after && isSame(before, after);
-    })
+    parts.length === Object.keys(other).length &&
+    parts.every(
+      ([name, inside]) =>
+        Object.hasOwn(other, name) && isSame(inside, other[name]!),
+    )
   );
 }
 
